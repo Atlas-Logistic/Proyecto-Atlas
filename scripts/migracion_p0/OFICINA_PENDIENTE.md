@@ -2,7 +2,7 @@
 
 CASA quedó así el 30/11/2026:
 
-- **Motor `f55eda447e505fed4f23744501d894789c3ceade`**, rama `feat/comunas-direcciones-20261130`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4) los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
+- **Motor `f55eda447e505fed4f23744501d894789c3ceade`**, rama `feat/comunas-direcciones-20261130`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
 - **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`, sin cambios en P1.6), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
 
 OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
