@@ -17,9 +17,9 @@ reparaciones acotadas, ambas de "lectura" y nunca de inferencia:
 
 2. Comuna con error OCR en la COLA de la dirección -- después del último
    número, donde una dirección chilena trae la comuna (casos reales
-   "SAN LUIS 1201 OUILICURA", "VISTA CLARA 235I CERAILLOS", "CAMINO A
-   MELIPILLA 10SOO SANTIAGO NAIPU", "APOQUIND0 0F. 605 PISO 6 6410 LAS
-   CONDSS"). Se reemplaza por el nombre oficial sólo si UNA única comuna
+   "SAN LUIS 1201 OUILICURA", "VISTA CLARA 235I CERAILLOS", "APOQUIND0 0F.
+   605 PISO 6 6410 LAS CONDSS"). Una comuna tras la etiqueta "SANTIAGO"
+   ("SANTIAGO NAIPU") no se toca: la lee y protege su propio mecanismo. Se reemplaza por el nombre oficial sólo si UNA única comuna
    del catálogo territorial cerrado está a una sustitución de letra
    (mismo largo, >= 5 letras) o dos, y cada sustitución es una confusión
    OCR conocida (O/Q, I/T, A/R, M/N, S/E...): "PARQUE" nunca es "PIRQUE". Nunca inserción ni eliminación ("LAPA" no
@@ -139,6 +139,14 @@ def _comunas_a_confusion_ocr(ventana: str) -> set[str]:
 def comuna_ocr_en_cola(texto: str) -> tuple[str, str]:
     """(fragmento OCR, comuna oficial) leída en la cola de la dirección, o
     ("", "") si la cola trae una comuna exacta, ninguna, o varias posibles."""
+    from atlas_core.rutas.destino_entrega import leer_comuna_tras_etiqueta_santiago
+
+    # Una comuna tras la etiqueta de ciudad "SANTIAGO" la lee su propio
+    # mecanismo (`leer_comuna_tras_etiqueta_santiago`), que además rechaza
+    # el punto genérico "Santiago" (caso real 482661 "SANTIAGO LANPA"):
+    # repararla aquí la volvería EXACTA y saltaría esa protección.
+    if leer_comuna_tras_etiqueta_santiago(texto).estado:
+        return "", ""
     texto = _sin_acentos(texto)
     numeros = list(re.finditer(r"\d+", texto))
     if not numeros:

@@ -41,11 +41,17 @@ class ComunaOcr(unittest.TestCase):
             "SAN LUIS 1201 OUILICURA": "SAN LUIS 1201 QUILICURA",
             "SAN LUIS 1201 QUTLICURA": "SAN LUIS 1201 QUILICURA",
             "VISTA CLARA 235I CERAILLOS": "VISTA CLARA 235I CERRILLOS",
-            "CAMINO A MELIPILLA 10SOO SANTIAGO NAIPU": "CAMINO A MELIPILLA 10SOO SANTIAGO MAIPU",
-            "SANTA ISABEL 585 SANTIAGO LANPA": "SANTA ISABEL 585 SANTIAGO LAMPA",
+            "AV. FORESTAL - MANZANA 1 1014 CORONSL CORONE": "AV. FORESTAL - MANZANA 1 1014 CORONEL CORONE",
         }
         for texto, esperado in casos.items():
             self.assertEqual(direccion_operable(texto), esperado, texto)
+
+    def test_comuna_tras_etiqueta_santiago_queda_a_su_mecanismo(self):
+        # 482661: repararla saltaría el rechazo del punto genérico "Santiago".
+        for texto in ("SANTA ISABEL 585 SANTIAGO LANPA", "CAMINO A MELIPILLA 10SOO SANTIAGO NAIPU"):
+            self.assertEqual(direccion_operable(texto), texto)
+        self.assertEqual(direccion_operable("SANTA ISABEL 585 SANTIAGO LAMPA FECHA 10833150-K 15-10-2026"),
+                         "SANTA ISABEL 585 SANTIAGO LAMPA")
 
     def test_nunca_insercion_ni_palabras_de_direccion(self):
         self.assertEqual(direccion_operable("EANTA ISABEL S85 SANTIAGO LAPA"), "EANTA ISABEL S85 SANTIAGO LAPA")
