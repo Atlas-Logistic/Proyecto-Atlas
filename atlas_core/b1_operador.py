@@ -2500,8 +2500,8 @@ class OperadorB1:
         ficha = responder_ficha(self.capa._ctx, texto)
         if ficha is not None:
             return ficha
-        from atlas_core.aprobaciones_incidencias import es_decision, responder_aprobaciones
-        if es_decision(texto):
+        from atlas_core.aprobaciones_incidencias import es_decision, interpretar_decision, responder_aprobaciones
+        if es_decision(texto) or interpretar_decision(texto) is not None:
             # «Aprobado»/«Rechazado» de una incidencia: siempre una escritura.
             return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
                     {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
@@ -2560,6 +2560,11 @@ class OperadorB1:
                 if es_decision(texto):
                     self._olvidar_investigacion(estado, conversacion_id)
                     return self._decision_aprobacion(estado, conversacion_id, texto)
+                from atlas_core.aprobaciones_incidencias import interpretar_decision
+                orden_aprobacion = interpretar_decision(texto)
+                if orden_aprobacion is not None:
+                    self._olvidar_investigacion(estado, conversacion_id)
+                    return self._decision_aprobacion_natural(estado, conversacion_id, texto, orden_aprobacion)
                 decision_id, texto = separar_contexto_revision(texto)
                 # El ofrecimiento de registrar una obra vale sólo para el mensaje
                 # inmediatamente siguiente, en la misma conversación y tarjeta.
@@ -2593,13 +2598,42 @@ class OperadorB1:
         except SesionOcupadaError:
             return {"estado": "RECHAZADA", "mensaje": "Otra operación de esta conversación está en curso."}
 
-    def _decision_aprobacion(self, estado: dict, conversacion_id: str, texto: str) -> dict:
-        """Botón «Aprobado»/«Rechazado» de una incidencia: vista previa por la
-        capa canónica; sólo el «sí» de la persona la registra."""
+    def _decision_aprobacion_natural(self, estado: dict, conversacion_id: str, texto: str, orden: dict) -> dict:
+        """«Aprueba la estadía del viaje X» / «Rechaza la doble vuelta de la
+        guía X» / «Aprueba las estadías de las guías X e Y»: se identifica una
+        única incidencia por cada número y se usa la MISMA acción (vista previa
+        + «sí»). Si algo no se identifica, nada se prepara."""
+        from atlas_core.aprobaciones_incidencias import ReglasAprobacionInvalidas, resolver_objetivos
+        problemas = [orden["problema"]] if orden.get("problema") else []
+        resolucion = {"transportes": []}
+        if not problemas:
+            try:
+                resolucion = resolver_objetivos(self.capa.raiz, orden, self.capa._ctx.filas())
+            except ReglasAprobacionInvalidas as error:
+                problemas = [f"las reglas de aprobación de la empresa no son válidas: {error}"]
+            problemas += resolucion.get("problemas") or []
+        if problemas:
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "accion": "INCIDENCIA_RESOLVER_APROBACION",
+                    "mensaje": "No se registró ninguna decisión: " + "; ".join(problemas) + "."}
+        parametros = {"transportes": resolucion["transportes"], "categoria": orden["categoria"],
+                      "decision": orden["decision"]}
+        if orden.get("observacion"):
+            parametros["observacion"] = orden["observacion"][:300]
+        if orden.get("compensar"):
+            parametros["compensar_con_estadia"] = True
+        return self._decision_aprobacion(estado, conversacion_id, texto, parametros=parametros,
+                                         referencia=str(texto)[:500])
+
+    def _decision_aprobacion(self, estado: dict, conversacion_id: str, texto: str, *,
+                             parametros: dict | None = None, referencia: str = "Aprobaciones B1") -> dict:
+        """Botón «Aprobado»/«Rechazado» de una incidencia (o una orden en
+        lenguaje natural ya identificada): vista previa por la capa canónica;
+        sólo el «sí» de la persona la registra."""
         from atlas_core.aprobaciones_incidencias import ACCION, parametros_de_decision
-        parametros = parametros_de_decision(texto)
+        parametros = parametros if parametros is not None else parametros_de_decision(texto)
         preview = self.capa.previsualizar(ACCION, parametros, actor=ACTOR_B1, origen=ORIGEN_B1,
-                                          referencia="Aprobaciones B1")
+                                          referencia=referencia)
         if preview.get("estado") == "SIN_CAMBIOS":
             self._fijar_pendiente(estado, conversacion_id, None)
             return {"estado": "SIN_CAMBIOS", "accion": ACCION,
@@ -2610,7 +2644,7 @@ class OperadorB1:
                     "mensaje": f"No se registró ninguna decisión: {preview.get('mensaje') or 'no se puede preparar'}."}
         self._fijar_pendiente(estado, conversacion_id, {
             "token": preview["token"], "accion": ACCION, "parametros": parametros,
-            "referencia": "Aprobaciones B1", "creado_en": self.reloj().isoformat()})
+            "referencia": referencia, "creado_en": self.reloj().isoformat()})
         propuesto = preview.get("valor_propuesto") or {}
         publico = {k: v for k, v in preview.items() if k != "token"}
         tablas = [{"tipo": "aprobacion_preview", "resumen": "",

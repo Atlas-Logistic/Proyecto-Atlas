@@ -254,3 +254,100 @@ def test_reglas_configurables_por_empresa(raiz):
     with pytest.raises(ReglasAprobacionInvalidas):
         cargar_reglas(raiz)
     assert operador(raiz).consultar("aprobaciones pendientes")["estado"] == "RECHAZADA"
+
+
+# --------------------------------------------------------------- cierre P1.4
+
+
+def test_retiro_fuera_de_aza_aprobado_por_regla_sin_extender_a_otros(raiz):
+    registrar_evento(raiz=raiz, tipo_evento="OBSERVACION_OPERACIONAL", numero_transporte="0000000003", origen="T",
+                     nota="ESTE VIAJE TIENE ADICIONAL DE 30.000 POR RETIRO FUERA DE AZA")
+    registrar_evento(raiz=raiz, tipo_evento="OBSERVACION_OPERACIONAL", numero_transporte="0000000002", origen="T",
+                     nota="ESTE VIAJE TIENE ADICIONAL DE $30.000 POR RETIRO DE MATERIALES FUERA DE AZA\n"
+                          "ESTE VIAJE TIENE ADICIONAL DE $20.000 POR ESPERA EN OBRA FUERA DE AZA")
+    registrar_evento(raiz=raiz, tipo_evento="OBSERVACION_OPERACIONAL", numero_transporte="0000000001", origen="T",
+                     nota="CON RETIRO DE MATERIAL AFUERA DE AZA")  # texto libre del chofer
+    todos = items(raiz)
+    for transporte in ("0000000003", "0000000002"):
+        item = todos[f"{transporte}|RETIRO_FUERA_DE_AZA"]
+        assert (item["estado"], item["origen_estado"], item["decidible"]) == ("APROBADO", "REGLA", False)
+    assert todos["0000000002|RETIRO_FUERA_DE_AZA"]["observaciones"] == [
+        "ESTE VIAJE TIENE ADICIONAL DE $30.000 POR RETIRO DE MATERIALES FUERA DE AZA"]
+    assert "0000000001|RETIRO_FUERA_DE_AZA" not in todos
+    assert not [i for i in todos if i.startswith("0000000002|") and i.split("|")[1] not in ("ESTADIA", "RETIRO_FUERA_DE_AZA")]
+
+
+def natural(b1, frase):
+    assert b1.consultar(frase, derivar_operacionales=True)["estado"] == "REQUIERE_OPERADOR"
+    return b1.atender("c1", frase)
+
+
+def test_lenguaje_natural_tres_formas_con_vista_previa_y_confirmacion(raiz):
+    b1 = operador(raiz)
+    r = natural(b1, "Aprueba la estadía del viaje 0000000001")
+    assert r["estado"] == "PREVIEW_PENDIENTE" and r["accion"] == "INCIDENCIA_RESOLVER_APROBACION"
+    assert [f[0] for f in r["tablas"][0]["filas"]] == ["0000000001"]
+    assert items(raiz)["0000000001|ESTADIA"]["estado"] == "PENDIENTE", "la vista previa no escribe"
+    assert b1.atender("c1", "sí")["estado"] == "EJECUTADA"
+    assert items(raiz)["0000000001|ESTADIA"]["resolucion"]["resuelto_por"] == "JAVIER_DESKTOP"
+
+    r = natural(b1, "Rechaza la doble vuelta de la guía 100006, observación: AZA no reconoce la segunda vuelta")
+    assert r["estado"] == "PREVIEW_PENDIENTE"
+    assert r["tablas"][0]["filas"][0][4] == "AZA no reconoce la segunda vuelta"
+    assert b1.atender("c1", "sí")["estado"] == "EJECUTADA"
+    assert items(raiz)["0000000006|DOBLE_VUELTA"]["estado"] == "RECHAZADO"
+
+    antes = leer_eventos_operacionales(raiz=raiz)["revision"]
+    r = natural(b1, "Aprueba las estadías de las guías 100002 e 100008")
+    assert r["estado"] == "PREVIEW_PENDIENTE"
+    assert [f[0] for f in r["tablas"][0]["filas"]] == ["0000000002", "0000000008"]
+    assert b1.atender("c1", "sí")["estado"] == "EJECUTADA"
+    todos = items(raiz)
+    assert todos["0000000002|ESTADIA"]["estado"] == todos["0000000008|ESTADIA"]["estado"] == "APROBADO"
+    assert todos["0000000002|ESTADIA"]["resolucion"]["resolucion_id"] == todos["0000000008|ESTADIA"]["resolucion"]["resolucion_id"]
+    assert leer_eventos_operacionales(raiz=raiz)["revision"] == antes + 1, "una sola escritura atómica"
+
+
+def test_lenguaje_natural_compensacion_y_numero_de_guia_como_viaje(raiz):
+    b1 = operador(raiz)
+    r = natural(b1, "Aprueba la doble vuelta del viaje 100004 compensada con la estadía")
+    assert r["estado"] == "PREVIEW_PENDIENTE" and len(r["tablas"][0]["filas"]) == 2
+    assert b1.atender("c1", "sí")["estado"] == "EJECUTADA"
+    assert items(raiz)["0000000004|ESTADIA"]["resolucion"]["compensa"]["numero_transporte"] == "0000000004"
+
+
+@pytest.mark.parametrize("frase,esperado", [
+    ("Aprueba la estadía del viaje 0000000006", "no tiene una estadía registrada"),
+    ("Aprueba la estadía", "indica el viaje o la guía"),
+    ("Aprueba las estadías de las guías 100001 y 999999", "la guía 999999 no tiene una estadía"),
+    ("Aprueba la estadía del viaje 1 y la doble vuelta del 2", "una orden por tipo"),
+    ("Rechaza la doble vuelta del viaje 0000000004 compensada con la estadía", "UNA doble vuelta compensada"),
+])
+def test_lenguaje_natural_sin_identificacion_inequivoca_no_prepara_nada(raiz, frase, esperado):
+    b1 = operador(raiz)
+    antes = leer_eventos_operacionales(raiz=raiz)
+    r = natural(b1, frase)
+    assert r["estado"] == "ACLARACION_REQUERIDA" and esperado in r["mensaje"], r
+    assert b1.pendiente("c1") is None
+    assert leer_eventos_operacionales(raiz=raiz) == antes
+
+
+def test_lenguaje_natural_ambiguo_en_viaje_agrupado(raiz):
+    # Dos estadías en el mismo viaje físico: «el viaje 0000000007» no elige por la persona.
+    registrar_evento(raiz=raiz, tipo_evento="TIENE_ESTADIA", numero_transporte="0000000007", origen="T",
+                     estado_incidencia="ESPERA_ESTADIA")
+    r = natural(operador(raiz), "Aprueba la estadía del viaje 0000000007")
+    assert r["estado"] == "ACLARACION_REQUERIDA" and "más de una estadía" in r["mensaje"]
+
+
+def test_decisiones_persisten_tras_reiniciar_y_historicas_siguen_pendientes(raiz):
+    b1 = operador(raiz)
+    decidir(b1, "0000000001", "ESTADIA", "APROBADO", "correo AZA")
+    b1.atender("c1", "sí")
+    # «Reinicio»: capa, operador y lecturas nuevas sobre la misma raíz.
+    otro = operador(raiz)
+    r = otro.consultar(PREFIJO_LISTADO + _b64({"estado": "APROBADO", "categoria": "ESTADIA"}))
+    vigente = {i["id"]: i for i in r["aprobaciones"]["items"]}["0000000001|ESTADIA"]
+    assert vigente["resolucion"]["observacion"] == "correo AZA"
+    pendientes = {i["id"]: i for i in otro.consultar("aprobaciones pendientes")["aprobaciones"]["items"]}
+    assert "0000000002|ESTADIA" in pendientes and pendientes["0000000002|ESTADIA"]["antecedente"]

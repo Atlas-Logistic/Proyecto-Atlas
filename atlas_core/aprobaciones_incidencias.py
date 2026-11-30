@@ -73,6 +73,12 @@ _REGLAS_MBT = {
     "CARGA_VERSALLES_PORTEZUELO": {"etiqueta": "Carga en Versalles o Portezuelo",
                                    "politica": POLITICA_SIEMPRE_APROBADA,
                                    "motivos_adicional": ["VERSALLES", "VERSALLE", "PORTEZUELO"]},
+    # Sólo el retiro de materiales fuera de AZA (frases exactas del motivo
+    # canónico); ningún otro adicional ni el «FUERA DE AZA» suelto.
+    "RETIRO_FUERA_DE_AZA": {"etiqueta": "Retiro de materiales fuera de AZA",
+                            "politica": POLITICA_SIEMPRE_APROBADA,
+                            "motivos_adicional": ["RETIRO DE MATERIALES FUERA DE AZA",
+                                                  "RETIRO DE MATERIAL FUERA DE AZA", "RETIRO FUERA DE AZA"]},
 }
 _REGLAS_GENERICAS = {
     "ESTADIA": {"etiqueta": "Estadía", "politica": POLITICA_AUTORIZACION, "tipos_evento": ["TIENE_ESTADIA"]},
@@ -153,8 +159,10 @@ def cargar_reglas(raiz: str | Path) -> dict:
 
 # ------------------------------------------------------------ clasificación
 
+# Forma canónica que escribe la acción de adicional (antes de P1.3 sin «$»:
+# «… ADICIONAL DE 30.000 POR RETIRO FUERA DE AZA»).
 _LINEA_ADICIONAL = re.compile(
-    r"ESTE VIAJE TIENE ADICIONAL DE \$\d{1,3}(?:[.]\d{3})* (?:POR|DEBIDO A|CORRESPONDIENTE A) (?P<motivo>.+)")
+    r"ESTE VIAJE TIENE ADICIONAL DE \$?\d{1,3}(?:[.]\d{3})* (?:POR|DEBIDO A|CORRESPONDIENTE A) (?P<motivo>.+)")
 
 
 def _categoria_de_linea(linea: str, reglas: Mapping[str, dict]) -> str | None:
@@ -468,98 +476,128 @@ def _error(codigo: str, mensaje: str):
     return ErrorAccionOperacional(codigo, mensaje)
 
 
+def _transportes_pedidos(p: Mapping[str, object]) -> list[str]:
+    unico = str(p.get("numero_transporte") or "").strip()
+    lista = [str(t).strip() for t in p.get("transportes") or [] if str(t).strip()]
+    if unico and lista:
+        raise _error("PARAMETRO_INVALIDO", "indica numero_transporte o transportes, no ambos")
+    pedidos = list(dict.fromkeys([unico] if unico else lista))
+    if not pedidos or len(pedidos) > 10:
+        raise _error("PARAMETRO_INVALIDO", "indica de 1 a 10 transportes")
+    if any(not re.fullmatch(r"\d{4,15}", t) for t in pedidos):
+        raise _error("PARAMETRO_INVALIDO", "número de transporte inválido")
+    return pedidos
+
+
 def planificar(ctx, p: dict):
-    """Plan de la decisión del mandante sobre UNA incidencia existente."""
+    """Plan de la decisión del mandante sobre una o varias incidencias
+    EXISTENTES de la misma categoría (una sola escritura atómica)."""
     from atlas_core.acciones_operacionales import Plan
     raiz = Path(ctx.raiz)
     try:
         reglas = cargar_reglas(raiz)
     except ReglasAprobacionInvalidas as error:
         raise _error("PRECONDICION_FALLIDA", f"reglas de aprobación inválidas: {error}") from None
-    transporte, categoria = str(p["numero_transporte"]), str(p["categoria"])
+    transportes, categoria = _transportes_pedidos(p), str(p["categoria"])
     decision = str(p["decision"])
     observacion = " ".join(str(p.get("observacion") or "").split())
     compensar = bool(p.get("compensar_con_estadia"))
+    if compensar and len(transportes) != 1:
+        raise _error("PARAMETRO_INVALIDO", "la compensación se decide de a una doble vuelta")
     documento = leer_eventos_operacionales(raiz=raiz)
     eventos = documento.get("eventos", [])
     items = listar_aprobaciones(raiz, reglas=reglas, eventos=eventos)
-    item = next((i for i in items if i["numero_transporte"] == transporte and i["categoria"] == categoria), None)
-    if item is None:
-        raise _error("ENTIDAD_NO_ENCONTRADA",
-                     f"el transporte {transporte} no tiene una incidencia de {categoria.replace('_', ' ').lower()} "
-                     "registrada; no se crea una nueva desde aquí")
-    if not item["decidible"]:
-        raise _error("PRECONDICION_FALLIDA", f"{item['etiqueta']} queda aprobada por regla de la empresa; "
-                                             "no requiere decisión del mandante")
-    resolucion = item.get("resolucion") or {}
-    if resolucion.get("compensa"):
-        raise _error("PRECONDICION_FALLIDA",
-                     f"esta estadía compensa la doble vuelta del transporte "
-                     f"{resolucion['compensa'].get('numero_transporte')}; cambia la decisión de esa doble vuelta")
     por_id = {str(e.get("evento_id")): e for e in eventos}
-    resoluciones = [{"evento_id": item["evento_id"], "categoria": categoria, "estado": decision,
-                     "observacion": observacion}]
-    estadia = None
-    if compensar:
-        destino = item["compensable_con"]
-        if not destino:
-            raise _error("PARAMETRO_INVALIDO", f"{item['etiqueta']} no se compensa con otra incidencia")
-        if decision != APROBACION_APROBADO:
-            raise _error("PARAMETRO_INVALIDO", "una compensación es una aprobación: usa «Aprobado»")
-        candidatas = [i for i in items if i["categoria"] == destino and i["viaje"] == item["viaje"]]
-        if not candidatas:
+    seleccion = []
+    for transporte in transportes:
+        item = next((i for i in items if i["numero_transporte"] == transporte and i["categoria"] == categoria), None)
+        if item is None:
+            raise _error("ENTIDAD_NO_ENCONTRADA",
+                         f"el transporte {transporte} no tiene una incidencia de {categoria.replace('_', ' ').lower()} "
+                         "registrada; no se crea una nueva desde aquí")
+        if not item["decidible"]:
+            raise _error("PRECONDICION_FALLIDA", f"{item['etiqueta']} queda aprobada por regla de la empresa; "
+                                                 "no requiere decisión del mandante")
+        if (item.get("resolucion") or {}).get("compensa"):
             raise _error("PRECONDICION_FALLIDA",
-                         f"el viaje {item['viaje']} no tiene una {reglas['categorias'][destino]['etiqueta'].lower()} "
-                         "registrada con la que compensar; no se crea una")
-        if len(candidatas) > 1:
-            raise _error("ENTIDAD_AMBIGUA", "el viaje tiene más de una estadía; no se elige una por ti")
-        estadia = candidatas[0]
-        if estadia["estado"] == APROBACION_RECHAZADO:
-            raise _error("PRECONDICION_FALLIDA", "la estadía de ese viaje está rechazada; no puede compensar")
-        compensa_otra = (estadia.get("resolucion") or {}).get("compensa") or {}
-        if compensa_otra and compensa_otra.get("evento_id") != item["evento_id"]:
-            raise _error("PRECONDICION_FALLIDA", "esa estadía ya compensa otra doble vuelta")
-        vinculo_estadia = {"numero_transporte": estadia["numero_transporte"], "categoria": destino,
-                           "evento_id": estadia["evento_id"]}
-        resoluciones[0]["compensacion"] = vinculo_estadia
-        resoluciones.append({"evento_id": estadia["evento_id"], "categoria": destino, "estado": APROBACION_APROBADO,
-                             "observacion": observacion or f"Compensa la doble vuelta del transporte {transporte}",
-                             "compensa": {"numero_transporte": transporte, "categoria": categoria,
-                                          "evento_id": item["evento_id"]}})
-    anterior_comp = resolucion.get("compensacion") or {}
-    if anterior_comp and not compensar:
-        # La doble vuelta deja de estar compensada: la estadía conserva su
-        # decisión pero pierde el vínculo (y se informa).
-        resoluciones.append({"evento_id": anterior_comp.get("evento_id"),
-                             "categoria": anterior_comp.get("categoria"), "retirar_compensa": True})
-    misma = (item["estado"] == decision and item["origen_estado"] == ORIGEN_B1 and not observacion
-             and bool(anterior_comp) == compensar
-             and (not compensar or anterior_comp.get("evento_id") == (estadia or {}).get("evento_id")))
-    afectados_ids = sorted({str(r["evento_id"]) for r in resoluciones})
-    filas_preview = [[item["numero_transporte"], item["etiqueta"], item["etiqueta_estado"],
-                      _ETIQUETA_ESTADO[decision] + (" (compensada mediante la estadía: sin cobro aparte)" if compensar else ""),
-                      observacion or "—"]]
-    if estadia is not None:
-        filas_preview.append([estadia["numero_transporte"], estadia["etiqueta"], estadia["etiqueta_estado"],
-                              f"Aprobado (compensa la doble vuelta del transporte {transporte})",
+                         f"la estadía del transporte {transporte} compensa la doble vuelta del transporte "
+                         f"{item['resolucion']['compensa'].get('numero_transporte')}; cambia la decisión de esa doble vuelta")
+        seleccion.append(item)
+    resoluciones: list[dict] = []
+    filas_preview: list[list[str]] = []
+    cambios = 0
+    estadia = None
+    for item in seleccion:
+        transporte = item["numero_transporte"]
+        resolucion = item.get("resolucion") or {}
+        propia = {"evento_id": item["evento_id"], "categoria": categoria, "estado": decision, "observacion": observacion}
+        resoluciones.append(propia)
+        if compensar:
+            destino = item["compensable_con"]
+            if not destino:
+                raise _error("PARAMETRO_INVALIDO", f"{item['etiqueta']} no se compensa con otra incidencia")
+            if decision != APROBACION_APROBADO:
+                raise _error("PARAMETRO_INVALIDO", "una compensación es una aprobación: usa «Aprobado»")
+            candidatas = [i for i in items if i["categoria"] == destino and i["viaje"] == item["viaje"]]
+            if not candidatas:
+                raise _error("PRECONDICION_FALLIDA",
+                             f"el viaje {item['viaje']} no tiene una {reglas['categorias'][destino]['etiqueta'].lower()} "
+                             "registrada con la que compensar; no se crea una")
+            if len(candidatas) > 1:
+                raise _error("ENTIDAD_AMBIGUA", "el viaje tiene más de una estadía; no se elige una por ti")
+            estadia = candidatas[0]
+            if estadia["estado"] == APROBACION_RECHAZADO:
+                raise _error("PRECONDICION_FALLIDA", "la estadía de ese viaje está rechazada; no puede compensar")
+            compensa_otra = (estadia.get("resolucion") or {}).get("compensa") or {}
+            if compensa_otra and compensa_otra.get("evento_id") != item["evento_id"]:
+                raise _error("PRECONDICION_FALLIDA", "esa estadía ya compensa otra doble vuelta")
+            propia["compensacion"] = {"numero_transporte": estadia["numero_transporte"], "categoria": destino,
+                                      "evento_id": estadia["evento_id"]}
+            resoluciones.append({"evento_id": estadia["evento_id"], "categoria": destino,
+                                 "estado": APROBACION_APROBADO,
+                                 "observacion": observacion or f"Compensa la doble vuelta del transporte {transporte}",
+                                 "compensa": {"numero_transporte": transporte, "categoria": categoria,
+                                              "evento_id": item["evento_id"]}})
+        anterior_comp = resolucion.get("compensacion") or {}
+        if anterior_comp and not compensar:
+            # Deja de estar compensada: la estadía conserva su decisión sin el vínculo.
+            resoluciones.append({"evento_id": anterior_comp.get("evento_id"),
+                                 "categoria": anterior_comp.get("categoria"), "retirar_compensa": True})
+        misma = (item["estado"] == decision and item["origen_estado"] == ORIGEN_B1 and not observacion
+                 and bool(anterior_comp) == compensar
+                 and (not compensar or anterior_comp.get("evento_id") == (estadia or {}).get("evento_id")))
+        if misma:
+            resoluciones.remove(propia)
+        else:
+            cambios += 1
+        filas_preview.append([transporte, item["etiqueta"], item["etiqueta_estado"],
+                              ("Sin cambios (ya registrada así)" if misma else _ETIQUETA_ESTADO[decision]
+                               + (" (compensada mediante la estadía: sin cobro aparte)" if compensar else "")),
                               observacion or "—"])
+        if estadia is not None:
+            filas_preview.append([estadia["numero_transporte"], estadia["etiqueta"], estadia["etiqueta_estado"],
+                                  f"Aprobado (compensa la doble vuelta del transporte {transporte})",
+                                  observacion or "—"])
     consecuencias = [
         "Se registra la decisión del mandante con responsable y fecha; la observación original y el historial "
-        "de la incidencia se conservan.",
+        "de cada incidencia se conservan.",
         "Aprobar no registra pago ni facturación.",
     ]
-    if anterior_comp and not compensar:
+    if any(r.get("retirar_compensa") for r in resoluciones):
         consecuencias.append("La estadía que compensaba esta doble vuelta conserva su decisión, sin el vínculo.")
+    afectados_ids = sorted({str(r["evento_id"]) for r in resoluciones} | {i["evento_id"] for i in seleccion})
     return Plan(
-        entidad={"tipo": "INCIDENCIA_APROBACION", "id": item["id"], "numero_transporte": transporte,
-                 "categoria": categoria},
-        valor_actual={"estado": item["estado"], "origen": item["origen_estado"], "resolucion": resolucion or None},
+        entidad={"tipo": "INCIDENCIA_APROBACION", "id": "|".join(i["id"] for i in seleccion),
+                 "transportes": transportes, "categoria": categoria},
+        valor_actual={"estados": {i["numero_transporte"]: i["estado"] for i in seleccion},
+                      "origenes": {i["numero_transporte"]: i["origen_estado"] for i in seleccion}},
         valor_propuesto={"estado": decision, "observacion": observacion, "compensacion": bool(compensar),
                          "filas": filas_preview},
         estado_base={"eventos": [por_id.get(i) for i in afectados_ids]},
-        sin_cambios=misma,
-        afectados={"transportes": sorted({item["numero_transporte"], *([estadia["numero_transporte"]] if estadia else [])}),
-                   "guias": list(item["guias"])},
+        sin_cambios=cambios == 0,
+        afectados={"transportes": sorted({i["numero_transporte"] for i in seleccion}
+                                         | ({estadia["numero_transporte"]} if estadia else set())),
+                   "guias": sorted({g for i in seleccion for g in i["guias"]})},
         consecuencias=consecuencias,
         revalidaciones=[],
         archivos=("eventos_operacionales",),
@@ -575,11 +613,132 @@ def aplicar(ctx, p: dict, plan, actor: str) -> dict:
     resultado = registrar_resoluciones_aprobacion(
         raiz=ctx.raiz, resoluciones=plan.datos["resoluciones"], resuelto_por=responsable,
         origen=f"B1:{actor}", referencia=str(getattr(ctx, "token", "") or ""), reloj=ctx.reloj)
-    # Verificación: se relee y la decisión vigente debe ser la pedida.
+    # Verificación: se relee y la decisión vigente de cada una debe ser la pedida.
     items = {i["id"]: i for i in listar_aprobaciones(ctx.raiz)}
-    clave = f"{p['numero_transporte']}|{p['categoria']}"
-    vigente = items.get(clave) or {}
-    if vigente.get("estado") != p["decision"] or vigente.get("origen_estado") != ORIGEN_B1:
-        raise _error("VERIFICACION_FALLIDA", "la decisión no quedó registrada")
-    return {"despues": {"estado": vigente["estado"], "resolucion": vigente.get("resolucion"),
-                        "resolucion_id": resultado["resolucion_id"]}}
+    vigentes = {}
+    for transporte in _transportes_pedidos(p):
+        vigente = items.get(f"{transporte}|{p['categoria']}") or {}
+        if vigente.get("estado") != p["decision"] or vigente.get("origen_estado") != ORIGEN_B1:
+            raise _error("VERIFICACION_FALLIDA", f"la decisión del transporte {transporte} no quedó registrada")
+        vigentes[transporte] = {"estado": vigente["estado"], "resolucion": vigente.get("resolucion")}
+    return {"despues": {"incidencias": vigentes, "resolucion_id": resultado["resolucion_id"]}}
+
+
+# ------------------------------------------------ decisiones en lenguaje natural
+# «Aprueba la estadía del viaje X», «Rechaza la doble vuelta de la guía X»,
+# «Aprueba las estadías de las guías X e Y». Determinista: verbo + tipo
+# autorizable + viaje(s)/guía(s), con observación y compensación opcionales.
+# Termina en la MISMA acción INCIDENCIA_RESOLVER_APROBACION (vista previa +
+# «sí»); lo que no identifica una única incidencia pide aclaración.
+
+_ORDEN = re.compile(
+    r"^(?:POR FAVOR,?\s+)?(?P<verbo>APRUEBA|APRUEBE|APRUEBO|APROBAR|RECHAZA|RECHACE|RECHAZO|RECHAZAR)\s+"
+    r"(?:(?:LA|LAS|EL|LOS)\s+)?(?P<categoria>ESTADIAS?|DOBLES?\s+VUELTAS?)\b(?P<resto>.*)$")
+_OBJETIVO = re.compile(
+    r"^\s*(?:DEL?|DE\s+(?:LA|LAS|LOS|EL))\s+(?P<tipo>VIAJES?|TRANSPORTES?|GUIAS?)\s+"
+    r"(?P<numeros>\d+(?:\s*(?:,|\bY\b|\bE\b)\s*\d+)*)(?P<cola>.*)$")
+_OBSERVACION = re.compile(r"[\s,.;:]*(?:CON\s+(?:LA\s+)?)?(?:OBSERVACION|MOTIVO|NOTA)\b\s*:?\s*", re.IGNORECASE)
+_COMPENSACION = re.compile(r"[\s,.;:]*\b(?:COMPENSAD[AO]S?|SE\s+COMPENSA)\s+(?:CON|MEDIANTE|POR)\s+(?:LA\s+)?ESTADIA\b")
+
+
+def _plano(texto: str) -> str:
+    """Mayúsculas sin acentos conservando la longitud (para recortar el original)."""
+    return "".join((unicodedata.normalize("NFKD", c)[0] if unicodedata.normalize("NFKD", c) else c)
+                   for c in str(texto or "")).upper()
+
+
+def interpretar_decision(texto: str) -> dict | None:
+    """None si el texto no es una orden de aprobar/rechazar una incidencia."""
+    original = str(texto or "").strip()
+    if not original or original.startswith("@"):
+        return None
+    plano = _plano(original)
+    m = _ORDEN.match(plano)
+    if not m:
+        return None
+    decision = APROBACION_APROBADO if m.group("verbo").startswith("APR") else APROBACION_RECHAZADO
+    categoria = "ESTADIA" if m.group("categoria").startswith("ESTADIA") else "DOBLE_VUELTA"
+    orden = {"decision": decision, "categoria": categoria, "tipo": None, "numeros": [], "observacion": "",
+             "compensar": False, "problema": ""}
+    resto_inicio = m.start("resto")
+    # La observación conserva lo escrito (mayúsculas, acentos).
+    obs = _OBSERVACION.search(plano, resto_inicio)
+    fin = len(plano)
+    if obs:
+        orden["observacion"] = " ".join(original[obs.end():].split()).strip(" .")
+        fin = obs.start()
+    resto = plano[resto_inicio:fin]
+    comp = _COMPENSACION.search(resto)
+    if comp:
+        orden["compensar"] = True
+        resto = resto[:comp.start()] + resto[comp.end():]
+    objetivo = _OBJETIVO.match(resto)
+    if not objetivo:
+        orden["problema"] = "indica el viaje o la guía (por ejemplo «del viaje 0000367477» o «de la guía 483732»)"
+        return orden
+    cola = objetivo.group("cola").strip(" .,;")
+    if cola:
+        orden["problema"] = f"no entendí «{cola.lower()}»; usa una orden por tipo de incidencia"
+        return orden
+    orden["tipo"] = "GUIA" if objetivo.group("tipo").startswith("GUIA") else "VIAJE"
+    orden["numeros"] = list(dict.fromkeys(re.findall(r"\d+", objetivo.group("numeros"))))
+    if len(orden["numeros"]) > 10:
+        orden["problema"] = "a lo más 10 viajes o guías por orden"
+    if orden["compensar"] and (categoria != "DOBLE_VUELTA" or decision != APROBACION_APROBADO
+                               or len(orden["numeros"]) != 1):
+        orden["problema"] = "sólo se aprueba UNA doble vuelta compensada mediante la estadía de su viaje"
+    return orden
+
+
+def resolver_objetivos(raiz: str | Path, orden: Mapping[str, object], filas: Sequence[Mapping[str, object]]) -> dict:
+    """Identifica una única incidencia por cada viaje o guía nombrados.
+    Devuelve {"transportes": [...], "problemas": [...], "detalle": [...]}."""
+    reglas = cargar_reglas(raiz)
+    categoria = str(orden["categoria"])
+    regla = reglas["categorias"].get(categoria)
+    if regla is None:
+        return {"transportes": [], "problemas": [f"la empresa no gestiona {categoria.replace('_', ' ').lower()}"],
+                "detalle": []}
+    items = [i for i in listar_aprobaciones(raiz, reglas=reglas) if i["categoria"] == categoria]
+    principal_de = _agrupaciones(Path(raiz))
+    sin_ceros = lambda t: str(t or "").lstrip("0")  # noqa: E731
+    transportes_de_guia: dict[str, set[str]] = {}
+    for fila in filas:
+        guia = str(fila.get("numero_guia", "")).strip()
+        transporte = str(fila.get("numero_transporte", "")).strip()
+        if guia and transporte:
+            transportes_de_guia.setdefault(guia, set()).add(transporte)
+    etiqueta = regla["etiqueta"].lower()
+    transportes: list[str] = []
+    problemas: list[str] = []
+    detalle: list[dict] = []
+    for numero in orden["numeros"]:
+        candidatos: list[dict] = []
+        nombre = f"{'la guía' if orden['tipo'] == 'GUIA' else 'el viaje'} {numero}"
+        if orden["tipo"] == "VIAJE":
+            candidatos = [i for i in items if sin_ceros(i["numero_transporte"]) == sin_ceros(numero)
+                          or sin_ceros(i["viaje"]) == sin_ceros(numero)]
+        if not candidatos:
+            # «viaje 483732» con el número de una guía: se resuelve por la guía.
+            del_documento = transportes_de_guia.get(numero, set())
+            viajes = {principal_de.get(t, t) for t in del_documento}
+            candidatos = [i for i in items if i["numero_transporte"] in del_documento or i["viaje"] in viajes
+                          or numero in i["guias"]]
+            if orden["tipo"] == "VIAJE" and candidatos:
+                nombre = f"el viaje de la guía {numero}"
+        candidatos = list({i["id"]: i for i in candidatos}.values())
+        if not candidatos:
+            problemas.append(f"{nombre} no tiene una {etiqueta} registrada (no se crea una desde aquí)")
+            continue
+        if len(candidatos) > 1:
+            problemas.append(f"{nombre} corresponde a más de una {etiqueta} "
+                             f"({', '.join(i['numero_transporte'] for i in candidatos)}); indica el transporte")
+            continue
+        item = candidatos[0]
+        if not item["decidible"]:
+            problemas.append(f"la {etiqueta} de {nombre} queda aprobada por regla; no requiere decisión")
+            continue
+        detalle.append({"indicado": nombre, "numero_transporte": item["numero_transporte"]})
+        if item["numero_transporte"] not in transportes:
+            transportes.append(item["numero_transporte"])
+    return {"transportes": transportes, "problemas": problemas, "detalle": detalle}
