@@ -1965,6 +1965,7 @@ def resolver_destino_entrega_validado(
     comuna_territorial_conocida: str = "",
     comuna_confirmada_humano: str = "",
     base_geografica_local: "BaseGeograficaLocal | None" = None,
+    _texto_operable: bool = False,
 ) -> ResultadoDestinoEntrega:
     """Bloque F (destinos degradados/absurdos) -- igual que
     `resolver_destino_entrega`, con una validación adicional: un resultado
@@ -1987,7 +1988,31 @@ def resolver_destino_entrega_validado(
     ambigua entre dos comunas reales), no hay evidencia documental segura
     con la que contradecir -- se acepta igual que antes (nunca fabrica
     evidencia donde no la hay, ni arriesga un falso rechazo por una
-    ambigüedad léxica del propio catálogo territorial)."""
+    ambigüedad léxica del propio catálogo territorial).
+
+    P1.6 -- se resuelve sobre la lectura operable de DESPACHAR A (campos
+    vecinos pegados en los bordes recortados, comuna OCR de la cola
+    reparada; ver `atlas_core.rutas.direccion_operable`). Todas las guardas
+    se aplican a esa lectura; el resultado conserva el texto documental
+    original."""
+    if not _texto_operable:
+        from atlas_core.rutas.direccion_operable import direccion_operable
+
+        original = str(despachar_a_crudo or "").strip()
+        operable = direccion_operable(original)
+        if operable and operable != original:
+            resultado_operable = resolver_destino_entrega_validado(
+                operable, proveedor_geocodificacion,
+                contexto_territorial=contexto_territorial,
+                punto_gps_referencia=punto_gps_referencia, radio_gps_km=radio_gps_km,
+                destinos_confirmados=destinos_confirmados,
+                proveedor_geocodificacion_fallback=proveedor_geocodificacion_fallback,
+                contexto_evidencia_b1=contexto_evidencia_b1, contexto_obra=contexto_obra,
+                comuna_territorial_conocida=comuna_territorial_conocida,
+                comuna_confirmada_humano=comuna_confirmada_humano,
+                base_geografica_local=base_geografica_local, _texto_operable=True,
+            )
+            return replace(resultado_operable, despachar_a_crudo=original)
     resultado = resolver_destino_entrega(
         despachar_a_crudo, proveedor_geocodificacion,
         contexto_territorial=contexto_territorial,
@@ -2555,14 +2580,19 @@ def _entrega_desde_conocimiento_confirmado(
     de ruteo. `despachar_a_crudo` se conserva siempre como evidencia
     documental. Reconocer el destino es independiente de que el proveedor
     de rutas esté disponible: la ruta se calcula después."""
+    from atlas_core.rutas.direccion_operable import direccion_operable
+
+    # P1.6 -- el catálogo se consulta con la lectura operable (sin campos
+    # pegados, comuna OCR reparada); el resultado conserva el texto original.
+    operable = direccion_operable(despachar_a_crudo) or despachar_a_crudo
     metodo = "COORDENADA_CANONICA_CATALOGO"
-    destino = _destino_con_coordenada_canonica_para(despachar_a_crudo, destinos_confirmados)
+    destino = _destino_con_coordenada_canonica_para(operable, destinos_confirmados)
     if destino is None:
         metodo = METODO_RELACION_OBRA_DESTINO_CONFIRMADA
-        destino = destino_por_relacion_confirmada(despachar_a_crudo, destinos_relacion_confirmada)
+        destino = destino_por_relacion_confirmada(operable, destinos_relacion_confirmada)
     if destino is None:
         planta = planta_conocida_como_destino(
-            despachar_a_crudo, plantas_conocidas,
+            operable, plantas_conocidas,
             comuna_confirmada_humano=comuna_confirmada_humano, planta_origen_id=planta_origen_id,
         )
         coordenada = coordenada_ruteo_planta(planta) if planta is not None else None
