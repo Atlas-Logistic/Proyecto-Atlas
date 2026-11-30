@@ -164,11 +164,23 @@
       || tipo === 'ESPERA_DOBLE_VUELTA'
       || (nota.includes('espera') && (nota.includes('autori') || nota.includes('firmen')));
     const aprobada = estadoIncidencia === 'ESTADIA_APROBADA' || gestion === 'APROBADA';
+    // Decisión del mandante registrada (P1.4): prevalece sobre el texto de la
+    // nota, que se conserva tal cual (p. ej. «espera que le autoricen»).
+    const rechazada = estadoIncidencia === 'ESTADIA_RECHAZADA' || gestion === 'RECHAZADA';
+    const aprobaciones = evento.aprobaciones && typeof evento.aprobaciones === 'object' ? evento.aprobaciones : {};
+    const decidida = (categoria) => !!(aprobaciones[categoria] && aprobaciones[categoria].estado);
     if (tipo === 'TIENE_ESTADIA' || tipo === 'ESPERA_ESTADIA' || tipo === 'ESPERA_AUTORIZACION_ESTADIA') {
+      if (rechazada) return '';
+      if (aprobada && decidida('ESTADIA')) return 'ESTE VIAJE TIENE ESTADÍA, SE ENVIA GUÍA FIRMADA AL CORREO';
       if (espera) return 'EL CHOFER ESTA A LA ESPERA DE QUE LE AUTORICEN ESTADÍA';
       return aprobada ? 'ESTE VIAJE TIENE ESTADÍA, SE ENVIA GUÍA FIRMADA AL CORREO' : '';
     }
     if (tipo === 'DOBLE_VUELTA' || tipo === 'TIENE_DOBLE_VUELTA' || tipo === 'ESPERA_DOBLE_VUELTA') {
+      if (rechazada) return '';
+      // Compensada mediante la estadía del viaje: una sola línea (la de la
+      // estadía), nunca un segundo cobro.
+      if (aprobaciones.DOBLE_VUELTA && aprobaciones.DOBLE_VUELTA.compensacion) return '';
+      if (aprobada && decidida('DOBLE_VUELTA')) return 'ESTE VIAJE TIENE DOBLE VUELTA, SE ENVIA GUÍA FIRMADA AL CORREO';
       if (espera) return 'EL CHOFER ESTA A LA ESPERA DE QUE LE FIRMEN LA GUÍA POR DOBLE VUELTA';
       return aprobada ? 'ESTE VIAJE TIENE DOBLE VUELTA, SE ENVIA GUÍA FIRMADA AL CORREO' : '';
     }

@@ -1213,6 +1213,27 @@
   .b1-estado.ok{background:var(--teal-bg);color:var(--teal);border-color:var(--teal-border);}
   .b1-estado.aviso{background:var(--amber-bg);color:var(--amber);border-color:var(--amber-border);}
   .b1-estado.alerta{background:#fbe9e7;color:#b3261e;border-color:#e6a39c;}
+  /* Aprobaciones de incidencias (P1.4): decisión del mandante desde B1. */
+  .b1-aprobaciones{margin-top:8px;}
+  .b1-aprob-pestanas{display:flex;gap:6px;margin-bottom:8px;}
+  .b1-aprob-pestana{border:1px solid var(--border,#d9dde3);background:#fff;border-radius:4px;padding:5px 10px;cursor:pointer;}
+  .b1-aprob-pestana.activa{background:#1f4e79;color:#fff;border-color:#1f4e79;}
+  .b1-aprob-filtros{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-bottom:8px;}
+  .b1-aprob-filtros label{display:flex;flex-direction:column;font-size:12px;gap:2px;}
+  .b1-aprob-nota{font-size:12px;color:#555;margin:4px 0 8px;}
+  .b1-aprob-tabla{width:100%;border-collapse:collapse;font-size:12.5px;}
+  .b1-aprob-tabla th,.b1-aprob-tabla td{border-bottom:1px solid #e1e4e8;padding:5px;text-align:left;vertical-align:top;}
+  .b1-aprob-tabla th{background:#f3f5f7;}
+  .b1-aprob-sub{font-size:11.5px;color:#555;}
+  .b1-aprob-observacion{width:100%;min-width:160px;margin-bottom:4px;}
+  .b1-aprob-botones{display:flex;gap:6px;margin-top:4px;}
+  .b1-aprob-compensar{display:block;font-size:11.5px;}
+  .b1-aprob-cambiar{font-size:11.5px;color:#555;}
+  .b1-aprob-regla{font-size:11.5px;color:#555;}
+  .b1-aprob-revision{border:1px solid #e0c36c;background:#fff8e1;border-radius:4px;padding:8px 10px;margin:8px 0;}
+  .b1-aprob-aviso{border-radius:4px;padding:6px 10px;margin:6px 0;}
+  .b1-aprob-aviso-ok{background:#e8f5e9;color:#1b5e20;}
+  .b1-aprob-aviso-alerta{background:#fbe9e7;color:#b3261e;}
   /* Ficha integral de consulta B1 (solo lectura). */
   .b1-ficha{margin-top:8px;}
   .b1-ficha-nav{display:flex;align-items:center;gap:10px;margin:6px 0 10px;}
@@ -1685,6 +1706,7 @@
 <script src="soporte_consultas_ui.js"></script>
 <script src="b1_correcciones_resultados.js"></script>
 <script src="b1_ficha_consulta.js"></script>
+<script src="b1_aprobaciones.js"></script>
 <script src="notas_manuales.js"></script>
 <script>
 let VIAJES = [];
@@ -1857,6 +1879,7 @@ function resumenObservacion(numeroTransporte) {
   const labels = obs.tags.map(t => {
     if (t === "estadia" && obs.estadiaEstado === "ESPERA_ESTADIA") return "Estadía: esperando autorización";
     if (t === "estadia" && obs.estadiaEstado === "ESTADIA_APROBADA") return "Estadía: aprobada";
+    if (t === "estadia" && obs.estadiaEstado === "ESTADIA_RECHAZADA") return "Estadía: rechazada";
     const e = ETIQUETAS_OBSERVACION.find(x => x.clave === t);
     return e ? e.label : t;
   });
@@ -2812,7 +2835,7 @@ function renderTabla() {
                 ${ETIQUETAS_OBSERVACION.map(e => `
                   ${e.clave === "estadia" ? `
                   <div class="obs-check" data-tipo="estadia">
-                    <span><strong>Estadía</strong><br><small>${observacionActual.estadiaEstado === "ESTADIA_APROBADA" ? "Aprobada" : observacionActual.estadiaEstado === "ESPERA_ESTADIA" ? "Esperando autorización" : "Sin incidencia activa"}</small></span>
+                    <span><strong>Estadía</strong><br><small>${observacionActual.estadiaEstado === "ESTADIA_APROBADA" ? "Aprobada" : observacionActual.estadiaEstado === "ESTADIA_RECHAZADA" ? "Rechazada por el mandante" : observacionActual.estadiaEstado === "ESPERA_ESTADIA" ? "Esperando autorización" : "Sin incidencia activa"}</small></span>
                     <button type="button" class="obs-estadia-accion" data-estado-estadia="ESPERA_ESTADIA">Espera estadía</button>
                     <button type="button" class="obs-estadia-accion" data-estado-estadia="ESTADIA_APROBADA">Estadía aprobada</button>
                   </div>` : `
@@ -3600,6 +3623,7 @@ function b1ConversacionId() {
 const ESTADO_B1 = {
   RESULTADO_LECTURA: ["Lectura", "ok"],
   FICHA: ["Ficha · solo lectura", "ok"],
+  APROBACIONES: ["Aprobaciones · decisión del mandante", "ok"],
   PREVIEW_PENDIENTE: ["Preview · requiere tu confirmación", "aviso"],
   SIN_CAMBIOS: ["Sin cambios", "ok"],
   EJECUTADA: ["Aplicado", "ok"],
@@ -3908,9 +3932,13 @@ function b1HtmlDetalle(respuesta) {
 
 // Ficha integral (solo lectura) mostrada en la respuesta B1: guía visible.
 let B1_FICHA = null;
+// Listado de aprobaciones de incidencias (P1.4) visible en la respuesta B1.
+let B1_APROBACIONES = null;
+let B1_APROBACIONES_OCUPADA = false;
 
 function ocultarRespuestaB1() {
   B1_FICHA = null;
+  B1_APROBACIONES = null;
   $("b1-respuesta").style.display = "none";
   $("b1-detalle").innerHTML = "";
   $("b1-correccion").style.display = "none";
@@ -3966,6 +3994,12 @@ function renderRespuestaB1(respuesta) {
   estadoEl.textContent = etiqueta;
   estadoEl.className = `b1-estado ${clase}`.trim();
   $("b1-mensaje").textContent = b1TextoMensaje(respuesta);
+  B1_APROBACIONES = window.AtlasB1Aprobaciones ? window.AtlasB1Aprobaciones.crearEstado(respuesta) : null;
+  if (B1_APROBACIONES) {
+    // Listado de aprobaciones: las decisiones se confirman dentro del panel.
+    pintarAprobacionesB1();
+    return;
+  }
   B1_FICHA = window.AtlasB1Ficha ? window.AtlasB1Ficha.crearEstado(respuesta, $("consultas-pregunta").value.trim()) : null;
   if (B1_FICHA) {
     // Consulta de solo lectura: ficha navegable, nunca "Sí, aplicar".
@@ -4496,6 +4530,122 @@ b1EnlazarCasillaDiscrepancia($("b1-detalle"));
 $("b1-detalle").addEventListener("click", (evento) => {
   const boton = evento.target.closest("[data-b1-discrepancia]");
   if (boton && !boton.disabled) void ejecutarConsulta(boton.getAttribute("data-b1-discrepancia"));
+});
+
+/* ---- Aprobaciones de incidencias (P1.4) --------------------------------
+   Listado del Motor (estado APROBACIONES). Pestañas y filtros vuelven a
+   pedir el listado por el canal B1; «Aprobado»/«Rechazado» piden una vista
+   previa a la capa canónica y sólo «Sí, registrar» la aplica. Los turnos
+   usan la conversación B1 vigente y nunca pasan por la caja de pregunta. */
+
+function pintarAprobacionesB1() {
+  if (!B1_APROBACIONES) return;
+  $("b1-estado").textContent = B1_APROBACIONES.revision ? "Aprobaciones · confirma la decisión" : ESTADO_B1.APROBACIONES[0];
+  $("b1-estado").className = `b1-estado ${B1_APROBACIONES.revision ? "aviso" : "ok"}`;
+  $("b1-mensaje").textContent = B1_APROBACIONES.mensaje;
+  $("b1-detalle").innerHTML = window.AtlasB1Aprobaciones.html(B1_APROBACIONES);
+  $("b1-acciones").style.display = "none";
+}
+
+async function turnoAprobacionesB1(texto) {
+  B1_APROBACIONES_OCUPADA = true;
+  $("b1-detalle").querySelectorAll(".b1-aprobaciones button, .b1-aprobaciones input, .b1-aprobaciones select")
+    .forEach((el) => { el.disabled = true; });
+  try {
+    return await window.atlasAPI.b1Atender(b1ConversacionId(), texto);
+  } catch (error) {
+    return { ok: false, error: error && error.message ? error.message : String(error) };
+  } finally {
+    B1_APROBACIONES_OCUPADA = false;
+  }
+}
+
+async function listarAprobacionesB1(filtros, aviso) {
+  const A = window.AtlasB1Aprobaciones;
+  if (B1_APROBACIONES && B1_APROBACIONES.revision) await turnoAprobacionesB1("no");
+  const anterior = B1_APROBACIONES;
+  const respuesta = await turnoAprobacionesB1(A.turnoListado(filtros));
+  const nuevo = A.recargar(anterior, respuesta);
+  if (!nuevo) {
+    B1_APROBACIONES = A.conAviso(anterior, b1TextoMensaje(respuesta || {}) || "No se pudo leer el listado.", "alerta");
+  } else {
+    B1_APROBACIONES = aviso ? A.conAviso(nuevo, aviso.texto, aviso.tipo) : { ...nuevo, aviso: null };
+  }
+  pintarAprobacionesB1();
+}
+
+async function decidirAprobacionB1(id, decision) {
+  const A = window.AtlasB1Aprobaciones;
+  const item = A.item(B1_APROBACIONES, id);
+  if (!item) return;
+  const borrador = B1_APROBACIONES.borradores[id] || {};
+  const respuesta = await turnoAprobacionesB1(A.turnoDecision(item, decision, borrador.observacion, borrador.compensar));
+  if (b1EsConfirmable(respuesta)) {
+    B1_APROBACIONES = A.conRevision({ ...B1_APROBACIONES, decidiendo: id }, respuesta);
+  } else {
+    B1_APROBACIONES = A.conAviso(B1_APROBACIONES, b1TextoMensaje(respuesta || {}) || "No se registró la decisión.",
+      respuesta && respuesta.estado === "SIN_CAMBIOS" ? "ok" : "alerta");
+  }
+  pintarAprobacionesB1();
+}
+
+async function confirmarAprobacionB1(respuestaPersona) {
+  const A = window.AtlasB1Aprobaciones;
+  const id = B1_APROBACIONES.decidiendo;
+  const respuesta = await turnoAprobacionesB1(respuestaPersona);
+  if (respuestaPersona !== "sí") {
+    B1_APROBACIONES = A.conAviso(B1_APROBACIONES, "No se registró ninguna decisión.", "ok");
+    pintarAprobacionesB1();
+    return;
+  }
+  if (respuesta && respuesta.estado === "EJECUTADA") {
+    B1_APROBACIONES = A.sinBorrador(B1_APROBACIONES, id);
+    await refrescarBandejaTrasB1(respuesta);
+    await listarAprobacionesB1(B1_APROBACIONES.filtros, { texto: "Decisión del mandante registrada.", tipo: "ok" });
+    return;
+  }
+  B1_APROBACIONES = A.conAviso(B1_APROBACIONES, b1TextoMensaje(respuesta || {}) || "No se registró la decisión.", "alerta");
+  pintarAprobacionesB1();
+}
+
+async function exportarAprobacionesB1() {
+  const empresa = await window.atlasAPI.empresaActiva();
+  const html = window.AtlasB1Aprobaciones.htmlPdf(B1_APROBACIONES, {
+    empresa: empresa && empresa.nombre, fecha: new Date().toLocaleDateString("es-CL") });
+  const nombre = `aprobaciones_${String(B1_APROBACIONES.filtros.estado || "todas").toLowerCase()}.pdf`;
+  const resultado = await window.atlasAPI.exportarInformeMBTPDF(html, nombre, "b1");
+  if (resultado && resultado.ok === false && !resultado.cancelado) alert(resultado.error || "No se pudo exportar el PDF.");
+}
+
+$("b1-detalle").addEventListener("click", (evento) => {
+  if (!B1_APROBACIONES || B1_APROBACIONES_OCUPADA) return;
+  const pestana = evento.target.closest("[data-aprob-pestana]");
+  if (pestana) { void listarAprobacionesB1({ ...B1_APROBACIONES.filtros, estado: pestana.getAttribute("data-aprob-pestana") }); return; }
+  const decidir = evento.target.closest("[data-aprob-decidir]");
+  if (decidir && !decidir.disabled) { void decidirAprobacionB1(decidir.getAttribute("data-aprob-id"), decidir.getAttribute("data-aprob-decidir")); return; }
+  const confirmar = evento.target.closest("[data-aprob-confirmar]");
+  if (confirmar) { void confirmarAprobacionB1(confirmar.getAttribute("data-aprob-confirmar")); return; }
+  if (evento.target.closest("[data-aprob-pdf]")) void exportarAprobacionesB1().catch(() => alert("No se pudo exportar el PDF."));
+});
+$("b1-detalle").addEventListener("submit", (evento) => {
+  const formulario = evento.target.closest("[data-aprob-filtros]");
+  if (!formulario || !B1_APROBACIONES) return;
+  evento.preventDefault();
+  if (!B1_APROBACIONES_OCUPADA) void listarAprobacionesB1(window.AtlasB1Aprobaciones.filtrosDelFormulario(B1_APROBACIONES, formulario));
+});
+$("b1-detalle").addEventListener("input", (evento) => {
+  const entrada = evento.target.closest("[data-aprob-observacion]");
+  if (!entrada || !B1_APROBACIONES) return;
+  const id = entrada.getAttribute("data-aprob-observacion");
+  B1_APROBACIONES = window.AtlasB1Aprobaciones.fijarBorrador(B1_APROBACIONES, id, { observacion: entrada.value });
+  // Con observación nueva se puede volver a registrar la misma decisión.
+  entrada.closest("td").querySelectorAll("[data-aprob-decidir]").forEach((b) => { b.disabled = false; });
+});
+$("b1-detalle").addEventListener("change", (evento) => {
+  const casilla = evento.target.closest("[data-aprob-compensar]");
+  if (!casilla || !B1_APROBACIONES) return;
+  B1_APROBACIONES = window.AtlasB1Aprobaciones.fijarBorrador(B1_APROBACIONES, casilla.getAttribute("data-aprob-compensar"),
+    { compensar: casilla.checked });
 });
 
 $("incidencias-confirmar").addEventListener("click", async () => {
