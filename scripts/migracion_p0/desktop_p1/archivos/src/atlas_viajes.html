@@ -4194,6 +4194,12 @@ function renderPropuestaIncidencias(propuesta) {
   const boton = $("incidencias-confirmar");
   boton.disabled = !puedeConfirmar;
   boton.title = puedeConfirmar ? "" : "No hay acciones aplicables para confirmar.";
+  // Sin ninguna acción válida no se ofrece confirmar (P1.3): sólo se informa.
+  boton.style.display = puedeConfirmar ? "" : "none";
+  if (!puedeConfirmar) {
+    $("incidencias-propuesta-mensaje").textContent = [propuesta.mensaje, "No hay acciones válidas que confirmar; no se cambió nada."]
+      .filter(Boolean).join(" ");
+  }
 }
 
 $("incidencias-cancelar").addEventListener("click", async () => {
