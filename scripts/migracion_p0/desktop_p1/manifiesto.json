@@ -1,18 +1,21 @@
 {
-  "descripcion": "Desktop P1.1-P1.4 (ficha B1 integral, edicion, adicionales y aprobaciones): app.asar 2914483, 3f23a1a o afc65f6 -> 0e06c63 (feat/aprobaciones-b1-20261130)",
-  "desktop_commit_entrada": "2914483 (E2C7E61B), 3f23a1a (38DBCEDE) o afc65f6 (1F497F65)",
-  "desktop_commit_salida": "0e06c635adb03409ede6522b5a79d7607c34f8b6",
+  "descripcion": "Desktop P1.1-P1.5 (ficha B1, edicion, adicionales, aprobaciones y listados con observaciones): app.asar 2914483, 3f23a1a, afc65f6 o 0e06c63 -> df842c9 (feat/observaciones-listados-20261130)",
+  "desktop_commit_entrada": "2914483 (E2C7E61B), 3f23a1a (38DBCEDE), afc65f6 (1F497F65) o 0e06c63 (65D27EAD)",
+  "desktop_commit_salida": "df842c9af8d6361f172690090fc1c7baf45cad08",
   "asar_entrada_sha256_admitidos": [
     "e2c7e61b106a8e244e7649db9dd6de636871a60909de5f534f8b3c2728030c05",
     "38dbcede8673402f8bbac20f7e30b7f364314cd3f547a1cd35a4a31642b0a599",
-    "1f497f65b8bf4ca3ddc4e348d793b912c68668d88dc25aa5a1c900a3c1c5d5ac"
+    "1f497f65b8bf4ca3ddc4e348d793b912c68668d88dc25aa5a1c900a3c1c5d5ac",
+    "65d27ead4073fb7be716c8a9e85c0dec0cba89b1bc16a6a9e463dfd537e7fe4c"
   ],
-  "asar_salida_sha256": "65d27ead4073fb7be716c8a9e85c0dec0cba89b1bc16a6a9e463dfd537e7fe4c",
+  "asar_salida_sha256": "04ab6dd77645d2d853d9e3546d51bef39c767e57d8a66d95e380f081aabccf61",
   "archivos": {
-    "src/atlas_viajes.html": "f3c393c8f655ff799b1b7daedf0518b3701aaf7044607be22079d0cc0e0f9a67",
+    "src/atlas_viajes.html": "c5b531d4b83ee880be489a07ebf027c7dda6e0b947f1d548df6445bb75f6cb62",
     "src/b1_aprobaciones.js": "7ebfedd4114ef10ce05b6f1043ececcaac0e90b923e52ab99214d3abb6768ea9",
     "src/b1_ficha_consulta.js": "139ee9d1e2bc0fc5f0684d93d88a92acb400a73df7290a15898315b8eb49b276",
     "src/eventos_operacionales_canonicos.js": "343afda93262512a2f4c5e5cb0de8c4066a127aa1c4453de7893cf73aec9a554",
-    "src/exportacion_mbt.js": "0f5cc3c7c5edb1d4c0c51e9d9a4b3235eb5514ea1a9c2d85fea0f819d19b9bf1"
+    "src/exportacion_mbt.js": "0f5cc3c7c5edb1d4c0c51e9d9a4b3235eb5514ea1a9c2d85fea0f819d19b9bf1",
+    "src/vista_previa_mbt_pdf_main.js": "b1d8348b64a64556009477f559e7a29e73e3a863e454cce6a52871c0ea63584b",
+    "src/vista_previa_mbt_pdf_ui.mjs": "59b18d99e1e85fac262b1748e335aedf933470be4d6e29d15a43a55900f7a0f1"
   }
 }
