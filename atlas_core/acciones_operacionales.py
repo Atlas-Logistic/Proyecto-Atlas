@@ -3972,6 +3972,11 @@ def _aplicar_documento_numero_guia(ctx: _Contexto, p: dict, plan: Plan, actor: s
 _P = Parametro
 _REF = _P("texto", max_largo=500)
 
+
+def _aprobaciones():
+    from atlas_core import aprobaciones_incidencias
+    return aprobaciones_incidencias
+
 ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
     DefinicionAccion("CHOFER_CONSULTAR", LECTURA,
                      "Choferes del catálogo: registrados, activos/inactivos y con/sin viajes (opcionalmente en un período).",
@@ -4115,6 +4120,17 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      {"guias": _P("lista_texto", max_largo=12), "transportes": _P("lista_texto", max_largo=12),
                       "texto": _P("texto", True, max_largo=300), "referencia": _REF},
                      _plan_viaje_observacion, _aplicar_viaje_observacion),
+    DefinicionAccion("INCIDENCIA_RESOLVER_APROBACION", OPERACIONAL_REVERSIBLE,
+                     "Registra la decisión del mandante (APROBADO o RECHAZADO) sobre una incidencia existente del "
+                     "viaje (estadía, doble vuelta...) con observación opcional; una doble vuelta puede quedar "
+                     "compensada mediante la estadía del mismo viaje. Conserva la observación original y el "
+                     "historial; no es pago ni facturación.",
+                     {"numero_transporte": _P("transporte", True), "categoria": _P("id", True, max_largo=40),
+                      "decision": _P("enum", True, opciones=("APROBADO", "RECHAZADO")),
+                      "observacion": _P("texto", max_largo=300), "compensar_con_estadia": _P("bool"),
+                      "referencia": _REF},
+                     lambda ctx, p: _aprobaciones().planificar(ctx, p),
+                     lambda ctx, p, plan, actor: _aprobaciones().aplicar(ctx, p, plan, actor)),
     DefinicionAccion("TRANSPORTE_REVALIDAR", SENSIBLE, "Re-extrae con OCR los documentos de un transporte.",
                      {"numero_transporte": _P("transporte", True), "referencia": _REF},
                      _plan_transporte, _aplicar_transporte, escritor_global=True),

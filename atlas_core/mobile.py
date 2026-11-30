@@ -3063,6 +3063,14 @@ def registrar_eventos_canonicos_mobile(repositorio: "RepositorioEnviosMobile") -
             ):
                 marcas[tipo_mobile] = {"resultado": "OMITIDO_ESTADIA_YA_APROBADA", "evento_id": existente.get("evento_id"), "en": ahora}
                 continue
+            if (
+                estado_estadia and existente is not None
+                and ((existente.get("aprobaciones") or {}).get("ESTADIA") or {}).get("estado")
+            ):
+                # La decisión del mandante registrada en B1 (P1.4) no la
+                # reescribe un envío del chofer, ni siquiera uno posterior.
+                marcas[tipo_mobile] = {"resultado": "OMITIDO_ESTADIA_RESUELTA_EN_B1", "evento_id": existente.get("evento_id"), "en": ahora}
+                continue
             # La observación del chofer sólo llena una nota vacía: nunca pisa
             # la de Desktop ni la de otro envío que llegó antes.
             nota = observacion if existente is None or not str(existente.get("nota") or "").strip() else ""

@@ -2500,6 +2500,14 @@ class OperadorB1:
         ficha = responder_ficha(self.capa._ctx, texto)
         if ficha is not None:
             return ficha
+        from atlas_core.aprobaciones_incidencias import es_decision, responder_aprobaciones
+        if es_decision(texto):
+            # «Aprobado»/«Rechazado» de una incidencia: siempre una escritura.
+            return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
+                    {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
+        aprobaciones = responder_aprobaciones(self.capa.raiz, texto)
+        if aprobaciones is not None:
+            return aprobaciones
         if separar_contexto_revision(texto)[0] or es_correccion_por_guia_y_transporte(texto):
             # Lo escrito en una tarjeta de Revisión siempre es una corrección.
             return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
@@ -2538,6 +2546,10 @@ class OperadorB1:
         ficha = responder_ficha(self.capa._ctx, texto)
         if ficha is not None:
             return ficha  # solo lectura: no toca la conversación ni su preview
+        from atlas_core.aprobaciones_incidencias import es_decision, responder_aprobaciones
+        aprobaciones = responder_aprobaciones(self.capa.raiz, texto)
+        if aprobaciones is not None:
+            return aprobaciones  # solo lectura, igual que la ficha
         try:
             with bloqueo_sesion(self._actual, "b1_operador_conversaciones"):
                 estado = self._leer()
@@ -2545,6 +2557,9 @@ class OperadorB1:
                 if es_lote_ficha(texto):
                     self._olvidar_investigacion(estado, conversacion_id)
                     return previsualizar_lote(self, estado, conversacion_id, texto, actor=ACTOR_B1, origen=ORIGEN_B1)
+                if es_decision(texto):
+                    self._olvidar_investigacion(estado, conversacion_id)
+                    return self._decision_aprobacion(estado, conversacion_id, texto)
                 decision_id, texto = separar_contexto_revision(texto)
                 # El ofrecimiento de registrar una obra vale sólo para el mensaje
                 # inmediatamente siguiente, en la misma conversación y tarjeta.
@@ -2577,6 +2592,35 @@ class OperadorB1:
                 return self._instruccion(estado, conversacion_id, texto)
         except SesionOcupadaError:
             return {"estado": "RECHAZADA", "mensaje": "Otra operación de esta conversación está en curso."}
+
+    def _decision_aprobacion(self, estado: dict, conversacion_id: str, texto: str) -> dict:
+        """Botón «Aprobado»/«Rechazado» de una incidencia: vista previa por la
+        capa canónica; sólo el «sí» de la persona la registra."""
+        from atlas_core.aprobaciones_incidencias import ACCION, parametros_de_decision
+        parametros = parametros_de_decision(texto)
+        preview = self.capa.previsualizar(ACCION, parametros, actor=ACTOR_B1, origen=ORIGEN_B1,
+                                          referencia="Aprobaciones B1")
+        if preview.get("estado") == "SIN_CAMBIOS":
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "SIN_CAMBIOS", "accion": ACCION,
+                    "mensaje": "Esa decisión ya está registrada así; no hay nada que confirmar."}
+        if preview.get("estado") != "PREVIEW":
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "RECHAZADA", "accion": ACCION, "codigo": preview.get("codigo"),
+                    "mensaje": f"No se registró ninguna decisión: {preview.get('mensaje') or 'no se puede preparar'}."}
+        self._fijar_pendiente(estado, conversacion_id, {
+            "token": preview["token"], "accion": ACCION, "parametros": parametros,
+            "referencia": "Aprobaciones B1", "creado_en": self.reloj().isoformat()})
+        propuesto = preview.get("valor_propuesto") or {}
+        publico = {k: v for k, v in preview.items() if k != "token"}
+        tablas = [{"tipo": "aprobacion_preview", "resumen": "",
+                   "columnas": ["Viaje (transporte)", "Incidencia", "Estado actual", "Decisión del mandante",
+                                "Observación de resolución"],
+                   "filas": propuesto.get("filas") or []}]
+        decision = "la aprobación" if parametros.get("decision") == "APROBADO" else "el rechazo"
+        return {"estado": "PREVIEW_PENDIENTE", "accion": ACCION, "preview": publico, "tablas": tablas,
+                "mensaje": f"Registrar {decision} del mandante. La observación original se conserva; aprobar no "
+                           "es pago ni facturación. ¿Confirmas? (sí / no)"}
 
     def _interpretar(self, texto: str) -> Intencion | None:
         intencion = interpretar_determinista(texto)

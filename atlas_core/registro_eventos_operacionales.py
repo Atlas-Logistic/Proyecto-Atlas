@@ -79,10 +79,19 @@ REVISION_SIN_INCIDENCIA = "SIN_INCIDENCIA"
 # aprobación no crea una segunda incidencia activa ni pierde la auditoría.
 ESTADO_INCIDENCIA_ESPERA_ESTADIA = "ESPERA_ESTADIA"
 ESTADO_INCIDENCIA_ESTADIA_APROBADA = "ESTADIA_APROBADA"
+# Decisión explícita del mandante registrada desde B1 (P1.4): nunca se
+# deduce de una nota ni del paso del tiempo.
+ESTADO_INCIDENCIA_ESTADIA_RECHAZADA = "ESTADIA_RECHAZADA"
 ESTADOS_INCIDENCIA_ESTADIA = frozenset({
     ESTADO_INCIDENCIA_ESPERA_ESTADIA,
     ESTADO_INCIDENCIA_ESTADIA_APROBADA,
+    ESTADO_INCIDENCIA_ESTADIA_RECHAZADA,
 })
+_GESTION_DE_ESTADO_ESTADIA = {
+    ESTADO_INCIDENCIA_ESPERA_ESTADIA: GESTION_PENDIENTE_RESPUESTA,
+    ESTADO_INCIDENCIA_ESTADIA_APROBADA: GESTION_APROBADA,
+    ESTADO_INCIDENCIA_ESTADIA_RECHAZADA: GESTION_RECHAZADA,
+}
 
 # Los 4 tipos iniciales. Son MARCA_VIAJE: como máximo UN hecho activo del
 # mismo tipo por viaje dentro del mismo contexto empresarial. La lista NO
@@ -408,11 +417,7 @@ def registrar_evento(
     if estado_incidencia is not None:
         if tipo_evento != "TIENE_ESTADIA" or estado_incidencia not in ESTADOS_INCIDENCIA_ESTADIA:
             raise ValueError("Estado de incidencia de estadía no soportado.")
-        esperado = (
-            GESTION_PENDIENTE_RESPUESTA
-            if estado_incidencia == ESTADO_INCIDENCIA_ESPERA_ESTADIA
-            else GESTION_APROBADA
-        )
+        esperado = _GESTION_DE_ESTADO_ESTADIA[estado_incidencia]
         if estado_gestion is not None and estado_gestion != esperado:
             raise ValueError("El estado de gestión no corresponde al ciclo de estadía.")
         estado_gestion = esperado
@@ -770,3 +775,116 @@ def estado_revision_viajes(*, raiz: str | Path, viajes: list[Mapping[str, object
         estado = "INCIDENCIA_REGISTRADA" if transporte in con_incidencia else (REVISION_SIN_INCIDENCIA if transporte in sin_incidencia else "NO_REVISADO")
         salida.append({"numero_transporte": transporte, "estado_revision_incidencias": estado})
     return salida
+
+
+# --------------------------------------------------------------------------
+# Aprobaciones de incidencias (P1.4) -- decisión del mandante
+# --------------------------------------------------------------------------
+
+APROBACION_PENDIENTE = "PENDIENTE"
+APROBACION_APROBADO = "APROBADO"
+APROBACION_RECHAZADO = "RECHAZADO"
+ESTADOS_APROBACION = frozenset({APROBACION_PENDIENTE, APROBACION_APROBADO, APROBACION_RECHAZADO})
+_GESTION_DE_APROBACION = {APROBACION_APROBADO: GESTION_APROBADA, APROBACION_RECHAZADO: GESTION_RECHAZADA}
+_ESTADIA_DE_APROBACION = {APROBACION_APROBADO: ESTADO_INCIDENCIA_ESTADIA_APROBADA,
+                          APROBACION_RECHAZADO: ESTADO_INCIDENCIA_ESTADIA_RECHAZADA}
+# Tipos cuyo propio hecho ES la incidencia: su estado de gestión refleja la
+# decisión. Una observación libre (varias líneas) nunca se marca entera.
+TIPOS_CON_GESTION_DE_APROBACION = frozenset({"TIENE_ESTADIA", "DOBLE_VUELTA"})
+
+
+def registrar_resoluciones_aprobacion(
+    *,
+    raiz: str | Path | None = None,
+    resoluciones: list[Mapping[str, object]],
+    resuelto_por: str,
+    origen: str,
+    referencia: str = "",
+    reloj: Callable[[], datetime] = _RELOJ_UTC,
+) -> dict:
+    """Registra la decisión del mandante (APROBADO/RECHAZADO) sobre una o
+    más incidencias EXISTENTES, todas en una sola escritura atómica.
+
+    Cada resolución: ``evento_id``, ``categoria``, ``estado`` y opcionales
+    ``observacion``, ``compensacion`` (la doble vuelta compensada mediante
+    una estadía) y ``compensa`` (la estadía que la compensa). Nunca crea
+    eventos, nunca toca ``nota`` (la observación original) y nunca borra
+    historial: la resolución anterior queda en ``aprobaciones[cat].historial``.
+    Aprobar no significa pagado ni facturado.
+    """
+    resuelto_por = str(resuelto_por or "").strip()
+    if not resuelto_por:
+        raise ValueError("resuelto_por es obligatorio.")
+    if not resoluciones:
+        raise ValueError("Sin resoluciones.")
+    ruta = ruta_eventos_operacionales(raiz=raiz)
+    with bloqueo_sesion(ruta.parent, NOMBRE_LOCK):
+        documento = _cargar_para_escritura(ruta)
+        ahora = reloj().astimezone(timezone.utc).isoformat()
+        por_id = {str(e.get("evento_id")): e for e in documento["eventos"]}
+        resolucion_id = str(uuid4())
+        tocados: list[dict] = []
+        for pedida in resoluciones:
+            evento = por_id.get(str(pedida.get("evento_id", "")))
+            if evento is None or evento.get("estado") != ESTADO_ACTIVO:
+                raise ValueError(f"Incidencia inexistente o anulada: {pedida.get('evento_id')}")
+            categoria = str(pedida.get("categoria", "")).strip()
+            aprobaciones = evento.setdefault("aprobaciones", {})
+            if pedida.get("retirar_compensa"):
+                # La estadía deja de compensar una doble vuelta (que se
+                # resolvió de otra forma): su propia decisión se conserva.
+                anterior = aprobaciones.get(categoria)
+                if not anterior or not anterior.get("compensa"):
+                    raise ValueError("La estadía no compensa ninguna doble vuelta.")
+                vigente = {k: v for k, v in anterior.items() if k not in ("historial", "compensa")}
+                vigente["historial"] = list(anterior.get("historial") or []) + [
+                    {k: v for k, v in anterior.items() if k != "historial"}]
+                vigente["vinculo_retirado_en"] = ahora
+                vigente["vinculo_retirado_por"] = resuelto_por
+                aprobaciones[categoria] = vigente
+                evento["historial"].append({"accion": "APROBACION_VINCULO_RETIRADO", "en": ahora,
+                                            "origen": str(origen or "").strip() or "DESCONOCIDO",
+                                            "actor": resuelto_por,
+                                            "detalle": {"categoria": categoria, "resolucion_id": resolucion_id,
+                                                        "compensaba": anterior.get("compensa")}})
+                evento["version"] = int(evento.get("version", 1)) + 1
+                evento["actualizado_en"] = ahora
+                tocados.append(evento)
+                continue
+            estado = str(pedida.get("estado", "")).strip()
+            if not categoria or estado not in (APROBACION_APROBADO, APROBACION_RECHAZADO):
+                raise ValueError("Resolución inválida: categoría y estado APROBADO/RECHAZADO obligatorios.")
+            anterior = aprobaciones.get(categoria)
+            historial = list((anterior or {}).get("historial") or [])
+            if anterior:
+                historial.append({k: v for k, v in anterior.items() if k != "historial"})
+            vigente = {
+                "estado": estado,
+                "observacion": str(pedida.get("observacion") or "").strip(),
+                "resuelto_por": resuelto_por,
+                "resuelto_en": ahora,
+                "origen": str(origen or "").strip() or "DESCONOCIDO",
+                "referencia": str(referencia or ""),
+                "resolucion_id": resolucion_id,
+                "estado_gestion_anterior": evento.get("estado_gestion"),
+            }
+            for vinculo in ("compensacion", "compensa"):
+                if pedida.get(vinculo):
+                    vigente[vinculo] = json.loads(json.dumps(pedida[vinculo]))
+            vigente["historial"] = historial
+            aprobaciones[categoria] = vigente
+            detalle = {"categoria": categoria, "estado": estado,
+                       "anterior": (anterior or {}).get("estado"), "resolucion_id": resolucion_id}
+            if evento.get("tipo_evento") in TIPOS_CON_GESTION_DE_APROBACION:
+                evento["estado_gestion"] = _GESTION_DE_APROBACION[estado]
+                if evento.get("tipo_evento") == "TIENE_ESTADIA":
+                    evento["estado_incidencia"] = _ESTADIA_DE_APROBACION[estado]
+            evento["historial"].append({"accion": "APROBACION_RESUELTA", "en": ahora,
+                                        "origen": vigente["origen"], "actor": resuelto_por, "detalle": detalle})
+            evento["version"] = int(evento.get("version", 1)) + 1
+            evento["actualizado_en"] = ahora
+            tocados.append(evento)
+        _publicar(ruta, documento, ahora)
+        return {"ok": True, "resolucion_id": resolucion_id,
+                "eventos": json.loads(json.dumps(tocados))}
+
