@@ -106,6 +106,9 @@ ADICIONAL_CONFIRMADO = "CONFIRMADO"
 ADICIONAL_PENDIENTE = "PENDIENTE"
 COLUMNA_OBSERVACIONES = "_observaciones"
 COLUMNA_OBSERVACIONES_TEXTO = "_observaciones_texto"
+# Líneas de observación del viaje (todas sus notas, una línea por línea
+# escrita, sin repetir la misma línea de otra nota): para los listados.
+COLUMNA_OBSERVACIONES_LINEAS = "_observaciones_lineas"
 COLUMNA_ADICIONAL_ESTADO = "_adicional_estado"
 COLUMNA_ADICIONAL_MONTOS = "_adicional_montos"
 COLUMNA_ADICIONAL_DECLARADO = "_adicional_declarado"

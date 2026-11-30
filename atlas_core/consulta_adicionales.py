@@ -31,6 +31,7 @@ from typing import Mapping, Sequence
 from atlas_core.consultas_atlas import (
     ADICIONAL_CONFIRMADO, ADICIONAL_PENDIENTE, COLUMNA_ADICIONAL_DECLARADO, COLUMNA_ADICIONAL_ESTADO,
     COLUMNA_ADICIONAL_MONTOS, COLUMNA_ADICIONAL_ORIGEN, COLUMNA_ADICIONAL_OTRAS_PENDIENTES, COLUMNA_OBSERVACIONES, COLUMNA_OBSERVACIONES_TEXTO,
+    COLUMNA_OBSERVACIONES_LINEAS,
     normalizar_observacion,
 )
 
@@ -187,6 +188,7 @@ def indexar_observaciones(viajes: Sequence[Mapping[str, str]], eventos: Sequence
     vistos: dict[str, Mapping[str, object]] = {}
     textos: dict[str, list[str]] = {}
     notas: dict[str, list[str]] = {}
+    notas_crudas: dict[str, list[str]] = {}
     confirmados: dict[str, dict[int, str]] = {}
     pendientes: dict[str, list[tuple[int | None, str]]] = {}
     sin_vinculo = 0
@@ -220,6 +222,7 @@ def indexar_observaciones(viajes: Sequence[Mapping[str, str]], eventos: Sequence
         if nota:
             textos.setdefault(vid, []).append(normalizar_observacion(nota))
             notas.setdefault(vid, []).append(" ".join(nota.split()))
+            notas_crudas.setdefault(vid, []).append(nota)
         if estado == ADICIONAL_CONFIRMADO:
             confirmados.setdefault(vid, {}).setdefault(monto, _origen(evento))
         elif estado == ADICIONAL_PENDIENTE:
@@ -230,6 +233,16 @@ def indexar_observaciones(viajes: Sequence[Mapping[str, str]], eventos: Sequence
         fila = por_id[vid]
         fila[COLUMNA_OBSERVACIONES] = "\n".join(textos.get(vid, []))
         fila[COLUMNA_OBSERVACIONES_TEXTO] = " / ".join(notas.get(vid, []))
+        # La misma línea suele estar en dos notas del viaje (p. ej. el envío
+        # Mobile en la estadía y en la observación): se lista una vez, con
+        # sus saltos de línea como líneas separadas y sin recortar texto.
+        lineas, vistas = [], set()
+        for linea in (l for nota_viaje in notas_crudas.get(vid, []) for l in nota_viaje.splitlines()):
+            limpia = " ".join(linea.split())
+            clave = normalizar_observacion(limpia)
+            if limpia and clave not in vistas:
+                lineas.append(limpia); vistas.add(clave)
+        fila[COLUMNA_OBSERVACIONES_LINEAS] = lineas
         fila[COLUMNA_ADICIONAL_ESTADO] = fila[COLUMNA_ADICIONAL_MONTOS] = ""
         fila[COLUMNA_ADICIONAL_DECLARADO] = fila[COLUMNA_ADICIONAL_ORIGEN] = ""
         fila[COLUMNA_ADICIONAL_OTRAS_PENDIENTES] = ""

@@ -526,10 +526,30 @@ _MESES = {"ENERO": 1, "FEBRERO": 2, "MARZO": 3, "ABRIL": 4, "MAYO": 5, "JUNIO": 
           "SEPTIEMBRE": 9, "SETIEMBRE": 9, "OCTUBRE": 10, "NOVIEMBRE": 11, "DICIEMBRE": 12}
 _PATRON_MES = re.compile(r"\b(?:(?:EN|DE|DEL|DURANTE)\s+)?(?:(?:EL\s+)?MES\s+DE\s+)?(?P<mes>" + "|".join(_MESES)
                          + r")(?:\s+(?:DE\s+|DEL\s+)?(?P<anio>20\d{2}))?\b")
+# Rango con meses por nombre: «del 15 de octubre al 25 de noviembre», «del 15
+# al 25 de noviembre», con año opcional en cualquiera de los extremos. Se
+# reconoce ANTES que el mes suelto, que si no tomaría el mes completo.
+_MES_NOMBRE = "|".join(_MESES)
+_PATRON_RANGO_MESES = re.compile(
+    r"\b(?:ENTRE|DESDE|DEL?)\s+(?:EL\s+)?(\d{1,2})(?:\s+DE\s+(" + _MES_NOMBRE + r")(?:\s+(?:DE\s+|DEL\s+)?(20\d{2}))?)?"
+    r"\s+(?:Y|HASTA|AL?)\s+(?:EL\s+)?(\d{1,2})\s+DE\s+(" + _MES_NOMBRE + r")(?:\s+(?:DE\s+|DEL\s+)?(20\d{2}))?\b"
+)
 
 
 def _filtros_periodo(texto_normalizado: str) -> dict[str, str]:
     """Ventana inclusiva; sin año usa el año actual de la politica temporal."""
+    meses = _PATRON_RANGO_MESES.search(texto_normalizado)
+    if meses:
+        d1, mes1, a1, d2, mes2, a2 = meses.groups()
+        a1, a2 = a1 or a2 or str(date.today().year), a2 or a1 or str(date.today().year)
+        try:
+            desde = date(int(a1), _MESES[mes1 or mes2], int(d1))
+            hasta = date(int(a2), _MESES[mes2], int(d2))
+        except ValueError as error:
+            raise ValueError("Fecha inválida en el período solicitado.") from error
+        if desde > hasta:
+            raise ValueError("Rango inválido: la fecha inicial es posterior a la final.")
+        return {"fecha_desde": desde.isoformat(), "fecha_hasta": hasta.isoformat()}
     rango = _PATRON_RANGO_FECHAS.search(texto_normalizado)
     puntual = _PATRON_FECHA_PUNTUAL.search(texto_normalizado)
     # Una ventana incompleta nunca se degrada a una fecha ni al historico.
@@ -1138,7 +1158,7 @@ def _residuo_sin_explicar(
     entidad -> dirección de entrega real -> observaciones registradas ->
     sin explicar (nunca se descartan: el llamador no responde con el total)."""
     limpio = texto_operativo
-    for patron in (_PATRON_RANGO_FECHAS, _PATRON_FECHA_PUNTUAL, _PATRON_MES, _PATRON_ULTIMOS_DIAS, _PATRON_TOP_N,
+    for patron in (_PATRON_RANGO_MESES, _PATRON_RANGO_FECHAS, _PATRON_FECHA_PUNTUAL, _PATRON_MES, _PATRON_ULTIMOS_DIAS, _PATRON_TOP_N,
                    _PATRON_RUT_CON_DV, _PATRON_RUT_SIN_DV, _PATRON_GUIA_NUMERO, _PATRON_TRANSPORTE_NUMERO):
         limpio = patron.sub(" ", limpio)
     capitalizadas = {normalizar_texto_atlas(p): p for p in _PATRON_PALABRA_CAPITALIZADA.findall(texto_original)[1:]

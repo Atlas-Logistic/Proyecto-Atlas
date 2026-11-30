@@ -166,7 +166,12 @@ def _soporte_observaciones(viajes) -> dict:
 
 
 def _observacion(viaje: Mapping[str, str]) -> str:
-    """Texto ya proyectado por el Motor; elimina repeticiones sin tocar origen."""
+    """Texto ya proyectado por el Motor; elimina repeticiones sin tocar origen.
+    Usa las líneas completas del viaje (cada línea escrita una vez) y, si la
+    fila no las trae, el texto proyectado de siempre."""
+    lineas = viaje.get("_observaciones_lineas")
+    if isinstance(lineas, list):
+        return " | ".join(str(l) for l in lineas if str(l).strip())
     partes, vistas = [], set()
     for parte in _texto(viaje.get("_observaciones_texto")).split(" | "):
         limpio = parte.strip()
