@@ -1,4 +1,4 @@
-"""Parche determinista de app.asar para Desktop P1.1+P1.2+P1.3 (ficha B1 y adicionales).
+"""Parche determinista de app.asar para Desktop P1.1-P1.4 (ficha B1, adicionales y aprobaciones).
 
     python parchar_asar.py --entrada <app.asar instalado> --salida <candidato.asar> [--verificar-solo]
 
@@ -61,24 +61,18 @@ def escribir_asar(cabecera: dict, cuerpo: bytes) -> bytes:
 
 
 def parchar(entrada: Path, reemplazos: dict[str, bytes]) -> bytes:
+    """El cuerpo se arma en el ORDEN DEL ÍNDICE (alfabético, como el instalado),
+    no en el de los desplazamientos de la entrada: así cualquier app.asar
+    admitido produce exactamente los mismos bytes."""
     cabecera, cuerpo = leer_asar(entrada)
-    empaquetados = sorted(((r, e) for r, e in archivos(cabecera) if not e.get("unpacked")),
-                          key=lambda par: int(par[1]["offset"]))
+    originales = {r: contenido(e, cuerpo) for r, e in archivos(cabecera) if not e.get("unpacked")}
     existentes = {r for r, _ in archivos(cabecera)}
-    nuevo_cuerpo = bytearray()
-    for ruta, e in empaquetados:
-        datos = reemplazos.get(ruta, contenido(e, cuerpo))
-        e["offset"] = str(len(nuevo_cuerpo))
-        e["size"] = len(datos)
-        e["integrity"] = integridad(datos)
-        nuevo_cuerpo += datos
     for ruta in sorted(set(reemplazos) - existentes):
         partes = ruta.split("/")
         nodo = cabecera
         for carpeta in partes[:-1]:
             nodo = nodo["files"][carpeta]  # sólo archivos nuevos en carpetas existentes
-        datos = reemplazos[ruta]
-        nueva = {"size": len(datos), "offset": str(len(nuevo_cuerpo)), "integrity": integridad(datos)}
+        nueva = {"size": 0, "offset": "0"}
         # Se conserva el orden del índice instalado: la entrada nueva va
         # antes de la primera que la sigue alfabéticamente.
         hijos, puesta = {}, False
@@ -89,6 +83,14 @@ def parchar(entrada: Path, reemplazos: dict[str, bytes]) -> bytes:
         if not puesta:
             hijos[partes[-1]] = nueva
         nodo["files"] = hijos
+    nuevo_cuerpo = bytearray()
+    for ruta, e in archivos(cabecera):
+        if e.get("unpacked"):
+            continue
+        datos = reemplazos[ruta] if ruta in reemplazos else originales[ruta]
+        e["offset"] = str(len(nuevo_cuerpo))
+        e["size"] = len(datos)
+        e["integrity"] = integridad(datos)
         nuevo_cuerpo += datos
     return escribir_asar(cabecera, bytes(nuevo_cuerpo))
 
