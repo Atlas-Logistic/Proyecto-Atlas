@@ -1,8 +1,9 @@
-"""Parche determinista de app.asar para Desktop P1.1+P1.2 (ficha B1).
+"""Parche determinista de app.asar para Desktop P1.1+P1.2+P1.3 (ficha B1 y adicionales).
 
     python parchar_asar.py --entrada <app.asar instalado> --salida <candidato.asar> [--verificar-solo]
 
-Toma el app.asar instalado (SHA-256 esperado en manifiesto.json), reemplaza
+Toma el app.asar instalado (uno de los SHA-256 admitidos en manifiesto.json:
+el anterior a la ficha, E2C7E61B, o el de P1.1+P1.2, 38DBCEDE), reemplaza
 o agrega sólo los archivos de `archivos/` (finales de línea CRLF, igual que el
 instalado) y escribe el candidato. El resultado se comprueba contra el SHA-256
 esperado: CASA y OFICINA obtienen exactamente los mismos bytes. Nunca modifica
@@ -126,8 +127,9 @@ def main() -> int:
     parser.add_argument("--salida", required=True, type=Path)
     args = parser.parse_args()
     manifiesto = json.loads((AQUI / "manifiesto.json").read_text(encoding="utf-8"))
-    if sha256(args.entrada.read_bytes()) != manifiesto["asar_entrada_sha256"]:
-        print(f"ERROR: app.asar de entrada no es el esperado ({manifiesto['asar_entrada_sha256'][:8]}); no se parcha.")
+    admitidos = manifiesto["asar_entrada_sha256_admitidos"]
+    if sha256(args.entrada.read_bytes()) not in admitidos:
+        print(f"ERROR: app.asar de entrada no es uno de los esperados ({', '.join(h[:8] for h in admitidos)}); no se parcha.")
         return 2
     reemplazos = {}
     for ruta, huella in manifiesto["archivos"].items():
