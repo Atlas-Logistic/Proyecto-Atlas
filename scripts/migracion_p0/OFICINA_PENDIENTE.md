@@ -1,9 +1,9 @@
-# OFICINA: migración P0 + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) pendiente
+# OFICINA: migración P0 + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) + comunas y direcciones de entrega (P1.6) pendiente
 
 CASA quedó así el 30/11/2026:
 
-- **Motor `07952a61041fc4d1ec606c30643f6ecdab05183b`**, rama `feat/observaciones-listados-20261130`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4) y los listados de viajes con observaciones (P1.5).
-- **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
+- **Motor `f55eda447e505fed4f23744501d894789c3ceade`**, rama `feat/comunas-direcciones-20261130`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4) los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
+- **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`, sin cambios en P1.6), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
 
 OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
 
@@ -16,14 +16,14 @@ OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que ade
 ## Instalación (en OFICINA)
 
 ```powershell
-git -C C:\Atlas\Proyecto-Atlas fetch origin feat/observaciones-listados-20261130
-git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/feat/observaciones-listados-20261130
+git -C C:\Atlas\Proyecto-Atlas fetch origin feat/comunas-direcciones-20261130
+git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/feat/comunas-direcciones-20261130
 $i = 'C:\Atlas\migracion-p0\scripts\migracion_p0\instalar_equipo.ps1'
-$motor = '07952a61041fc4d1ec606c30643f6ecdab05183b'
+$motor = 'f55eda447e505fed4f23744501d894789c3ceade'
 # 1) Simulación: identifica el equipo (escritor pc-13570755-...) y muestra todo lo que haría.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama feat/observaciones-listados-20261130
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama feat/comunas-direcciones-20261130
 # 2) Si el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama feat/observaciones-listados-20261130 -EscritorEsperado <escritor de la simulación> -Aplicar
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama feat/comunas-direcciones-20261130 -EscritorEsperado <escritor de la simulación> -Aplicar
 # 3) Desktop: simulación y luego aplicar. Exige que el app.asar instalado sea E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD; si no, se detiene.
 $d = 'C:\Atlas\migracion-p0\scripts\migracion_p0\desktop_p1\instalar_desktop.ps1'
 powershell -NoProfile -ExecutionPolicy Bypass -File $d
@@ -61,3 +61,4 @@ Si falla el Motor: `revertir_equipo.ps1 -Aplicar` desde el mismo worktree (ver P
 - P1.3 (30/11): en el Desktop instalado, con datos reales, las tres frases de adicionales (Portezuelo 483732/483934; Versalles 482634, declarativa y como orden) llegan a la vista previa de VIAJE_AGREGAR_OBSERVACION, una vez por viaje, y se cancelan sin cambios.
 - P1.4 (30/11): Motor `d71eab3` + `app.asar` 65D27EAD. Aprobaciones de incidencias desde B1 (panel y lenguaje natural), con vista previa y confirmación; las cinco estadías históricas sin aprobación explícita siguen pendientes. Ver la verificación del instalado en COORDINACION.md.
 - P1.5 (30/11): Motor `07952a6` + `app.asar` 04AB6DD7. Listados de viajes con observaciones completas (rango «del 15 de octubre al 25 de noviembre»), agrupados por chofer y en orden cronológico; PDF fiel al listado visible. Ver COORDINACION.md.
+- P1.6 (30/11): Motor `f55eda4` (Desktop sin cambios, `app.asar` 04AB6DD7). DESPACHAR A se resuelve sobre una lectura operable: campos pegados en los bordes (FECHA, RUT, RUT CHOFER, RETIRA, PATENTE, CARRO) recortados y comuna OCR de la cola reparada (OUILICURA, CERAILLOS); el texto documental no cambia. Ver COORDINACION.md.
