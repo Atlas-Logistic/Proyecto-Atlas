@@ -147,8 +147,18 @@ def decodificar_lote(texto: str) -> list[dict[str, str]]:
         archivo = str(cambio.get("archivo") or "").strip()
         guia = str(cambio.get("numero_guia") or "").strip()
         campo = str(cambio.get("campo") or "").strip()
-        valor = " ".join(str(cambio.get("valor") or "").split())
-        if not archivo or len(archivo) > 260 or campo not in CAMPOS_EDITABLES or not valor or len(valor) > 200:
+        bruto = str(cambio.get("valor") or "")
+        if campo == "descripcion_material":
+            from atlas_core.campos_documentales import MAXIMO_MATERIAL, normalizar_material
+            try:
+                valor = normalizar_material(bruto)
+            except ValueError as error:
+                raise ErrorLoteFicha(str(error)) from error
+            limite = MAXIMO_MATERIAL
+        else:
+            valor = " ".join(bruto.split())
+            limite = 200
+        if not archivo or len(archivo) > 260 or campo not in CAMPOS_EDITABLES or not valor or len(valor) > limite:
             raise ErrorLoteFicha(f"Cambio inválido en la ficha ({campo or 'sin campo'}).")
         if re.search(r"[\x00-\x1f\x7f]", valor):
             raise ErrorLoteFicha("Un valor de la ficha contiene caracteres de control.")

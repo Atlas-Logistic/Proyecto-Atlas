@@ -1217,7 +1217,15 @@ def interpretar_determinista(texto: str) -> Intencion | None:
         if m:
             return Intencion("DOCUMENTO_RECUPERAR_MATERIAL", {
                 "numero_guia": m.group("guia"), "referencia": " ".join(str(texto).split())[:500]})
-        material = _intencion_material_guia(texto, original, plano)
+        # Sólo el material interpreta saltos como separadores de descripciones.
+        from atlas_core.campos_documentales import normalizar_material
+        try:
+            original_material, plano_material = _limpio(normalizar_material(texto))
+        except ValueError:
+            if re.search(r"\bMATERIAL(?:ES)?\b", plano):
+                raise ErrorContratoInterpretacion("El material contiene caracteres de control. No se corrigió nada.")
+            original_material, plano_material = original, plano
+        material = _intencion_material_guia(texto, original_material, plano_material)
         if material is not None:
             return material
         for patron in _COORDENADA_DESTINO:
@@ -1352,6 +1360,12 @@ def validar_intencion(intencion: Intencion) -> Intencion:
         validable = valor
         if intencion.accion == "VIAJE_AGREGAR_OBSERVACION" and nombre == "texto" and isinstance(valor, str):
             validable = re.sub(r"\$(?=\s*\d)", "", valor)
+        # La barra separa descripciones de material; el resto de la guardia
+        # contra rutas y comandos permanece vigente.
+        if (intencion.accion == "DOCUMENTO_CORREGIR_CAMPO"
+                and intencion.parametros.get("campo") == "descripcion_material"
+                and nombre in {"valor", "referencia"} and isinstance(validable, str)):
+            validable = validable.replace("|", " ")
         _guardia_valor(nombre, validable)
     return intencion
 
