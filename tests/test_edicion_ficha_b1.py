@@ -36,7 +36,7 @@ def b1(entorno, monkeypatch):  # noqa: F811
 def test_lote_codifica_y_rechaza_formas_invalidas():
     lote = [cambio("500001", "peso_kg", "12000"), cambio("500001", "localidad_entrega", "ÑUÑOA")]
     assert decodificar_lote(codificar_lote(lote)) == lote
-    for malo in ([cambio("500001", "rut_chofer", "1-9")], [cambio("500001", "peso_kg", "")],
+    for malo in ([cambio("500001", "campo_desconocido", "1-9")], [cambio("500001", "peso_kg", "")],
                  [cambio("500001", "peso_kg", "1"), cambio("500001", "peso_kg", "2")], []):
         with pytest.raises(ErrorLoteFicha):
             decodificar_lote(codificar_lote(malo))
