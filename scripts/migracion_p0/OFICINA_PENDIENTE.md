@@ -1,8 +1,8 @@
 # OFICINA: migración P0 + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) + comunas y direcciones de entrega (P1.6) pendiente
 
-CASA quedó así el 30/11/2026:
+CASA quedó así el 01/12/2026:
 
-- **Motor `c3048f5971ec941f01d8dee7c2d6f2bacefbe1ae`**, rama `fix/p0-diario-9145-20261201`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
+- **Motor `11e3214c42e054f432b5745d8ff8553ca510ec66`**, rama `fix/p0-503-pull-20261201`. Incluye el reintento seguro de recepcion Mobile tras cortes, el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
 - **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`, sin cambios en P1.6), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
 
 OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
@@ -16,14 +16,15 @@ OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que ade
 ## Instalación (en OFICINA)
 
 ```powershell
-git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-diario-9145-20261201
-git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/fix/p0-diario-9145-20261201
+git -C C:\Atlas\Proyecto-Atlas fetch origin docs/kit-pull-reintentos-20261201
+git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-503-pull-20261201
+git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/docs/kit-pull-reintentos-20261201
 $i = 'C:\Atlas\migracion-p0\scripts\migracion_p0\instalar_equipo.ps1'
-$motor = 'c3048f5971ec941f01d8dee7c2d6f2bacefbe1ae'
+$motor = '11e3214c42e054f432b5745d8ff8553ca510ec66'
 # 1) Simulación: identifica el equipo (escritor pc-13570755-...) y muestra todo lo que haría.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-9145-20261201
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-503-pull-20261201
 # 2) Si el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-9145-20261201 -EscritorEsperado <escritor de la simulación> -Aplicar
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-503-pull-20261201 -EscritorEsperado <escritor de la simulación> -Aplicar
 # 3) Desktop: simulación y luego aplicar. Exige que el app.asar instalado sea E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD; si no, se detiene.
 $d = 'C:\Atlas\migracion-p0\scripts\migracion_p0\desktop_p1\instalar_desktop.ps1'
 powershell -NoProfile -ExecutionPolicy Bypass -File $d
