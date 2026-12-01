@@ -85,6 +85,98 @@ class RecuperacionTurnoRemoto(unittest.TestCase):
         return {r: s for r, (s, _v) in self.cloud._vigentes().items()}
 
     # ------------------------------------------------------------ éxito
+    def test_temporal_en_directorios_no_deja_pendientes_y_recupera(self):
+        from atlas_core.almacenamiento_portable import escribir_json_atomico
+        rels = ["operacion/actual/prueba.json",
+                "catalogos_privados/registro_relaciones_diario/20261201.json"]
+        self.cloud.avanzar(3)
+        lease = self.casa.lease()
+        self.assertTrue(lease.adquirir(), lease.motivo)
+        for rel in rels:
+            escribir_json_atomico(self.casa.archivo(rel), {"valor": rel})
+        diario = ec.ruta_diario("pc-casa", lease.epoca)
+        self.assertFalse(lease.custodia.pendientes)
+        self.assertNotIn("operacion/actual", lease.custodia.modificadas)
+        self.assertNotIn("catalogos_privados/registro_relaciones_diario", lease.custodia.modificadas)
+        lease.custodia.detener()
+        lease._soltar_turno()
+        self.cloud.avanzar(11)
+        with self.oficina.lease() as nuevo:
+            self.assertTrue(nuevo.adquirir(), nuevo.motivo)
+            resultado = nuevo.custodia.recuperar_turno(nuevo, diario, aplicar=True)
+            self.assertEqual(resultado["estado"], "RECUPERADO", resultado)
+        for rel in rels:
+            self.assertEqual(json.loads(self.oficina.leer(rel)), {"valor": rel})
+        self.assertEqual(self.oficina.leer(DATASET), dataset("g1", "g2"))
+        self.cloud.avanzar(3)
+        with self.oficina.lease() as nuevo:
+            self.assertTrue(nuevo.adquirir(), nuevo.motivo)
+            self.assertEqual(nuevo.custodia.recuperar_turno(nuevo, diario, aplicar=True)["estado"], "YA_CERRADO")
+
+    def test_temporal_no_autoriza_sobrescribir_version_posterior(self):
+        from atlas_core.almacenamiento_portable import escribir_json_atomico
+        rel = "operacion/actual/prueba.json"
+        self.cloud.avanzar(3)
+        lease = self.casa.lease()
+        self.assertTrue(lease.adquirir(), lease.motivo)
+        escribir_json_atomico(self.casa.archivo(rel), {"valor": "original"})
+        diario = ec.ruta_diario("pc-casa", lease.epoca)
+        lease.custodia.detener()
+        lease._soltar_turno()
+        self.cloud.avanzar(11)
+        self.turno(self.oficina, {rel: '{"valor":"posterior"}'})
+        self.cloud.avanzar(3)
+        with self.oficina.lease() as nuevo:
+            self.assertTrue(nuevo.adquirir(), nuevo.motivo)
+            resultado = nuevo.custodia.recuperar_turno(nuevo, diario, aplicar=True)
+            self.assertEqual(resultado["estado"], "BLOQUEADO")
+            self.assertIn("VERSION_POSTERIOR", [b["codigo"] for b in resultado["bloqueos"]])
+        self.assertEqual(json.loads(self.oficina.leer(rel)), {"valor": "posterior"})
+        self.assertIsNotNone(self.vigentes()[diario])
+
+    def test_renombre_directorio_custodiado_se_rechaza_antes_de_mover(self):
+        origen = self.casa.archivo("operacion/actual")
+        destino = self.casa.archivo("operacion/movido")
+        with self.casa.lease() as lease:
+            self.assertTrue(lease.adquirir(), lease.motivo)
+            with self.assertRaises(ec.EstadoNoVerificado):
+                os.rename(origen, destino)
+            self.assertTrue(origen.is_dir())
+            self.assertFalse(destino.exists())
+
+    def test_borrado_archivo_y_directorio_vacio_se_recupera(self):
+        self.cloud.avanzar(3)
+        lease = self.casa.lease()
+        self.assertTrue(lease.adquirir(), lease.motivo)
+        self.casa.archivo(CATALOGO).unlink()
+        self.casa.archivo("catalogos_privados").rmdir()
+        diario = ec.ruta_diario("pc-casa", lease.epoca)
+        lease.custodia.detener()
+        lease._soltar_turno()
+        self.cloud.avanzar(11)
+        with self.oficina.lease() as nuevo:
+            self.assertTrue(nuevo.adquirir(), nuevo.motivo)
+            resultado = nuevo.custodia.recuperar_turno(nuevo, diario, aplicar=True)
+            self.assertEqual(resultado["estado"], "RECUPERADO", resultado)
+        self.assertFalse(self.oficina.archivo(CATALOGO).exists())
+        self.assertEqual(self.oficina.leer(DATASET), dataset("g1", "g2"))
+
+    def test_directorio_pendiente_antiguo_no_se_descarta_por_inferencia(self):
+        self.cloud.avanzar(3)
+        lease = self.casa.lease()
+        self.assertTrue(lease.adquirir(), lease.motivo)
+        lease.custodia.registrar(self.casa.archivo("operacion/actual"))
+        diario = ec.ruta_diario("pc-casa", lease.epoca)
+        lease.custodia.detener()
+        lease._soltar_turno()
+        self.cloud.avanzar(11)
+        with self.oficina.lease() as nuevo:
+            self.assertTrue(nuevo.adquirir(), nuevo.motivo)
+            resultado = nuevo.custodia.recuperar_turno(nuevo, diario, aplicar=True)
+            self.assertEqual(resultado["estado"], "BLOQUEADO")
+            self.assertEqual(resultado["bloqueos"][0]["codigo"], "CONTENIDO_NO_CUSTODIADO")
+        self.assertIsNotNone(self.vigentes()[diario])
+
     def test_otro_equipo_recupera_el_turno_del_equipo_eliminado(self):
         escrito = {DATASET: dataset("g1", "g2", "g3"), CATALOGO: "cat-2", ENVIO: '{"envio_id": "env-1"}'}
         diario = self.casa_cae(escrito)

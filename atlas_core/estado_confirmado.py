@@ -335,6 +335,13 @@ def _auditar(evento, args):
         if not ((modo and any(c in modo for c in "wax+")) or
                 (flags and flags & (os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND))):
             return
+        # NamedTemporaryFile llama _io.open(dir, ..., opener=...) antes de
+        # abrir el temporal real. El primer evento nombra el directorio, no
+        # un archivo escrito; el segundo evento sí registra el archivo. Un
+        # directorio existente tampoco puede abrirse como archivo escribible.
+        # No aplicar esta excepción a renombres ni a rutas inexistentes.
+        if not isinstance(ruta, int) and os.path.isdir(ruta):
+            return
         # Escritura directa: el contenido final aún no existe (pendiente).
         destinos, dir_fd = [(ruta, PENDIENTE)], None
     elif evento == "os.rename":
@@ -342,6 +349,14 @@ def _auditar(evento, args):
         # aparezca en el destino (patrón temporal + os.replace del Motor).
         destinos = [(args[1], ("origen", args[0])), (args[0], BORRADO)]
         dir_fd = _dir_fd(args[2]) if _dir_fd(args[2]) is not None else _dir_fd(args[3])
+        # El diario formato 2 custodia archivos, no árboles completos. No
+        # permitir un movimiento de directorio que podría ocultar sus hijos.
+        if dir_fd is None and os.path.isdir(args[0]):
+            for custodia in tuple(_activas):
+                rel = custodia._rel(args[0])
+                destino = custodia._rel(args[1])
+                if any(r is not None and rastreable(r) for r in (rel, destino)):
+                    raise EstadoNoVerificado("renombrar directorios custodiados no es recuperable")
     elif evento in {"os.remove", "os.truncate"}:
         destinos = [(args[0], BORRADO if evento == "os.remove" else PENDIENTE)]
         dir_fd = _dir_fd(args[1]) if len(args) > 1 and evento == "os.remove" else None
