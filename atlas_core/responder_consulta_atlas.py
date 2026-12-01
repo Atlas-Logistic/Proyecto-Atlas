@@ -616,6 +616,8 @@ def responder_consulta_atlas(
     except ValueError as error:
         return RespuestaConsultaAtlas(estado=ESTADO_CONSULTA_INVALIDA, texto_respuesta=str(error))
     viajes = cargar_viajes(ruta_viajes)
+    from atlas_core.recuperacion_comuna_b1 import proyectar_comunas
+    viajes = proyectar_comunas(viajes, raiz_atlas)
     # La direccion de entrega del reporte es de viaje; no identifica la
     # direccion de cada guia de un viaje con varios documentos.
     from atlas_core.consultas_atlas import normalizar_texto_atlas
