@@ -1,6 +1,11 @@
-# OFICINA: migración P0 pendiente
+# OFICINA: migración P0 + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) + comunas y direcciones de entrega (P1.6) pendiente
 
-CASA quedó migrada el 27/11/2026 con el Motor **8d699c15271f41cefc10bd8dbb020f6a11618288**. OFICINA debe instalar **exactamente ese commit**, no la punta de la rama, que además tiene este documento.
+CASA quedó así el 30/11/2026:
+
+- **Motor `c3048f5971ec941f01d8dee7c2d6f2bacefbe1ae`**, rama `fix/p0-diario-9145-20261201`. Incluye el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
+- **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`, sin cambios en P1.6), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
+
+OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
 
 ## Hasta migrar: OFICINA no escribe
 
@@ -11,37 +16,49 @@ CASA quedó migrada el 27/11/2026 con el Motor **8d699c15271f41cefc10bd8dbb020f6
 ## Instalación (en OFICINA)
 
 ```powershell
-git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-integral-20261127
-git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 8d699c15271f41cefc10bd8dbb020f6a11618288
+git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-diario-9145-20261201
+git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/fix/p0-diario-9145-20261201
 $i = 'C:\Atlas\migracion-p0\scripts\migracion_p0\instalar_equipo.ps1'
+$motor = 'c3048f5971ec941f01d8dee7c2d6f2bacefbe1ae'
 # 1) Simulación: identifica el equipo (escritor pc-13570755-...) y muestra todo lo que haría.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit 8d699c15271f41cefc10bd8dbb020f6a11618288 -Rama fix/p0-integral-20261127
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-9145-20261201
 # 2) Si el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit 8d699c15271f41cefc10bd8dbb020f6a11618288 -Rama fix/p0-integral-20261127 -EscritorEsperado <escritor de la simulación> -Aplicar
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-9145-20261201 -EscritorEsperado <escritor de la simulación> -Aplicar
+# 3) Desktop: simulación y luego aplicar. Exige que el app.asar instalado sea E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD; si no, se detiene.
+$d = 'C:\Atlas\migracion-p0\scripts\migracion_p0\desktop_p1\instalar_desktop.ps1'
+powershell -NoProfile -ExecutionPolicy Bypass -File $d
+powershell -NoProfile -ExecutionPolicy Bypass -File $d -Aplicar
 git -C C:\Atlas\Proyecto-Atlas worktree remove C:\Atlas\migracion-p0
 ```
 
-El instalador hace lo mismo que en CASA:
+El instalador del Motor hace lo mismo que en CASA:
 
 - respalda el Motor (rama remota), la configuración local, `app.asar` y los accesos directos;
 - guarda en stash los cambios locales sin commit;
 - cierra Atlas, espera el preflight (0 distintos, sin diarios) y pausa el PULL;
-- actualiza el Motor y crea la raíz de trabajo `C:\AtlasTrabajo\Atlas` (copia de G:, unos 5 GB);
+- actualiza el Motor (avance rápido) y crea la raíz de trabajo `C:\AtlasTrabajo\Atlas` (copia de G:, unos 5 GB);
 - reactiva el PULL, redirige los accesos directos y verifica el primer ciclo y la custodia.
 
-Si falla: `revertir_equipo.ps1 -Aplicar` desde el mismo worktree (ver PLAN_MIGRACION_P0.md).
+El de Desktop arma el candidato desde el `app.asar` instalado y exige el SHA-256 de CASA (04AB6DD7…). Respalda el anterior en `resources\app.asar.antes-p1-<fecha>` y lo restaura ante cualquier falla. No toca datos ni el Motor.
+
+**Si el Desktop de OFICINA no es E2C7E61B, 38DBCEDE, 1F497F65 ni 65D27EAD**, el script se detiene sin cambiar nada. En ese caso hay que pedir revisión: el Motor nuevo funciona con el Desktop anterior, solo que sin la ficha integral, el ajuste de incidencias de P1.3, el panel de aprobaciones de P1.4 ni el título del listado PDF de P1.5.
+
+Si falla el Motor: `revertir_equipo.ps1 -Aplicar` desde el mismo worktree (ver PLAN_MIGRACION_P0.md). Para volver atrás solo Desktop: copiar el respaldo `app.asar.antes-p1-<fecha>` sobre `app.asar` con Atlas cerrado.
 
 ## Después de OFICINA (con ambos equipos verificados)
 
 1. `protocolo_d1.ps1 -Nivel 3` en simulación y luego con `-Aplicar`, desde el repositorio Cloud con wrangler.
 2. Publicar la primera versión desde CASA (PLAN_MIGRACION_P0.md, paso 5).
-3. Antes del paso 2: en CASA, `C:\Atlas\Proyecto-Atlas` tiene notas de Codex sin commit en `COORDINACION.md` (reaplicadas por decisión de Javier). Con esas notas sin commit, la actualización automática y `revertir_equipo.ps1` se niegan a actuar. Hay que hacer commit de las notas o moverlas.
+3. Antes del paso 2: en CASA, `C:\Atlas\Proyecto-Atlas` no debe tener cambios sin commit en archivos versionados. La actualización automática y `revertir_equipo.ps1` se niegan a actuar si los hay.
 
-## Verificación de referencia (CASA, 27/11)
+## Verificación de referencia (CASA, 27/11 y 30/11)
 
 - Ciclos PULL con código 0, con la raíz redirigida a `C:\AtlasTrabajo\Atlas`.
 - Custodia: 0 distintos y sin diarios abiertos.
-- G: idéntico a Cloud: 1381 rutas.
 - Ingreso manual real de 2 guías desde Desktop por el camino P0, publicado en G: y confirmado.
-- Consulta B1 de solo lectura sobre G:.
+- Consulta B1 de solo lectura sobre G:; ficha integral por guía y transporte con navegación, original y exportaciones (P1.1 y P1.2).
 - El lanzador `iniciar_atlas.ps1` responde `SIN_VERSION_PUBLICADA`.
+- P1.3 (30/11): en el Desktop instalado, con datos reales, las tres frases de adicionales (Portezuelo 483732/483934; Versalles 482634, declarativa y como orden) llegan a la vista previa de VIAJE_AGREGAR_OBSERVACION, una vez por viaje, y se cancelan sin cambios.
+- P1.4 (30/11): Motor `d71eab3` + `app.asar` 65D27EAD. Aprobaciones de incidencias desde B1 (panel y lenguaje natural), con vista previa y confirmación; las cinco estadías históricas sin aprobación explícita siguen pendientes. Ver la verificación del instalado en COORDINACION.md.
+- P1.5 (30/11): Motor `07952a6` + `app.asar` 04AB6DD7. Listados de viajes con observaciones completas (rango «del 15 de octubre al 25 de noviembre»), agrupados por chofer y en orden cronológico; PDF fiel al listado visible. Ver COORDINACION.md.
+- P1.6 (30/11): Motor `f55eda4` (Desktop sin cambios, `app.asar` 04AB6DD7). DESPACHAR A se resuelve sobre una lectura operable: campos pegados en los bordes (FECHA, RUT, RUT CHOFER, RETIRA, PATENTE, CARRO) recortados y comuna OCR de la cola reparada (OUILICURA, CERAILLOS); el texto documental no cambia. Ver COORDINACION.md.
