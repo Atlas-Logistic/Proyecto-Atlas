@@ -49,13 +49,24 @@ _RESPUESTAS_NO_MATERIAL = frozenset({
 })
 
 
+MAXIMO_MATERIAL = 4096
+
+
+def normalizar_material(valor: str) -> str:
+    """Conserva cada descripción; representa los saltos de línea como separadores."""
+    texto = str(valor or "")
+    if re.search(r"[\x00-\x09\x0b\x0c\x0e-\x1f\x7f]", texto):
+        raise ValueError("El material contiene caracteres de control.")
+    return " ".join(re.sub(r"\r\n|\r|\n", " | ", texto).split())
+
+
 def _material_documental_valido(valor: str) -> bool:
     # "NO DETERMINADO" es justamente la ausencia que se corrige: nunca un material.
     marcador = " ".join(str(valor).replace("_", " ").split()).upper()
     ausentes = {a.upper() for a in _AUSENTES} | {"NO DETERMINADO", "NO DETERMINADA"}
     # Un material se nombra con palabras ("BARRAS", "ROLLO 8MM"): sólo cifras o
     # signos, caracteres de control o una respuesta de conversación no lo son.
-    return (valor not in _AUSENTES and marcador not in ausentes and len(valor) <= 200
+    return (valor not in _AUSENTES and marcador not in ausentes and len(valor) <= MAXIMO_MATERIAL
             and re.search(r"[^\W\d_]{2}", valor) is not None
             and not re.search(r"[\x00-\x1f\x7f]", valor)
             and marcador.strip(" .,;:!¡?¿") not in _RESPUESTAS_NO_MATERIAL)

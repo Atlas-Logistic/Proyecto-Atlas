@@ -4941,7 +4941,19 @@ class CapaAccionesOperacionales:
         """Nunca escribe datos operacionales: sólo registra el preview."""
         try:
             definicion = self._definicion(accion)
-            limpios = _validar_parametros(_esquema(definicion), parametros)
+            esquema = _esquema(definicion)
+            if (definicion.nombre == "DOCUMENTO_CORREGIR_CAMPO" and isinstance(parametros, Mapping)
+                    and str(parametros.get("campo", "")).lower() == "descripcion_material"):
+                from atlas_core.campos_documentales import MAXIMO_MATERIAL, normalizar_material
+                parametros = dict(parametros)
+                try:
+                    if isinstance(parametros.get("valor"), str):
+                        parametros["valor"] = normalizar_material(parametros["valor"])
+                except ValueError as error:
+                    raise ErrorAccionOperacional("PARAMETRO_INVALIDO", str(error)) from error
+                esquema = dict(esquema)
+                esquema["valor"] = Parametro("texto", obligatorio=True, max_largo=MAXIMO_MATERIAL)
+            limpios = _validar_parametros(esquema, parametros)
             actor = self._validar_actor(actor, origen)
             with self._ctx._lectura_documental():
                 if definicion.riesgo == LECTURA:
