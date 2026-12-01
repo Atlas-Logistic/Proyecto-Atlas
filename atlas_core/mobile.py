@@ -409,17 +409,41 @@ class RepositorioEnviosMobile:
                 return registro, False
             directorio.mkdir(parents=True, exist_ok=True)
             extension = MIME_PERMITIDOS[mime]
-            temporal = directorio / f".original{extension}.tmp"
             original = directorio / f"original{extension}"
-            with temporal.open("xb") as archivo:
-                archivo.write(imagen)
-                archivo.flush()
-                os.fsync(archivo.fileno())
-            os.replace(temporal, original)
+            esperado = hashlib.sha256(imagen).hexdigest()
+            for otra_extension in set(MIME_PERMITIDOS.values()) - {extension}:
+                otra = directorio / f"original{otra_extension}"
+                if otra.exists() or otra.is_symlink():
+                    raise ErrorEnvioMobile("Existe un original previo con otro formato")
+            # Un corte puede dejar tanto el temporal como el original, antes
+            # de escribir envio.json. Nunca borrar temporales de otro proceso.
+            if original.exists() or original.is_symlink():
+                if original.is_symlink() or not original.is_file():
+                    raise ErrorEnvioMobile("Original previo no es un archivo seguro")
+                with original.open("rb") as archivo:
+                    previo = hashlib.file_digest(archivo, "sha256").hexdigest()
+                if not hmac.compare_digest(previo, esperado):
+                    raise ErrorEnvioMobile("Original previo no coincide con la imagen del envio")
+            else:
+                temporal = directorio / f".original.{secrets.token_hex(16)}.tmp"
+                creado = False
+                try:
+                    with temporal.open("xb") as archivo:
+                        creado = True
+                        archivo.write(imagen)
+                        archivo.flush()
+                        os.fsync(archivo.fileno())
+                    with temporal.open("rb") as archivo:
+                        if not hmac.compare_digest(hashlib.file_digest(archivo, "sha256").hexdigest(), esperado):
+                            raise ErrorEnvioMobile("SHA-256 de la foto recibida no coincide")
+                    os.replace(temporal, original)
+                finally:
+                    if creado:
+                        temporal.unlink(missing_ok=True)
             registro = {
                 "schema_version": 1, "envio_id": envio_id, "estado": "RECIBIDO",
                 "foto_original": original.name, "imagen_mime": mime,
-                "imagen_sha256": hashlib.sha256(imagen).hexdigest(),
+                "imagen_sha256": esperado,
                 "recibido_en": datetime.now(timezone.utc).isoformat(),
                 **dict(metadata), "resultado_asociacion": None, "error": "",
             }
