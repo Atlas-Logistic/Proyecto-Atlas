@@ -394,3 +394,7 @@ Code en OFICINA (host JAVO, escritor pc-13570755-a42a-4f32-9e7e-de9ede1f3a7b). K
 - Observación para el kit: como la tarea PULL ya estaba deshabilitada, el instalador simula «pausar 0 tareas» y por tanto no la reactivará; tras migrar hay que habilitarla a mano (`Enable-ScheduledTask -TaskPath '\Atlas\' -TaskName 'Atlas Mobile - PULL Cloud a Motor'`).
 - Sin cambios en OFICINA: Motor b0b42e4, `app.asar` E2C7E61B, PULL `Disabled`, protocolo 3 sin activar, sin P1/rendimiento integrados. **OFICINA no debe abrir Atlas ni habilitar PULL** hasta que CASA/Javier cierre o descarte el diario 9145 por el procedimiento de custodia; luego repetir el kit desde la simulación.
 - Reserva liberada.
+
+## Reserva kit OFICINA: excepción controlada del preflight para el diario 9145 — 2026-12-02
+
+Code en OFICINA, autorizado por Javier (opción A). Rama `fix/kit-oficina-excepcion-9145-20261202` (sobre `docs/kit-atomicidad-20261202` + `coordinacion/oficina-20261202`), worktree `C:\Atlas\pruebas\kit-oficina-9145-20261202`. Reserva `scripts/migracion_p0/` (preflight, instalador, Desktop, OFICINA_PENDIENTE.md) y su arnés. Sin cambios en `atlas_core` ni en datos. No se modifica ni cierra el diario 9145 ni se corrige 485469. Si el arnés y la simulación pasan: migrar OFICINA a 230b6af + Desktop 04AB6DD7.
