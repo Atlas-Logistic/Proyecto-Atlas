@@ -285,20 +285,36 @@ class LeaseEscritorOperativo:
             and self.epoca == epoca_previa + 1
         )
 
+    # P0 503 (02/12/2026): renovar es idempotente. Un 503 aislado (fallo
+    # transitorio de Cloud) daba el lease por perdido y cortaba la sesión en
+    # mitad de una corrección. Reintento acotado (~6 s, muy por debajo de los
+    # 120 s del lease) SÓLO ante fallos transitorios; una respuesta firme
+    # (409: vencido o sustituido) sigue perdiendo el lease al primer intento.
+    ESPERAS_RENOVACION: tuple[float, ...] = (0.5, 1.5, 4.0)
+
     def renovar(self) -> bool:
         if not self.vigente:
             return False
-        try:
-            respuesta = _json(
-                self.base_url, "/api/motor/escritor/renovar", self.token_motor,
-                method="POST", body={"lease_token": self.lease_token}, timeout=self.timeout,
-            )
-            if respuesta.get("estado") != "RENOVADO":
-                raise ErrorEscritorOperativo("renovación global inválida")
-            return True
-        except ErrorEscritorOperativo:
-            self._perdido.set()
-            return False
+        from atlas_core.estado_confirmado import es_transitorio
+        esperas = (*self.ESPERAS_RENOVACION, None)
+        for intento, espera in enumerate(esperas):
+            try:
+                respuesta = _json(
+                    self.base_url, "/api/motor/escritor/renovar", self.token_motor,
+                    method="POST", body={"lease_token": self.lease_token}, timeout=self.timeout,
+                )
+                if respuesta.get("estado") != "RENOVADO":
+                    raise ErrorEscritorOperativo("renovación global inválida")
+                return True
+            except ErrorEscritorOperativo as error:
+                if espera is None or not es_transitorio(error):
+                    break
+                logging.getLogger(__name__).warning(
+                    "Renovación del lease: Cloud transitorio (intento %d), se reintenta: %s", intento + 1, error)
+                if self._detener.wait(espera):
+                    break  # el lease se está cerrando
+        self._perdido.set()
+        return False
 
     def _iniciar_heartbeat(self) -> None:
         if self.heartbeat_segundos <= 0:
