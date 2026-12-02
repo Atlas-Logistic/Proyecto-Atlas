@@ -383,3 +383,14 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
   - recepción Mobile: ciclos con consulta de pendientes correcta; no hubo envíos reales en la ventana.
 - NO activados, por decisión de Javier: protocolo 3 y primera versión publicada. OFICINA sin migrar: ver scripts/migracion_p0/OFICINA_PENDIENTE.md, mismo commit 8d699c1.
 - Notas de Codex reaplicadas sin commit en el Motor instalado, lo que bloquea la actualización automática y revertir_equipo.ps1 hasta que se hagan commit o se muevan.
+
+## Reserva OFICINA migración P0 atomicidad (Motor 230b6af + Desktop 04AB6DD7) — 2026-12-02 19:10–19:25
+
+Code en OFICINA (host JAVO, escritor pc-13570755-a42a-4f32-9e7e-de9ede1f3a7b). Kit `origin/docs/kit-atomicidad-20261202` (f94462b) en worktree `C:\Atlas\migracion-p0` creado desde `Proyecto-Atlas-Estable` (en OFICINA no existe `C:\Atlas\Proyecto-Atlas`; el instalador toma el Motor de `desktop_operacion.json`, sin problema).
+
+- Estado previo: PULL OFICINA ya `Disabled`; Atlas cerrado; Motor `Proyecto-Atlas-Estable` en b0b42e4 limpio (ancestro de 230b6af, avance rápido posible; contenido en ramas remotas); `app.asar` E2C7E61B; sin `pendiente.json` local.
+- Simulación `instalar_equipo.ps1 -Equipo OFICINA -Commit 230b6af…`: identidad y accesos directos correctos, 79,6 GB libres. **Preflight NO LISTO: custodia v2218 con 1 distinto = `.atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json`** (diario del escritor de CASA; está en Cloud y no en G:). Es el bloqueo ya anunciado en OFICINA_PENDIENTE.md. No se ejecutó `-Aplicar`, no se forzó el cierre ni se tocó la custodia.
+- Simulación Desktop P1 (con `-Python` de Estable, porque el script asume `C:\Atlas\Proyecto-Atlas\.venv`): candidato verificado 04AB6DD7… desde E2C7E61B. No instalado: el kit lo aplica sólo después de migrar el Motor.
+- Observación para el kit: como la tarea PULL ya estaba deshabilitada, el instalador simula «pausar 0 tareas» y por tanto no la reactivará; tras migrar hay que habilitarla a mano (`Enable-ScheduledTask -TaskPath '\Atlas\' -TaskName 'Atlas Mobile - PULL Cloud a Motor'`).
+- Sin cambios en OFICINA: Motor b0b42e4, `app.asar` E2C7E61B, PULL `Disabled`, protocolo 3 sin activar, sin P1/rendimiento integrados. **OFICINA no debe abrir Atlas ni habilitar PULL** hasta que CASA/Javier cierre o descarte el diario 9145 por el procedimiento de custodia; luego repetir el kit desde la simulación.
+- Reserva liberada.
