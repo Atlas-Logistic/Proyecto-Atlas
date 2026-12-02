@@ -204,8 +204,9 @@ def main() -> int:
         v.registrar("reconfirmar no duplica", asientos(worker, guia) == 1 and auditadas(worker, guia) == ["APLICADA"], texto(otra))
         X.refrescar()
         consulta = b1(X, "consulta-ficha", f"ficha de la guía {guia}")
-        v.registrar("B1 vuelve a consultar y muestra el valor", "12450" in texto(consulta) or "12.450" in texto(consulta),
-                    texto(consulta))
+        completo = json.dumps(consulta, ensure_ascii=False)
+        v.registrar("B1 vuelve a consultar (sin bloqueo) y muestra el valor",
+                    consulta.get("estado") == "FICHA" and ("12450" in completo or "12.450" in completo), texto(consulta))
         worker.avanzar(60)
         codigo, r, salida = X.pull()
         rec = (r or {}).get("recuperacion_turnos", {})
