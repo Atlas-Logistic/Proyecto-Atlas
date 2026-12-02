@@ -1284,6 +1284,9 @@ def interpretar_determinista(texto: str) -> Intencion | None:
         if m and not _NO_ES_DECISION.search(plano):
             return Intencion("DECISION_CONSULTAR", {"numero_guia": m.group("guia")} if m.group("guia") else {})
         return None
+    if re.search(r"\b(?:DESTINOS?|DIRECCION(?:ES)?)\b", plano):
+        # Caso real 0000373648: «el destino del viaje T es X» no es «chofer usa patente».
+        return None
     asociacion = _interpretar(texto)
     if asociacion:
         tipo, chofer, patente = asociacion
@@ -2496,6 +2499,12 @@ class OperadorB1:
             # Cambios de la ficha: siempre una corrección (operador o rechazo).
             return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
                     {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
+        from atlas_core.destino_alcance_b1 import es_destino_con_alcance
+        if es_destino_con_alcance(texto):
+            # Destino de una o varias guías, un viaje o un transporte: siempre
+            # una corrección (P0 02/12, 488742/0000373648).
+            return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
+                    {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
         from atlas_core.ficha_consulta_b1 import responder_ficha
         ficha = responder_ficha(self.capa._ctx, texto)
         if ficha is not None:
@@ -2588,6 +2597,9 @@ class OperadorB1:
                     return registro
                 if decision_id:
                     return self._instruccion_revision(estado, conversacion_id, decision_id, texto)
+                destino_alcance = self._instruccion_destino_alcance(estado, conversacion_id, texto)
+                if destino_alcance is not None:
+                    return destino_alcance
                 por_folio = self._instruccion_folio_transporte(estado, conversacion_id, texto)
                 if por_folio is not None:
                     return por_folio
@@ -2824,6 +2836,32 @@ class OperadorB1:
                               if str(fila.get(c) or "").strip())
             if datos:
                 respuesta = {**respuesta, "mensaje": f"Documento del transporte {transporte}: {datos}. {respuesta.get('mensaje', '')}"}
+        return respuesta
+
+    def _instruccion_destino_alcance(self, estado: dict, conversacion_id: str, texto: str) -> dict | None:
+        """«El destino de la(s) guía(s) A, B / del viaje T / del transporte T es
+        X»: lote de la acción oficial de destino, un documento por guía. Una
+        sola guía que el camino individual ya entiende sigue por ese camino."""
+        from atlas_core.destino_alcance_b1 import ErrorAlcanceDestino, interpretar, previsualizar
+        try:
+            alcance = interpretar(texto)
+        except ErrorAlcanceDestino as error:
+            self._olvidar_investigacion(estado, conversacion_id)
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "RECHAZADA", "accion": "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL", "mensaje": str(error)}
+        if alcance is None:
+            return None
+        if len(alcance.guias) == 1 and not alcance.transportes and not alcance.guias_de_viaje:
+            try:
+                individual = interpretar_determinista(texto)
+            except ErrorContratoInterpretacion:
+                individual = None
+            if individual is not None and individual.accion == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL":
+                return None
+        self._olvidar_investigacion(estado, conversacion_id)
+        respuesta = previsualizar(self, estado, conversacion_id, alcance, actor=ACTOR_B1, origen=ORIGEN_B1)
+        if respuesta.get("estado") != "PREVIEW_PENDIENTE":
+            self._fijar_pendiente(estado, conversacion_id, None)
         return respuesta
 
     def _instruccion_guia_transporte(self, estado: dict, conversacion_id: str, texto: str) -> dict | None:
