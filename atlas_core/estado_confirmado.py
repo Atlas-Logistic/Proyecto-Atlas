@@ -117,6 +117,11 @@ class EscritorSustituido(DiarioNoPersistido):
     """El lease de este turno venció o lo tomó otro escritor (P0.3)."""
 
 
+class ConfirmacionIncierta(DiarioNoPersistido):
+    """Lote enviado a Cloud sin respuesta y sin poder determinar si quedó:
+    será todo (lo completa la recuperación) o nada, nunca parcial."""
+
+
 class ContenidoAjeno(EstadoNoVerificado):
     """El destino ya no contiene lo que este turno escribió o alineó: otro
     escritor (típicamente el anterior, replicado por Drive) lo cambió."""
@@ -535,6 +540,26 @@ def punto_de_control(ruta) -> None:
 
 
 sys.addaudithook(_auditar)
+
+
+@contextlib.contextmanager
+def escrituras_ya_custodiadas():
+    """Sólo para escribir en la raíz lo que :meth:`CustodiaEstado.custodiar_conjunto`
+    ya custodió: el hook no vuelve a anotar esas rutas (su contenido final ya
+    está en el diario; volver a anotarlas lo exigiría en la raíz antes de
+    escribirlo). Las demás guardias (turno local, sesión Desktop) siguen."""
+    previo = getattr(_local, "dentro", False)
+    _local.dentro = True
+    try:
+        yield
+    finally:
+        _local.dentro = previo
+
+
+def custodia_de_raiz(raiz):
+    """Custodia activa (turno con lease) cuya raíz es exactamente ``raiz``, o None."""
+    objetivo = os.path.normcase(os.path.abspath(os.fsdecode(raiz))).rstrip("\\/") + os.sep
+    return next((c for c in tuple(_activas) if c._raiz_norm == objetivo), None)
 
 
 class CustodiaEstado:
@@ -994,6 +1019,89 @@ class CustodiaEstado:
             self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
             self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
             self._guardar_pendiente_local(lease)
+
+    def custodiar_conjunto(self, cambios) -> list[str]:
+        """Atomicidad de lotes (P0 B1): custodia en UNA publicación del diario
+        el contenido final de varias rutas ANTES de escribir ninguna.
+
+        ``cambios``: ``[(destino, origen | None)]``; ``origen`` es el archivo
+        (fuera o dentro de la raíz) con el contenido final completo, ``None``
+        borra el destino. Exige lease vigente y que cada destino contenga lo
+        que este turno espera. Si falla, no se custodió nada y la raíz no se
+        tocó. Si prospera, el conjunto queda confirmado como unidad: el cierre
+        del turno confirma el contenido custodiado aunque la raíz aún no lo
+        muestre, y un turno caído se recupera completo (``_recuperar_pendiente``
+        o ``recuperar_turno``, ambos todo o nada). El llamador escribe después
+        las rutas dentro de :func:`escrituras_ya_custodiadas`."""
+        entradas = []
+        for destino, origen in cambios:
+            rel = self._rel(destino)
+            if rel is None or not rastreable(rel):
+                raise EstadoNoVerificado(f"ruta fuera de la custodia del turno: {destino}")
+            entradas.append((rel, origen))
+        if not entradas:
+            return []
+        with self._cerrojo:
+            lease = self._lease
+            if lease is None or not getattr(lease, "vigente", False):
+                raise EscritorSustituido("el turno ya no tiene lease vigente; no se escribe")
+            for rel, _origen in entradas:
+                self._exigir_contenido_esperado(rel)
+            contenido, pendientes, objetos = dict(self.contenido), set(self.pendientes), {}
+            for rel, origen in entradas:
+                pendientes.discard(rel)
+                if origen is None:
+                    contenido[rel] = None
+                    continue
+                datos = Path(os.fsdecode(origen)).read_bytes()
+                huella = hashlib.sha256(datos).hexdigest()
+                objetos[huella] = datos
+                contenido[rel] = huella
+            rutas = self.modificadas | {rel for rel, _origen in entradas}
+            try:
+                self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
+            except DiarioNoPersistido as error:
+                # Sin respuesta no se sabe si Cloud registró el lote: se decide
+                # antes de informar, para no decir "no se aplicó" de un lote
+                # que la recuperación aplicaría después.
+                if not self._resolver_conjunto_sin_respuesta(lease, contenido):
+                    raise
+                log.warning("Lote confirmado en Cloud aunque la respuesta se perdió: %s", error)
+            self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
+            self._guardar_pendiente_local(lease)
+        return sorted(rel for rel, _origen in entradas)
+
+    def _resolver_conjunto_sin_respuesta(self, lease, contenido: dict) -> bool:
+        """True si el diario del lote quedó confirmado en Cloud; False si
+        quedó descartado para siempre. Cerca: se republica el diario previo con
+        la MISMA versión base; si prospera, la confirmación perdida ya no puede
+        aplicarse (su versión quedó superada) y el lote no existe. Si no
+        prospera, el manifiesto dice si el lote quedó. Si nada lo aclara,
+        :class:`ConfirmacionIncierta`."""
+        try:
+            self._publicar_diario(lease, self.modificadas, self.contenido, self.pendientes, {})
+            return False
+        except DiarioNoPersistido:
+            pass
+        try:
+            datos = self.cliente.manifiesto()
+            remoto = {r: s for r, s, _v in datos.get("archivos", [])}
+            rel = ruta_diario(lease.escritor_id, int(getattr(lease, "epoca", 0) or 0))
+            sha = remoto.get(rel)
+            diario = interpretar_diario(rel, self.cliente.descargar(sha), sha) if sha else None
+        except Exception as error:  # noqa: BLE001
+            raise ConfirmacionIncierta(f"no se pudo verificar si el lote quedó confirmado: {error}") from error
+        if diario is None or any(diario["contenido"].get(r, "ausente") != h for r, h in contenido.items()):
+            raise ConfirmacionIncierta("Cloud no confirma el lote ni permitió descartarlo")
+        self.version = int(datos.get("version", self.version))
+        self._diario = rel
+        self.manifiesto[rel] = sha
+        _escribir_json(self._ruta_manifiesto, {"version": self.version, "archivos": self.manifiesto})
+        return True
+
+    def contenido_custodiado(self, ruta) -> str | None:
+        rel = self._rel(ruta)
+        return self.contenido.get(rel) if rel is not None else None
 
     def _exigir_lease_en_servidor(self, lease) -> None:
         """La renovación sólo prospera con el token vigente en Cloud y lo

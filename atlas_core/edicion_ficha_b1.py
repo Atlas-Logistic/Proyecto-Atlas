@@ -13,9 +13,11 @@ escritura.
 
 El lote se previsualiza completo antes de confirmar: si algún cambio no es
 válido no queda nada pendiente. Al confirmar, cada acción se ejecuta con su
-token; si una corrección anterior del mismo documento dejó obsoleto el
-preview de otra, ésta sólo se ejecuta si su valor anterior y su valor nuevo
-son exactamente los que la persona vio.
+token en una copia aislada; si una corrección anterior del mismo documento
+dejó obsoleto el preview de otra, ésta sólo se ejecuta si su valor anterior y
+su valor nuevo son exactamente los que la persona vio. El lote completo se
+valida y se publica en un único punto de confirmación: todo o nada
+(:mod:`atlas_core.transaccion_lote`).
 """
 from __future__ import annotations
 
@@ -335,41 +337,152 @@ def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios:
     return presentar(respuesta, items, sin_cambios) if presentar else respuesta
 
 
-def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
-    resultados, aplicados, detenido = [], 0, None
-    for item in pendiente["items"]:
-        if detenido is not None:
-            resultados.append([item["guia"], " + ".join(CAMPOS_EDITABLES[c] for c in item["campos"]),
-                               item["antes"] or "(sin dato)", item["despues"], "No aplicado (lote detenido)"])
-            continue
-        resultado = operador.capa.ejecutar(item["token"], actor=actor, origen=origen,
-                                           confirmado_por=operador.usuario, accion_esperada=item["accion"])
+def _ejecutar_items(capa, items: list[dict], *, actor: str, origen: str, usuario: str):
+    """Ejecuta el lote sobre ``capa`` (la copia aislada de la transacción).
+    Devuelve (filas, aplicados, tokens aplicados, índice detenido, motivo)."""
+    filas, aplicados, tokens = [], 0, []
+    for indice, item in enumerate(items):
+        resultado = capa.ejecutar(item["token"], actor=actor, origen=origen,
+                                  confirmado_por=usuario, accion_esperada=item["accion"])
+        token = item["token"]
         if resultado.get("estado") == "PREVIEW_OBSOLETO":
             # Otra corrección del lote cambió el mismo documento: sólo se sigue
             # si este cambio es exactamente el que la persona vio.
             nuevo = resultado.get("preview_nuevo") or {}
             if (nuevo.get("estado") == "PREVIEW" and _valor_visible(nuevo.get("valor_actual")) == item["antes"]
                     and _valor_visible(nuevo.get("valor_propuesto")) == item["despues"]):
-                resultado = operador.capa.ejecutar(nuevo["token"], actor=actor, origen=origen,
-                                                   confirmado_por=operador.usuario, accion_esperada=item["accion"])
-        etiqueta = " + ".join(CAMPOS_EDITABLES[c] for c in item["campos"])
+                token = nuevo["token"]
+                resultado = capa.ejecutar(token, actor=actor, origen=origen,
+                                          confirmado_por=usuario, accion_esperada=item["accion"])
+        elif resultado.get("codigo") == "TOKEN_DESCONOCIDO" and item.get("parametros"):
+            # Reintento tras un lote ya confirmado: el token pudo consumirse
+            # vía un preview renovado. Si el valor ya está, no hay nada que
+            # aplicar (nunca se reaplica).
+            vigente = capa.previsualizar(item["accion"], item["parametros"], actor=actor, origen=origen,
+                                         referencia=item["parametros"].get("referencia", ""))
+            if vigente.get("estado") == "SIN_CAMBIOS":
+                resultado = {"estado": "SIN_CAMBIOS"}
         if resultado.get("estado") in {"APLICADA", "SIN_CAMBIOS"}:
-            aplicados += resultado.get("estado") == "APLICADA"
-            resultados.append([item["guia"], etiqueta, item["antes"] or "(sin dato)", item["despues"],
-                               "Aplicado" if resultado.get("estado") == "APLICADA" else "Ya estaba así"])
-        else:
-            detenido = str(resultado.get("mensaje") or resultado.get("codigo") or resultado.get("estado"))
-            resultados.append([item["guia"], etiqueta, item["antes"] or "(sin dato)", item["despues"],
-                               f"No aplicado: {detenido}"])
+            if resultado.get("estado") == "APLICADA" and resultado.get("idempotente"):
+                filas.append("Ya estaba aplicado")  # reintento del mismo token: no se reescribe
+            elif resultado.get("estado") == "APLICADA":
+                aplicados += 1
+                tokens.append(token)
+                filas.append("Aplicado")
+            else:
+                filas.append("Ya estaba así")
+            continue
+        motivo = str(resultado.get("mensaje") or resultado.get("codigo") or resultado.get("estado"))
+        return filas, aplicados, tokens, indice, motivo
+    return filas, aplicados, tokens, None, None
+
+
+def _escritor_del_lote(capa, items: list[dict]):
+    """(escritor prestado para la copia, escritor propio a cerrar). Dentro de
+    la sesión Desktop, el de la sesión. Fuera de ella sólo se pide uno si el
+    lote trae acciones que exigen el escritor global (igual que antes por
+    acción, pero UNO para todo el lote, vinculado a la raíz real)."""
+    from atlas_core.acciones_operacionales import CapaAccionesOperacionales, _EscritorPrestado
+    from atlas_core.desktop_operacion import escritor_de_sesion
+    de_sesion = escritor_de_sesion()
+    if de_sesion is not None:
+        return _EscritorPrestado(de_sesion), None
+    if not any(CapaAccionesOperacionales._definicion(i["accion"]).escritor_global for i in items):
+        return None, None
+    escritor = capa._fabrica_escritor()
+    if escritor is None:
+        raise RuntimeError("falta ATLAS_CLOUD_MOTOR_TOKEN: sin escritor global no se ejecuta")
+    if hasattr(escritor, "vincular_raiz"):
+        escritor.vincular_raiz(capa.raiz)
+    if not escritor.adquirir() or not escritor.vigente:
+        escritor.cerrar()
+        raise RuntimeError("otro proceso (p. ej. el PULL) tiene el escritor global; reintenta")
+    return _EscritorPrestado(escritor), escritor
+
+
+def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
+    """Todo o nada (P0 atomicidad B1): el lote se ejecuta y valida completo en
+    una copia aislada y se publica en un solo punto de confirmación (ver
+    :mod:`atlas_core.transaccion_lote`). Si algo falla antes de ese punto, la
+    raíz queda exactamente como estaba; después, el lote queda confirmado
+    entero aunque el proceso se corte."""
+    from atlas_core.transaccion_lote import ErrorTransaccion, TransaccionLote, completar_pendientes
+    items = pendiente["items"]
+    total = len(items)
+    filas, aplicados, detenido, indice, publicacion = [], 0, None, None, None
+    escritor_propio = None
+    transaccion = TransaccionLote(operador.capa.raiz, documentos={i["archivo"] for i in items},
+                                  reloj=operador.capa._reloj)
+    try:
+        completar_pendientes(operador.capa.raiz)
+        prestado, escritor_propio = _escritor_del_lote(operador.capa, items)
+        transaccion.preparar()
+        capa = transaccion.capa(operador.capa, escritor=prestado)
+        with transaccion.aislada():
+            filas, aplicados, tokens, indice, detenido = _ejecutar_items(
+                capa, items, actor=actor, origen=origen, usuario=operador.usuario)
+        if detenido is None:
+            problemas = transaccion.validar(tokens)
+            if problemas:
+                detenido = "la validación del lote completo falló (" + "; ".join(problemas[:3]) + ")"
+        if detenido is None:
+            publicacion = transaccion.publicar()
+    except ErrorTransaccion as error:
+        detenido = str(error)
+        if error.codigo == "CONFIRMACION_INCIERTA":
+            from atlas_core.estado_confirmado import EstadoNoVerificado
+            try:
+                # Tras un resultado incierto la custodia del turno no admite más
+                # escrituras (falla cerrado): no ocultar el aviso por eso.
+                operador._fijar_pendiente(estado, conversacion_id, None)
+            except EstadoNoVerificado:
+                pass
+            return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "codigo": error.codigo,
+                    "resultado": {"aplicados": None},
+                    "tablas": [{"tipo": "ficha_lote_resultado", "resumen": "",
+                                "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"],
+                                "filas": [[i["guia"], " + ".join(CAMPOS_EDITABLES[c] for c in i["campos"]),
+                                           i["antes"] or "(sin dato)", i["despues"], "Sin confirmar (todo o nada)"]
+                                          for i in items]}],
+                    "mensaje": f"{detenido}."}
+    except Exception as error:  # noqa: BLE001 -- antes del punto de confirmación: nada aplicado
+        if transaccion.publicada:
+            raise
+        detenido = f"{type(error).__name__}: {error}"
+    finally:
+        transaccion.descartar()
+        if escritor_propio is not None:
+            escritor_propio.cerrar()
     operador._fijar_pendiente(estado, conversacion_id, None)
+    resultados = []
+    for posicion, item in enumerate(items):
+        etiqueta = " + ".join(CAMPOS_EDITABLES[c] for c in item["campos"])
+        if detenido is None:
+            texto = filas[posicion]
+        elif indice is not None and posicion == indice:
+            texto = f"No aplicado: {detenido}"
+        elif indice is not None and posicion > indice:
+            texto = "No aplicado (lote detenido)"
+        else:
+            texto = "No aplicado (el lote se revirtió completo)"
+        resultados.append([item["guia"], etiqueta, item["antes"] or "(sin dato)", item["despues"], texto])
     tabla = [{"tipo": "ficha_lote_resultado", "resumen": "",
               "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"], "filas": resultados}]
-    total = len(pendiente["items"])
     if detenido is None:
-        return {"estado": "EJECUTADA", "accion": "FICHA_EDITAR", "tablas": tabla, "resultado": {"aplicados": aplicados},
+        pendientes = (publicacion or {}).get("pendientes_locales") or []
+        if aplicados == 0:
+            return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
+                    "resultado": {"aplicados": 0, "publicacion": publicacion},
+                    "mensaje": "Esos cambios ya estaban aplicados; no se volvió a escribir nada."}
+        return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
+                "resultado": {"aplicados": aplicados, "publicacion": publicacion},
                 "mensaje": (f"Listo: {aplicados} de {total} {'cambio aplicado' if total == 1 else 'cambios aplicados'} "
-                            "y verificados. Quedaron registrados y protegidos; se recalcularon el viaje, la ruta y las "
-                            "revisiones afectadas.")}
-    return {"estado": "FALLIDA", "accion": "FICHA_EDITAR", "tablas": tabla, "resultado": {"aplicados": aplicados},
-            "mensaje": (f"Apliqué {aplicados} de {total} cambios y me detuve: {detenido}. Los aplicados quedan "
-                        "registrados; revisa la ficha antes de volver a intentar los demás.")}
+                            "y verificados, publicados juntos. Quedaron registrados y protegidos; se recalcularon el "
+                            "viaje, la ruta y las revisiones afectadas."
+                            + (" La copia local termina de alinearse en el próximo turno." if pendientes else ""))}
+    return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "tablas": tabla, "resultado": {"aplicados": 0},
+            "mensaje": (f"No apliqué ningún cambio: {detenido}. El lote se aplica completo o no se aplica; los datos "
+                        "quedaron exactamente como estaban. Revisa la ficha y vuelve a confirmar.")}
+
+
+FICHA_EDITAR = "FICHA_EDITAR"
