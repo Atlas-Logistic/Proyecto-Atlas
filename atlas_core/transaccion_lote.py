@@ -54,6 +54,8 @@ PUBLICABLES = ("reportes/", "respaldos/")
 VOLATILES = frozenset({"operacion/actual/b1_operador_conversaciones.json",
                        "operacion/actual/b1_observabilidad.jsonl"})
 ARCHIVO_DIARIO = "transaccion.json"
+CARPETA_INCIERTOS = "inciertos"  # lotes con confirmación Cloud incierta
+VIGENCIA_INCIERTO_SEGUNDOS = 30 * 60
 ESTADO_CONFIRMADA = "CONFIRMADA"
 ABANDONO_SEGUNDOS = 6 * 3600
 # Orden de escritura en la raíz tras confirmar: estado_operacion (lo que leen
@@ -369,7 +371,10 @@ class TransaccionLote:
                 from atlas_core.estado_confirmado import ConfirmacionIncierta
                 if isinstance(error, ConfirmacionIncierta):
                     # Puede haber quedado (entonces la recuperación lo completa
-                    # entero y necesita sus reportes): no se retira nada.
+                    # entero y necesita sus reportes): no se retira nada. Se
+                    # deja constancia local para que el próximo lote lo
+                    # resuelva ANTES de prepararse (nunca se aplica dos veces).
+                    self._marcar_incierto(custodia, escribir, borrar)
                     raise ErrorTransaccion(
                         "CONFIRMACION_INCIERTA",
                         "Cloud no respondió al confirmar el lote y no se pudo comprobar si lo registró. Será todo o "
@@ -391,6 +396,19 @@ class TransaccionLote:
             self._conservar = False
         return {"estado": "PUBLICADA", "modo": modo, "rutas": sorted([*escribir, *borrar]),
                 "publicables": len(copiados), "pendientes_locales": pendientes}
+
+    def _marcar_incierto(self, custodia, escribir: dict[str, Path], borrar: list[str]) -> None:
+        from atlas_core.estado_confirmado import ruta_diario
+        lease = getattr(custodia, "_lease", None)
+        if lease is None:
+            return
+        marca = {"tipo": "ATLAS_LOTE_INCIERTO", "id": self.id, "raiz": str(self.raiz),
+                 "diario": ruta_diario(lease.escritor_id, int(getattr(lease, "epoca", 0) or 0)),
+                 "contenido": {**{rel: _sha(ruta) for rel, ruta in escribir.items()}, **{rel: None for rel in borrar}},
+                 "en": datetime.now(timezone.utc).isoformat()}
+        carpeta = carpeta_transacciones(self.raiz) / CARPETA_INCIERTOS
+        carpeta.mkdir(parents=True, exist_ok=True)
+        _escribir_json_durable(carpeta / f"{self.id}.json", marca)
 
     def _confirmar_localmente(self, escribir: dict[str, Path], borrar: list[str]) -> None:
         diario = {"tipo": "ATLAS_TRANSACCION_LOTE", "id": self.id, "raiz": str(self.raiz),
@@ -443,7 +461,7 @@ def completar_pendientes(raiz) -> dict:
     carpeta = carpeta_transacciones(raiz)
     if not carpeta.is_dir():
         return resultado
-    for transaccion in sorted(p for p in carpeta.iterdir() if p.is_dir()):
+    for transaccion in sorted(p for p in carpeta.iterdir() if p.is_dir() and p.name != CARPETA_INCIERTOS):
         ruta_diario = transaccion / ARCHIVO_DIARIO
         if not ruta_diario.is_file():
             try:
@@ -493,4 +511,70 @@ def completar_pendientes(raiz) -> dict:
                 _escribir_reemplazando(origen, destino)
         shutil.rmtree(transaccion, ignore_errors=True)
         resultado["completadas"].append({"transaccion": transaccion.name, "rutas": len(acciones)})
+    return resultado
+
+
+def resolver_inciertos(raiz) -> dict:
+    """Antes de preparar un lote: resuelve los lotes de este equipo cuya
+    confirmación Cloud quedó incierta, para que reenviar la ficha nunca los
+    aplique dos veces ni deje un diario abandonado (en revisión por
+    VERSION_POSTERIOR). Con la sesión (custodia y lease vigentes):
+
+    * diario del lote ABIERTO y con su contenido: se recupera entero ahora
+      (``recuperar_turno``, todo o nada); el reenvío queda idempotente;
+    * diario cerrado o sin ese contenido: el lote ya quedó (lo completó el
+      PULL) o nunca llegó; la constancia se retira;
+    * sin respuesta de Cloud, sin sesión o recuperación bloqueada: se lanza
+      ``LOTE_INCIERTO_PENDIENTE`` y no se prepara nada nuevo."""
+    from atlas_core.estado_confirmado import custodia_de_raiz, interpretar_diario
+    raiz = Path(raiz).resolve()
+    carpeta = carpeta_transacciones(raiz) / CARPETA_INCIERTOS
+    marcas = sorted(carpeta.glob("*.json")) if carpeta.is_dir() else []
+    resultado = {"recuperados": [], "descartados": []}
+    if not marcas:
+        return resultado
+    custodia = custodia_de_raiz(raiz)
+    lease = getattr(custodia, "_lease", None) if custodia is not None else None
+    pendiente = ErrorTransaccion(
+        "LOTE_INCIERTO_PENDIENTE",
+        "un lote anterior quedó sin confirmación de Cloud y todavía no se puede resolver; no se aplicó nada nuevo. "
+        "Reintenta en unos minutos (el PULL lo completa entero si quedó registrado)")
+    if lease is None or not getattr(lease, "vigente", False):
+        raise pendiente
+    for ruta in marcas:
+        try:
+            marca = json.loads(ruta.read_text(encoding="utf-8"))
+            diario, esperado = str(marca["diario"]), dict(marca["contenido"])
+        except (OSError, ValueError, KeyError, TypeError):
+            raise pendiente from None
+        try:
+            datos = custodia.cliente.manifiesto()
+            remoto = {r: s for r, s, _v in datos.get("archivos", [])}
+            sha = remoto.get(diario)
+            contenido = interpretar_diario(diario, custodia.cliente.descargar(sha), sha)["contenido"] if sha else {}
+        except Exception as error:  # noqa: BLE001 -- sin certeza no se prepara nada
+            raise pendiente from error
+        lleva_lote = bool(sha) and all(contenido.get(r, "ausente") == h for r, h in esperado.items())
+        if lleva_lote:
+            r = custodia.recuperar_turno(lease, diario, aplicar=True)
+            if r.get("estado") not in {"RECUPERADO", "YA_CERRADO"}:
+                log.warning("Lote incierto %s no recuperable aún: %s", diario, r.get("bloqueos") or r.get("estado"))
+                try:
+                    vencida = (datetime.now(timezone.utc) - datetime.fromisoformat(str(marca.get("en")))).total_seconds()                         > VIGENCIA_INCIERTO_SEGUNDOS
+                except (TypeError, ValueError):
+                    vencida = True
+                if not vencida:
+                    raise pendiente
+                # Tras la vigencia no se bloquea más la ficha: si ese diario
+                # sigue abierto ya no puede aplicarse sobre una versión
+                # posterior (recuperación todo o nada), así que reenviar no
+                # duplica; queda en revisión para la persona.
+                log.warning("Lote incierto %s sin resolver tras la vigencia; se deja en revisión", diario)
+                resultado["descartados"].append(diario)
+                ruta.unlink(missing_ok=True)
+                continue
+            resultado["recuperados"].append(diario)
+        else:
+            resultado["descartados"].append(diario)
+        ruta.unlink(missing_ok=True)
     return resultado

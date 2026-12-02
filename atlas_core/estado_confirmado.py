@@ -1064,12 +1064,33 @@ class CustodiaEstado:
                 # Sin respuesta no se sabe si Cloud registró el lote: se decide
                 # antes de informar, para no decir "no se aplicó" de un lote
                 # que la recuperación aplicaría después.
-                if not self._resolver_conjunto_sin_respuesta(lease, contenido):
+                try:
+                    if not self._resolver_conjunto_sin_respuesta(lease, contenido):
+                        raise
+                except ConfirmacionIncierta:
+                    self._adoptar_incierto(lease, rutas, contenido, pendientes)
                     raise
                 log.warning("Lote confirmado en Cloud aunque la respuesta se perdió: %s", error)
             self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
             self._guardar_pendiente_local(lease)
         return sorted(rel for rel, _origen in entradas)
+
+    def _adoptar_incierto(self, lease, rutas: set[str], contenido: dict, pendientes: set[str]) -> None:
+        """Resultado incierto: el diario local queda como si el lote hubiera
+        quedado (versión base + 1, contenido completo). La próxima alineación
+        de CUALQUIER sesión de este equipo (Desktop o PULL), siempre antes de
+        escribir, lo resuelve sola: si Cloud lo registró la versión coincide y
+        ``_recuperar_pendiente`` lo confirma entero y cierra el diario; si no,
+        la versión no coincide y se descarta (la raíz nunca se escribió). Todo
+        o nada, sin diarios abandonados por reenvíos posteriores. En este
+        mismo turno, una escritura posterior sólo prospera si el lote quedó
+        (compare-and-set sobre esa versión)."""
+        rel = ruta_diario(lease.escritor_id, int(getattr(lease, "epoca", 0) or 0))
+        self.version += 1
+        self._diario = rel
+        self.manifiesto[rel] = self.manifiesto.get(rel) or "incierto"
+        self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
+        self._guardar_pendiente_local(lease)
 
     def _resolver_conjunto_sin_respuesta(self, lease, contenido: dict) -> bool:
         """True si el diario del lote quedó confirmado en Cloud; False si
@@ -1191,7 +1212,18 @@ class CustodiaEstado:
         cerrar = sorted({d for d in [self._diario, *self._cierra] if d and self.manifiesto.get(d)})
         extra = [[d, None] for d in cerrar]
         self.ajenos_descartados = []
-        confirmadas = (self._confirmar_rutas(lease, sorted(rutas), extra=extra, conocidos=self.contenido)
+        def avance(lote) -> None:
+            # Bloque intermedio ya confirmado: el diario local pasa a nombrar
+            # sólo lo que falta, con la versión nueva. Si el proceso se corta
+            # antes del último bloque, la próxima alineación de este equipo
+            # completa el resto y cierra el diario de una vez.
+            hechas = {rel for rel, _sha in lote}
+            self.modificadas = self.modificadas - hechas
+            self.contenido = {r: h for r, h in self.contenido.items() if r not in hechas}
+            self._guardar_pendiente_local(lease)
+
+        confirmadas = (self._confirmar_rutas(lease, sorted(rutas), extra=extra, conocidos=dict(self.contenido),
+                                             al_avanzar=avance)
                        if rutas or extra else [])
         self._diario = None
         self._cierra, self._recuperacion = set(), {}
@@ -1403,7 +1435,7 @@ class CustodiaEstado:
         os.replace(temporal, destino)
 
     def _confirmar_rutas(self, lease, rutas, *, extra: list[list] | None = None,
-                         conocidos: dict | None = None) -> list[list]:
+                         conocidos: dict | None = None, al_avanzar=None) -> list[list]:
         rutas = [r for r in rutas if rastreable(r)]
         locales = self._huellas_locales(rutas)
         # P0.3: lo que este turno escribió (huella custodiada al escribir) es
@@ -1444,15 +1476,32 @@ class CustodiaEstado:
             if hashlib.sha256(datos).hexdigest() != sha:
                 raise EstadoNoVerificado(f"{rel} cambió durante la confirmación")
             self.cliente.subir(sha, datos, lease.lease_token)
-        lotes = [cambios[i:i + LOTE_CONFIRMACION] for i in range(0, len(cambios), LOTE_CONFIRMACION)] or [[]]
+        # Con más de LOTE_CONFIRMACION rutas la confirmación se divide (cada
+        # solicitud debe caber en el timeout del cliente). El estado operativo
+        # (dataset, ledger, bandeja, auditoría, estado_operacion) va en el
+        # ÚLTIMO bloque, junto con el cierre del diario: un corte entre bloques
+        # nunca deja publicados por separado el dato y su asiento o auditoría.
+        cambios.sort(key=lambda par: (par[0].startswith("operacion/actual/"), par[0]))
+        estado_op = [par for par in cambios if par[0].startswith("operacion/actual/")]
+        otros = [par for par in cambios if not par[0].startswith("operacion/actual/")]
+
+        def trozos(pares):
+            return [pares[i:i + LOTE_CONFIRMACION] for i in range(0, len(pares), LOTE_CONFIRMACION)]
+
+        if len(cambios) > LOTE_CONFIRMACION and estado_op and otros and len(estado_op) <= LOTE_CONFIRMACION:
+            lotes = trozos(otros) + [estado_op]
+        else:
+            lotes = trozos(cambios) or [[]]
         lotes[-1] = lotes[-1] + extra
-        for lote in lotes:
+        for indice, lote in enumerate(lotes):
             self.version = self.cliente.confirmar(lease.lease_token, self.version, lote)
             for rel, sha in lote:
                 self.manifiesto[rel] = sha
             _escribir_json(self._ruta_manifiesto, {"version": self.version, "archivos": self.manifiesto})
             # P0.3.1: sólo después de que Cloud confirmó el lote.
             self._publicar(lote)
+            if al_avanzar is not None and indice < len(lotes) - 1:
+                al_avanzar(lote)
         return cambios
 
     def _exigir_raiz_disponible(self) -> None:

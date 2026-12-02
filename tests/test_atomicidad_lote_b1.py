@@ -536,8 +536,170 @@ def test_respuesta_perdida_e_incierta_termina_todo_o_nada(entorno, b1, cloud, tm
     cloud.avanzar(15)
     pull = _lease(entorno, tmp_path)  # el PULL de este equipo
     assert pull.adquirir(), pull.motivo
-    r = pull.custodia.recuperar_automaticamente(pull)
+    # La alineación (antes de cualquier escritura del turno) lo completa.
+    assert pull.custodia.resumen["pendiente_confirmado"] >= 1
     pull.cerrar()
-    assert len(r["recuperados"]) == 1, r
     assert _aplicado(entorno), "registrado: se completó entero"
+    assert not [r for r, s in _manifiesto(cloud).items() if r.startswith(ec.CARPETA_DIARIOS) and s]
     _sin_duplicados(entorno)
+
+
+# ------------------------------- limitaciones resueltas en la integración (P0)
+
+
+@pytest.fixture
+def sin_espera(monkeypatch):
+    monkeypatch.setattr(ec.ClienteEstado, "ESPERAS_REINTENTO", (0.0, 0.0, 0.0))
+    monkeypatch.setattr(eo.LeaseEscritorOperativo, "ESPERAS_RENOVACION", (0.0, 0.0, 0.0))
+
+
+def _inciertos(entorno):  # noqa: F811
+    carpeta = transaccion_lote.carpeta_transacciones(entorno["raiz"]) / transaccion_lote.CARPETA_INCIERTOS
+    return sorted(carpeta.glob("*.json")) if carpeta.is_dir() else []
+
+
+def _abiertos(cloud):
+    return sorted(r for r, s in _manifiesto(cloud).items() if r.startswith(ec.CARPETA_DIARIOS) and s)
+
+
+def test_reenvio_temprano_tras_confirmacion_incierta_no_duplica_ni_abandona_diarios(entorno, b1, cloud, tmp_path,  # noqa: F811
+                                                                                   monkeypatch, sin_espera):
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    _perder_respuesta(cloud, monkeypatch, registra=True, sin_manifiesto=True)
+    with _Sesion(_lease(entorno, tmp_path)):
+        incierto = b1.atender(CONV, "sí")
+    assert incierto["codigo"] == "CONFIRMACION_INCIERTA", incierto
+    assert len(_inciertos(entorno)) == 1 and not _aplicado(entorno)
+    monkeypatch.setattr(eo, "_json", cloud.json)  # Cloud vuelve
+    cloud.avanzar(3)
+    # La persona reabre la ficha y reenvía ANTES de que el PULL recupere: la
+    # alineación de su sesión (antes de escribir nada) completa el lote entero.
+    with _Sesion(_lease(entorno, tmp_path)) as sesion:
+        assert sesion.custodia.resumen["pendiente_confirmado"] >= 1
+        reenvio = b1.atender("reenvio", _lote())
+    assert reenvio["estado"] == "SIN_CAMBIOS", reenvio
+    assert _aplicado(entorno)
+    _sin_duplicados(entorno)  # 4 auditorías y 4 asientos: el lote original, una sola vez
+    assert _abiertos(cloud) == [], "sin diarios abandonados"
+
+
+def test_reenvio_sin_poder_resolver_el_incierto_no_aplica_nada(entorno, b1, cloud, tmp_path, monkeypatch,  # noqa: F811
+                                                               sin_espera):
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    _perder_respuesta(cloud, monkeypatch, registra=True, sin_manifiesto=True)
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, "sí")["codigo"] == "CONFIRMACION_INCIERTA"
+    monkeypatch.setattr(eo, "_json", cloud.json)
+    cloud.avanzar(3)
+    antes = filas(entorno)
+    assert b1.atender("reenvio", _lote())["estado"] == "PREVIEW_PENDIENTE"
+    sin_sesion = b1.atender("reenvio", "sí")  # sin sesión/lease no hay cómo comprobar Cloud
+    assert sin_sesion["estado"] == "FALLIDA" and "lote anterior" in sin_sesion["mensaje"], sin_sesion
+    assert filas(entorno) == antes and len(_inciertos(entorno)) == 1
+    # El próximo turno de este equipo (aquí el PULL) lo completa entero al alinear.
+    pull = _lease(entorno, tmp_path)
+    assert pull.adquirir(), pull.motivo
+    assert pull.custodia.resumen["pendiente_confirmado"] >= 1
+    pull.cerrar()
+    assert _aplicado(entorno)
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender("otra", _lote())["estado"] == "SIN_CAMBIOS"
+    _sin_duplicados(entorno)
+    assert _abiertos(cloud) == []
+
+
+def test_incierto_que_no_quedo_se_descarta_sin_aplicar_nada(entorno, b1, cloud, tmp_path, monkeypatch,  # noqa: F811
+                                                            sin_espera):
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    antes = filas(entorno)
+    _perder_respuesta(cloud, monkeypatch, registra=False, sin_manifiesto=True)
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, "sí")["codigo"] == "CONFIRMACION_INCIERTA"
+    monkeypatch.setattr(eo, "_json", cloud.json)
+    cloud.avanzar(3)
+    with _Sesion(_lease(entorno, tmp_path)) as sesion:
+        assert sesion.custodia.resumen["pendiente_confirmado"] == 0
+        assert b1.atender("reenvio", _lote())["estado"] == "PREVIEW_PENDIENTE"
+        # (la confirmación del reenvío corre en otra sesión, como en Desktop)
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender("reenvio", "sí")["estado"] == "EJECUTADA"
+    assert _aplicado(entorno) and filas(entorno) != antes
+    _sin_duplicados(entorno)  # sólo el reenvío quedó auditado
+    assert _abiertos(cloud) == [] and not _inciertos(entorno)
+
+
+def test_corte_entre_bloques_de_confirmacion_se_completa_en_la_siguiente_alineacion(entorno, b1, cloud, tmp_path,  # noqa: F811
+                                                                                   monkeypatch, sin_espera):
+    """Más rutas que un bloque (LOTE_CONFIRMACION reducido): el proceso muere
+    tras el primer bloque de datos. El diario local queda al día y la próxima
+    alineación de ESTE equipo confirma el resto y cierra el diario."""
+    monkeypatch.setattr(ec, "LOTE_CONFIRMACION", 2)
+    assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    lease = _lease(entorno, tmp_path)
+    sesion = _Sesion(lease)
+    sesion.__enter__()
+    assert b1.atender(CONV, "sí")["estado"] == "EJECUTADA"
+    desktop_operacion._escritor_sesion.reset(sesion._token)
+    original, bloques = ec.ClienteEstado.confirmar, []
+
+    def confirmar(self, token, version, archivos):
+        if any(not str(r).startswith(ec.CARPETA_DIARIOS) for r, _s in archivos):
+            bloques.append([r for r, _s in archivos])
+            if len(bloques) == 2:
+                raise SystemExit("corte entre bloques")
+        return original(self, token, version, archivos)
+
+    monkeypatch.setattr(ec.ClienteEstado, "confirmar", confirmar)
+    with pytest.raises(SystemExit):
+        lease.custodia.confirmar(lease)
+    _morir(lease)
+    monkeypatch.setattr(ec.ClienteEstado, "confirmar", original)
+    assert len(bloques) == 2 and _abiertos(cloud), "un bloque confirmado, diario aún abierto"
+    pendiente = json.loads((tmp_path / "pc-casa-local" / "pendiente.json").read_text(encoding="utf-8"))
+    assert not set(bloques[0]) & set(pendiente["rutas"]), "el diario local ya no nombra lo confirmado"
+    cloud.avanzar(3)
+    siguiente = _lease(entorno, tmp_path)
+    assert siguiente.adquirir(), siguiente.motivo
+    assert siguiente.custodia.resumen["pendiente_confirmado"] >= 1
+    siguiente.cerrar()
+    manifiesto = _manifiesto(cloud)
+    assert manifiesto[DATASET_REL] == _sha(entorno["dataset"]) and _abiertos(cloud) == []
+    assert _aplicado(entorno)
+    _sin_duplicados(entorno)
+
+
+def test_estado_operativo_va_en_el_ultimo_bloque_con_el_cierre_del_diario(tmp_path, monkeypatch):
+    from tests.test_estado_confirmado import Equipo
+    nube = CloudFalsa()
+    monkeypatch.setattr(eo, "_json", nube.json)
+    monkeypatch.setattr(ec.ClienteEstado, "_crudo", lambda c, h, **kw: nube.crudo(c, h, **kw))
+    monkeypatch.setattr(ec, "LOTE_CONFIRMACION", 3)
+    equipo = Equipo(tmp_path, "casa", nube)
+    lease = equipo.lease()
+    assert lease.adquirir(), lease.motivo
+    for n in range(4):
+        equipo.escribir(f"catalogos_privados/registro_relaciones_diario/s{n}.json", f"s{n}")
+    for nombre in ("analisis_completo_guias.csv", "decisiones_aplicadas.json", "acciones_operacionales.json"):
+        equipo.escribir(f"operacion/actual/{nombre}", nombre)
+    bloques = []
+    original = ec.ClienteEstado.confirmar
+
+    def confirmar(self, token, version, archivos):
+        if any(not str(r).startswith(ec.CARPETA_DIARIOS) for r, _s in archivos):
+            bloques.append([r for r, _s in archivos])
+        return original(self, token, version, archivos)
+
+    monkeypatch.setattr(ec.ClienteEstado, "confirmar", confirmar)
+    lease.cerrar()
+    ec._activas.clear()
+    assert len(bloques) >= 2, bloques
+    ultimo = bloques[-1]
+    assert ultimo, bloques
+    assert all(r in ultimo for r in ("operacion/actual/analisis_completo_guias.csv",
+                                     "operacion/actual/decisiones_aplicadas.json",
+                                     "operacion/actual/acciones_operacionales.json"))
+    assert any(r.startswith(ec.CARPETA_DIARIOS) for r in ultimo), "cierre del diario en el mismo bloque"
+    assert not any(r.startswith("operacion/actual/") for b in bloques[:-1] for r in b)

@@ -29,6 +29,10 @@ def _aislar_almacenamiento_portable(monkeypatch):
       (p. ej. para probar la propia autodetección con un `tmp_path`).
     """
     monkeypatch.delenv("ATLAS_DATA_DIR", raising=False)
+    # desktop_operacion._ejecutar fija ATLAS_CATALOGOS_DIR en os.environ (es su
+    # contrato en un proceso real); en la suite se filtraba a las pruebas
+    # siguientes según el orden (test_procesamiento_masivo::test_cli_*).
+    monkeypatch.delenv("ATLAS_CATALOGOS_DIR", raising=False)
     # Sin token Cloud ningún test puede tomar el lease real de escritor
     # (lo usa el PULL de producción en este mismo PC).
     monkeypatch.delenv("ATLAS_CLOUD_MOTOR_TOKEN", raising=False)

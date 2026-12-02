@@ -354,6 +354,10 @@ def _ejecutar_items(capa, items: list[dict], *, actor: str, origen: str, usuario
                 token = nuevo["token"]
                 resultado = capa.ejecutar(token, actor=actor, origen=origen,
                                           confirmado_por=usuario, accion_esperada=item["accion"])
+            elif nuevo.get("estado") == "SIN_CAMBIOS" and _valor_visible(nuevo.get("valor_actual")) == item["despues"]:
+                # El valor que la persona pidió ya está (p. ej. un lote
+                # incierto anterior se acaba de recuperar): nada que aplicar.
+                resultado = {"estado": "SIN_CAMBIOS"}
         elif resultado.get("codigo") == "TOKEN_DESCONOCIDO" and item.get("parametros"):
             # Reintento tras un lote ya confirmado: el token pudo consumirse
             # vía un preview renovado. Si el valor ya está, no hay nada que
@@ -406,7 +410,8 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
     :mod:`atlas_core.transaccion_lote`). Si algo falla antes de ese punto, la
     raíz queda exactamente como estaba; después, el lote queda confirmado
     entero aunque el proceso se corte."""
-    from atlas_core.transaccion_lote import ErrorTransaccion, TransaccionLote, completar_pendientes
+    from atlas_core.transaccion_lote import (ErrorTransaccion, TransaccionLote, completar_pendientes,
+                                             resolver_inciertos)
     items = pendiente["items"]
     total = len(items)
     filas, aplicados, detenido, indice, publicacion = [], 0, None, None, None
@@ -415,6 +420,7 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
                                   reloj=operador.capa._reloj)
     try:
         completar_pendientes(operador.capa.raiz)
+        resolver_inciertos(operador.capa.raiz)
         prestado, escritor_propio = _escritor_del_lote(operador.capa, items)
         transaccion.preparar()
         capa = transaccion.capa(operador.capa, escritor=prestado)

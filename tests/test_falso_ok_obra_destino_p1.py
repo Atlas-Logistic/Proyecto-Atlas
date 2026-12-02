@@ -413,10 +413,12 @@ def test_idempotencia_no_duplica_motivos_ni_decisiones_y_preserva_motivos_indepe
         assert motivos.count("MATERIAL_AUSENTE") == 1
         assert resultado["indicador_revision"] == "REVISAR"
 
-    # Las métricas de duración son observabilidad y naturalmente varían entre
-    # ejecuciones; el resultado funcional debe seguir siendo idempotente.
-    funcional_1 = {k: v for k, v in resultado_1.items() if k != "metricas_procesamiento_json"}
-    funcional_2 = {k: v for k, v in resultado_2.items() if k != "metricas_procesamiento_json"}
+    # Las métricas de duración y el instante de ingesta (reloj real, resolución
+    # ~15,6 ms en Windows: coincidía sólo si ambas pasadas caían en el mismo
+    # tic) varían entre ejecuciones; el resultado funcional debe ser idempotente.
+    temporales = {"metricas_procesamiento_json", "fecha_ingesta_utc"}
+    funcional_1 = {k: v for k, v in resultado_1.items() if k not in temporales}
+    funcional_2 = {k: v for k, v in resultado_2.items() if k not in temporales}
     assert funcional_1 == funcional_2
     assert [d["decision_id"] for d in decisiones_1] == [d["decision_id"] for d in decisiones_2]
     assert len(decisiones_1) == len(set(d["decision_id"] for d in decisiones_1))
