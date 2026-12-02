@@ -413,6 +413,26 @@ def punto_de_control(ruta) -> None:
 sys.addaudithook(_auditar)
 
 
+@contextlib.contextmanager
+def escrituras_ya_custodiadas():
+    """Sólo para escribir en la raíz lo que :meth:`CustodiaEstado.custodiar_conjunto`
+    ya custodió: el hook no vuelve a anotar esas rutas (su contenido final ya
+    está en el diario; volver a anotarlas lo exigiría en la raíz antes de
+    escribirlo). Las demás guardias (turno local, sesión Desktop) siguen."""
+    previo = getattr(_local, "dentro", False)
+    _local.dentro = True
+    try:
+        yield
+    finally:
+        _local.dentro = previo
+
+
+def custodia_de_raiz(raiz):
+    """Custodia activa (turno con lease) cuya raíz es exactamente ``raiz``, o None."""
+    objetivo = os.path.normcase(os.path.abspath(os.fsdecode(raiz))).rstrip("\\/") + os.sep
+    return next((c for c in tuple(_activas) if c._raiz_norm == objetivo), None)
+
+
 class CustodiaEstado:
     def __init__(self, raiz, cliente: ClienteEstado, *, carpeta_local: Path | None = None) -> None:
         from atlas_core.aislamiento_empresas import exigir_raiz_de_proceso
@@ -870,6 +890,53 @@ class CustodiaEstado:
             self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
             self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
             self._guardar_pendiente_local(lease)
+
+    def custodiar_conjunto(self, cambios) -> list[str]:
+        """Atomicidad de lotes (P0 B1): custodia en UNA publicación del diario
+        el contenido final de varias rutas ANTES de escribir ninguna.
+
+        ``cambios``: ``[(destino, origen | None)]``; ``origen`` es el archivo
+        (fuera o dentro de la raíz) con el contenido final completo, ``None``
+        borra el destino. Exige lease vigente y que cada destino contenga lo
+        que este turno espera. Si falla, no se custodió nada y la raíz no se
+        tocó. Si prospera, el conjunto queda confirmado como unidad: el cierre
+        del turno confirma el contenido custodiado aunque la raíz aún no lo
+        muestre, y un turno caído se recupera completo (``_recuperar_pendiente``
+        o ``recuperar_turno``, ambos todo o nada). El llamador escribe después
+        las rutas dentro de :func:`escrituras_ya_custodiadas`."""
+        entradas = []
+        for destino, origen in cambios:
+            rel = self._rel(destino)
+            if rel is None or not rastreable(rel):
+                raise EstadoNoVerificado(f"ruta fuera de la custodia del turno: {destino}")
+            entradas.append((rel, origen))
+        if not entradas:
+            return []
+        with self._cerrojo:
+            lease = self._lease
+            if lease is None or not getattr(lease, "vigente", False):
+                raise EscritorSustituido("el turno ya no tiene lease vigente; no se escribe")
+            for rel, _origen in entradas:
+                self._exigir_contenido_esperado(rel)
+            contenido, pendientes, objetos = dict(self.contenido), set(self.pendientes), {}
+            for rel, origen in entradas:
+                pendientes.discard(rel)
+                if origen is None:
+                    contenido[rel] = None
+                    continue
+                datos = Path(os.fsdecode(origen)).read_bytes()
+                huella = hashlib.sha256(datos).hexdigest()
+                objetos[huella] = datos
+                contenido[rel] = huella
+            rutas = self.modificadas | {rel for rel, _origen in entradas}
+            self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
+            self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
+            self._guardar_pendiente_local(lease)
+        return sorted(rel for rel, _origen in entradas)
+
+    def contenido_custodiado(self, ruta) -> str | None:
+        rel = self._rel(ruta)
+        return self.contenido.get(rel) if rel is not None else None
 
     def _exigir_lease_en_servidor(self, lease) -> None:
         """La renovación sólo prospera con el token vigente en Cloud y lo
