@@ -16,21 +16,37 @@ OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que ade
 ## Instalación (en OFICINA)
 
 ```powershell
-git -C C:\Atlas\Proyecto-Atlas fetch origin docs/kit-atomicidad-20261202
-git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-atomicidad-integracion-20261202
-git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/docs/kit-atomicidad-20261202
+# El repositorio del Motor de ESTE equipo (en OFICINA no es C:\Atlas\Proyecto-Atlas sino Proyecto-Atlas-Estable).
+$repo = (Get-Content "$env:LOCALAPPDATA\Atlas\desktop_operacion.json" -Raw | ConvertFrom-Json).proyecto
+git -C $repo fetch origin fix/kit-oficina-excepcion-9145-20261202 fix/p0-atomicidad-integracion-20261202
+git -C $repo worktree add --detach C:\Atlas\migracion-p0 origin/fix/kit-oficina-excepcion-9145-20261202
 $i = 'C:\Atlas\migracion-p0\scripts\migracion_p0\instalar_equipo.ps1'
 $motor = '230b6af181cb13ea113140e4f3d70078763c0c5c'
-# 1) Simulación: identifica el equipo (escritor pc-13570755-...) y muestra todo lo que haría.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-atomicidad-integracion-20261202
-# 2) Si el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-atomicidad-integracion-20261202 -EscritorEsperado <escritor de la simulación> -Aplicar
-# 3) Desktop: simulación y luego aplicar. Exige que el app.asar instalado sea E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD; si no, se detiene.
+# Excepción controlada (autorizada por Javier el 02/12): SOLO este diario, intacto y en revisión permanente.
+$diario = '.atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json'
+$sha = '8874c5256c1a81224722096227c4a08061ecdb4c08d6ab410d6d3842f0ced756'
+# 0) Antes de empezar: la tarea PULL deshabilitada (si ya lo estaba, el instalador la deja así).
+# 1) Simulación: identifica el equipo (escritor pc-13570755-...), extrae y comprueba el atlas_core de $motor y corre el preflight con él.
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-atomicidad-integracion-20261202 -DiarioAceptado $diario -DiarioAceptadoSha256 $sha
+# 2) Si el preflight dice LISTO y el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-atomicidad-integracion-20261202 -DiarioAceptado $diario -DiarioAceptadoSha256 $sha -EscritorEsperado <escritor de la simulación> -Aplicar
+# 3) Desktop: simulación y luego aplicar (toma el Python del Motor de desktop_operacion.json). Exige app.asar E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD.
 $d = 'C:\Atlas\migracion-p0\scripts\migracion_p0\desktop_p1\instalar_desktop.ps1'
 powershell -NoProfile -ExecutionPolicy Bypass -File $d
 powershell -NoProfile -ExecutionPolicy Bypass -File $d -Aplicar
-git -C C:\Atlas\Proyecto-Atlas worktree remove C:\Atlas\migracion-p0
+# 4) Validar (Desktop con viajes cargados, B1, custodia) y SOLO entonces habilitar el PULL:
+#    Enable-ScheduledTask -TaskPath '\Atlas\' -TaskName 'Atlas Mobile - PULL Cloud a Motor'
+git -C $repo worktree remove C:\Atlas\migracion-p0
 ```
+
+### Excepción controlada del preflight (diario 9145)
+
+El diario `pc-b7804417-…/9145.json` (turno CASA 01/12, base v1498) quedó en revisión permanente: `recuperar_turno` lo bloquea por `VERSION_POSTERIOR` y `CONTENIDO_NO_CUSTODIADO`, y ningún comando lo cierra sin recuperarlo. Contiene las 4 correcciones B1 de la guía 485469, que **no** están en Cloud; quedan sin aplicar por decisión de Javier. La migración no toca el diario ni la guía.
+
+- La custodia se verifica con `verificar_preflight_p0.py` usando el `atlas_core` del commit destino (extraído con `git archive` y comprobado archivo por archivo contra git), no con el Motor instalado: `b0b42e4` no conoce los diarios y los cuenta como un archivo distinto.
+- LISTO sólo con: una misma versión del manifiesto, 0 distintos operacionales, sin `pendiente.json`, y como único diario abierto el aceptado, con la misma ruta y el SHA-256 completo, íntegro, no vigente, sin `cierra`/`recuperacion` y con todos sus bloqueos permanentes. Otro diario, otra huella, el diario cerrado o recuperable, o cualquier diferencia: NO LISTO.
+- Arnés: `python -I -B scripts\migracion_p0\pruebas\validar_excepcion_preflight.py --codigo <atlas_core de 230b6af>` (24 casos).
+
 
 El instalador del Motor hace lo mismo que en CASA:
 

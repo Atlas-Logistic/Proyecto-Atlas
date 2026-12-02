@@ -6,6 +6,12 @@
 #   4. preflight hasta que no haya un ciclo del Motor en curso (max. 15 min)
 #   5. migrar_equipo.ps1 (respaldos, PULL pausado, Motor, raiz de trabajo, accesos)
 #   6. verifica el siguiente ciclo PULL y la custodia (0 distintos, sin diarios)
+# La custodia (preflight y verificacion final) se comprueba con
+# verificar_preflight_p0.py y el atlas_core del commit DESTINO, extraido de git y
+# comprobado blob a blob. -DiarioAceptado/-DiarioAceptadoSha256: excepcion
+# controlada para UN diario ajeno en revision permanente (ver preflight.ps1).
+# Si la tarea PULL ya estaba deshabilitada, queda deshabilitada: se habilita a
+# mano despues de validar la migracion.
 # No activa el protocolo 3 ni publica versiones (pasos coordinados aparte).
 param(
     [Parameter(Mandatory)][ValidateSet('CASA', 'OFICINA')][string]$Equipo,
@@ -19,6 +25,8 @@ param(
     [string]$Python = '',
     [switch]$SinTareas,
     [switch]$SinEsperarPull,
+    [string]$DiarioAceptado = '',
+    [string]$DiarioAceptadoSha256 = '',
     [switch]$Aplicar
 )
 . (Join-Path $PSScriptRoot 'comun.ps1')
@@ -78,9 +86,31 @@ if ($abiertos.Count) {
     }
 }
 
+# 3b. Codigo del verificador: atlas_core del commit destino (solo lectura del repo)
+Git $Motor fetch --quiet origin $Rama | Out-Null
+$remoto = Git $Motor rev-parse FETCH_HEAD
+Git $Motor merge-base --is-ancestor $Commit $remoto | Out-Null
+$CodigoVerificador = Join-Path $LocalAppData "Atlas\verificador-p0-$($Commit.Substring(0, 12))"
+if (Test-Path -LiteralPath $CodigoVerificador) { Remove-Item -LiteralPath $CodigoVerificador -Recurse -Force }
+New-Item -ItemType Directory -Path $CodigoVerificador -Force | Out-Null
+$zip = "$CodigoVerificador.zip"
+Git $Motor archive --format=zip -o $zip $Commit atlas_core | Out-Null
+Expand-Archive -LiteralPath $zip -DestinationPath $CodigoVerificador -Force
+Remove-Item -LiteralPath $zip -Force
+$blobs = @((Git $Motor ls-tree -r $Commit atlas_core) -split "`n" | Where-Object { $_ })
+$malos = @($blobs | Where-Object { $p = $_ -split '\s+', 4; (Git $Motor hash-object (Join-Path $CodigoVerificador $p[3])) -ne $p[2] })
+if (-not $blobs.Count -or $malos.Count) { throw "Codigo del verificador ($Commit) no coincide con git: $($malos.Count) de $($blobs.Count)" }
+Anotar "Verificador: atlas_core de $Commit en $CodigoVerificador ($($blobs.Count) archivos identicos a git)"
+
+# PULL deshabilitado de antemano: migrar_equipo.ps1 no lo pausa ni lo reactiva.
+$pullDeshabilitado = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object {
+    $_.State -eq 'Disabled' -and ($_.TaskName -match '(?i)atlas.*pull|pull.*atlas' -or ($_.Actions.Arguments -join ' ') -match '(?i)pull_cloud') })
+foreach ($t in $pullDeshabilitado) { Anotar "PULL ya deshabilitado antes de migrar: $($t.TaskName). Queda deshabilitado; habilitar a mano tras validar." }
+
 # 4. Preflight (espera que termine un ciclo en curso)
 $pf = @{ Motor = $Motor; Raiz = $Raiz; RaizTrabajo = $RaizTrabajo; LocalAppData = $LocalAppData
-         DesktopRecursos = (Join-Path $DesktopDir 'resources'); Python = $Python }
+         DesktopRecursos = (Join-Path $DesktopDir 'resources'); Python = $Python; CodigoVerificador = $CodigoVerificador
+         DiarioAceptado = $DiarioAceptado; DiarioAceptadoSha256 = $DiarioAceptadoSha256 }
 $limite = (Get-Date).AddMinutes(15)
 do {
     & (Join-Path $PSScriptRoot 'preflight.ps1') @pf
@@ -100,17 +130,33 @@ $mig = @{ Motor = $Motor; Raiz = $Raiz; RaizTrabajo = $RaizTrabajo; Commit = $Co
 if (-not $Aplicar) { Anotar 'Instalacion simulada.'; exit 0 }
 
 # 6. Verificacion
-if (-not $SinTareas -and -not $SinEsperarPull) {
+$pullActivo = @(Tareas-Pull -SinTareas:$SinTareas | Where-Object { $_.TaskName -match '(?i)pull' -or ($_.Actions.Arguments -join ' ') -match '(?i)pull_cloud' })
+if (-not $SinTareas -and -not $SinEsperarPull -and -not $pullActivo.Count) {
+    Anotar 'PULL deshabilitado: no se espera el primer ciclo. Habilitarlo a mano despues de validar la migracion.'
+} elseif (-not $SinTareas -and -not $SinEsperarPull) {
     $log = Join-Path $LocalAppData 'Atlas\logs\mobile_pull_cloud.log'
     $limite = (Get-Date).AddMinutes(8)
     do { Start-Sleep -Seconds 15 } while (((-not (Test-Path $log)) -or (Get-Item $log).LastWriteTime -lt $inicio -or @(Procesos-Motor).Count) -and (Get-Date) -lt $limite)
     $texto = if (Test-Path $log) { Get-Content -LiteralPath $log -Raw } else { '' }
     Anotar "Primer ciclo PULL tras migrar: $(if ($texto -match '"escritor_operativo"\s*:\s*"NO_ADQUIRIDO"') {'NO_ADQUIRIDO'} elseif ($texto -match '"recuperacion_turnos"') {'OK (Motor P0)'} else {'revisar ' + $log})"
 }
+$verificacionOk = $true
+foreach ($r in @($Raiz, $RaizTrabajo)) {
+    $argumentos = @('-I', '-B', '-X', 'utf8', (Join-Path $PSScriptRoot 'verificar_preflight_p0.py'), '--codigo', $Motor, '--raiz', $r)
+    if ($DiarioAceptado) { $argumentos += @('--diario-aceptado', $DiarioAceptado, '--sha256-aceptado', $DiarioAceptadoSha256) }
+    $codificacion = [Console]::OutputEncoding
+    try {
+        [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false)
+        $salida = (& $Python @argumentos 2>$null | Out-String).Trim()
+        if ($LASTEXITCODE -ne 0) { $verificacionOk = $false }
+    } finally { [Console]::OutputEncoding = $codificacion }
+    Anotar "Custodia tras migrar ($r): $salida"
+}
 Push-Location -LiteralPath $Motor
 try {
-    Anotar "Custodia: $((& $Python -B -m atlas_core.estado_confirmado --verificar --raiz-atlas $Raiz 2>$null | Out-String).Trim())"
     Anotar "Diarios: $((& $Python -B -m atlas_core.estado_confirmado --diarios --raiz-atlas $Raiz 2>$null | Out-String).Trim())"
 } finally { Pop-Location }
+if (-not $verificacionOk) { Anotar 'REVISAR: la custodia tras migrar no quedo LISTA (ver lineas anteriores).' }
 if ($sucios.Count) { Anotar "Cambios locales en stash 'antes-p0-$($Equipo.ToLower())-$fecha' (copia en respaldo-p0-cambios-locales-$fecha): reaplicar a mano si corresponde." }
 Anotar "Instalacion P0 de $Equipo terminada."
+if (-not $verificacionOk) { exit 2 }

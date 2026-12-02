@@ -7,9 +7,17 @@
 param(
     [switch]$Aplicar,
     [string]$DesktopDir = (Join-Path $env:LOCALAPPDATA 'Programs\Atlas Viajes'),
-    [string]$Python = 'C:\Atlas\Proyecto-Atlas\.venv\Scripts\python.exe'
+    [string]$Python = ''   # vacio: el del Motor de este equipo (desktop_operacion.json: python o proyecto\.venv)
 )
 $ErrorActionPreference = 'Stop'
+if (-not $Python) {
+    $rutaConfig = Join-Path $env:LOCALAPPDATA 'Atlas\desktop_operacion.json'
+    $config = if (Test-Path -LiteralPath $rutaConfig) { Get-Content -LiteralPath $rutaConfig -Raw -Encoding UTF8 | ConvertFrom-Json } else { $null }
+    $Python = if ($config -and $config.python) { $config.python }
+              elseif ($config -and $config.proyecto) { Join-Path $config.proyecto '.venv\Scripts\python.exe' }
+              else { 'C:\Atlas\Proyecto-Atlas\.venv\Scripts\python.exe' }
+}
+if (-not (Test-Path -LiteralPath $Python)) { throw "Python del Motor no encontrado: $Python (indicar -Python)" }
 $aqui = $PSScriptRoot
 $manifiesto = Get-Content -LiteralPath (Join-Path $aqui 'manifiesto.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 $resources = Join-Path $DesktopDir 'resources'
