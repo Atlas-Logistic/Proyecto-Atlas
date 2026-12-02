@@ -150,8 +150,7 @@ def respaldos_preparacion(pc) -> int:
 
 
 def worker_cmd(worker, linea: str) -> str:
-    worker.p.stdin.write(linea + "
-")
+    worker.p.stdin.write(linea + "\n")
     worker.p.stdin.flush()
     return worker.p.stdout.readline().strip()
 
