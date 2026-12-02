@@ -17,6 +17,9 @@ E2  El mismo lote: el Motor muere justo DESPUÉS del punto de confirmación
     (Cloud registró el diario del lote, la raíz aún no cambió). El PULL real lo
     recupera entero; reconfirmar y reenviar no duplican.
 E3  Otro lote de 4 mientras el PULL procesa envíos Mobile: se aplica entero.
+E6  Otro lote de 4 con HTTP 503 SERVICIO_NO_DISPONIBLE simulados (uno al
+    subir un objeto de custodia, otro al renovar el lease a mitad del lote):
+    se aplica entero, una vez, sin diarios abandonados.
 E4  Correcciones individuales existentes: B1 principal, tarjeta de revisión,
     ingreso manual.
 E5  Diario abierto intacto, sin duplicados, Drive = estado confirmado, Desktop
@@ -54,6 +57,8 @@ LOTE_A = [("492679", "peso_kg", "12345"), ("492679", "hora_entrada_aza", "07:11"
           ("492737", "peso_kg", "23456"), ("492737", "patente_rampla", "JF9575")]
 LOTE_B = [("492336", "peso_kg", "9100"), ("492336", "hora_salida_aza", "14:40"),
           ("492533", "peso_kg", "17030"), ("492533", "hora_entrada_aza", "14:46")]
+LOTE_C = [("492250", "peso_kg", "770"), ("492250", "hora_entrada_aza", "14:42"),
+          ("492252", "peso_kg", "4650"), ("492253", "peso_kg", "10980")]
 
 
 def texto_lote(lote) -> str:
@@ -142,6 +147,13 @@ def esperar(condicion, limite: float, paso: float = 0.2) -> bool:
 def respaldos_preparacion(pc) -> int:
     base = pc.local / "Atlas" / "cache" / "lotes_b1"
     return sum(1 for _ in base.glob("*/*/raiz/respaldos/acciones_operacionales/*")) if base.is_dir() else 0
+
+
+def worker_cmd(worker, linea: str) -> str:
+    worker.p.stdin.write(linea + "
+")
+    worker.p.stdin.flush()
+    return worker.p.stdout.readline().strip()
 
 
 def diarios_abiertos(worker) -> dict:
@@ -286,6 +298,24 @@ def main() -> int:
                     {e: transportes.count(f"000090{e[-4:]}") for e in envios})
         tokens = tokens_ficha(worker)
         v.registrar("E3: 8 correcciones de ficha auditadas, sin duplicados", len(tokens) == len(set(tokens)) == 8, len(tokens))
+
+        # ------------------------- E6 lote con HTTP 503 transitorios de Cloud
+        worker.avanzar(60)
+        previa = cuerpo(b1(X, "atomico-503", texto_lote(LOTE_C)))
+        v.registrar("E6: vista previa del lote de 4", previa.get("estado") == "PREVIEW_PENDIENTE",
+                    json.dumps(previa, ensure_ascii=False)[:300])
+        armado = [worker_cmd(worker, "fallar_put 1"), worker_cmd(worker, "fallar_renovar 1 1")]
+        worker.avanzar(60)
+        confirmacion = cuerpo(b1(X, "atomico-503", "sí"))
+        fallas = [worker_cmd(worker, "fallas"), worker_cmd(worker, "fallas_renovar")]
+        tokens = tokens_ficha(worker)
+        v.registrar("E6: con un 503 al subir un objeto y otro al renovar, el lote se aplica entero y una vez",
+                    armado == ["FALLAR OK", "FALLAR OK"] and fallas[0].startswith("FALLAS 1 ")
+                    and fallas[1].startswith("RENOVAR 1 ") and confirmacion.get("estado") == "EJECUTADA"
+                    and aplicado(worker, LOTE_C) and len(tokens) == len(set(tokens)) == 12,
+                    {"fallas": fallas, "mensaje": confirmacion.get("mensaje"), "tokens": len(tokens)})
+        v.registrar("E6: sin diarios abandonados por los reintentos",
+                    set(diarios_abiertos(worker)) <= {diario_9145}, list(diarios_abiertos(worker)))
 
         # --------------------------- E4 correcciones individuales existentes
         worker.avanzar(60)
