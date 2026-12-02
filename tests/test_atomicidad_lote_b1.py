@@ -703,3 +703,39 @@ def test_estado_operativo_va_en_el_ultimo_bloque_con_el_cierre_del_diario(tmp_pa
                                      "operacion/actual/acciones_operacionales.json"))
     assert any(r.startswith(ec.CARPETA_DIARIOS) for r in ultimo), "cierre del diario en el mismo bloque"
     assert not any(r.startswith("operacion/actual/") for b in bloques[:-1] for r in b)
+
+
+def test_tras_confirmacion_incierta_otro_equipo_recupera_el_lote_entero(entorno, b1, cloud, tmp_path,  # noqa: F811
+                                                                         monkeypatch, sin_espera):
+    """CASA pierde la respuesta al confirmar (Cloud SÍ registró el lote) y no
+    vuelve. OFICINA, con su propia copia publicada, recupera el lote entero
+    en su PULL (todo o nada), sin duplicados ni diarios abiertos."""
+    import shutil
+    with _Sesion(_lease(entorno, tmp_path)):
+        assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    oficina_raiz = tmp_path / "oficina" / "AtlasCopia"
+    shutil.copytree(entorno["raiz"], oficina_raiz)  # lo que Drive le publicó
+    _perder_respuesta(cloud, monkeypatch, registra=True, sin_manifiesto=True)
+    casa = _lease(entorno, tmp_path)
+    sesion = _Sesion(casa)
+    sesion.__enter__()
+    assert b1.atender(CONV, "sí")["codigo"] == "CONFIRMACION_INCIERTA"
+    desktop_operacion._escritor_sesion.reset(sesion._token)
+    _morir(casa)  # CASA se pierde: nunca confirma ni vuelve
+    monkeypatch.setattr(eo, "_json", cloud.json)
+    cloud.avanzar(15)
+    oficina = {**entorno, "raiz": oficina_raiz, "actual": oficina_raiz / "operacion" / "actual",
+               "dataset": oficina_raiz / "operacion" / "actual" / "analisis_completo_guias.csv"}
+    lease_oficina = eo.LeaseEscritorOperativo(base_url="https://cloud.test", token_motor="t", escritor_id="pc-oficina",
+                                              heartbeat_segundos=0, margen_relevo_segundos=0,
+                                              ruta_relevo=tmp_path / "oficina-relevo.json")
+    lease_oficina.custodia = ec.CustodiaEstado(oficina_raiz, ec.ClienteEstado("https://cloud.test", "t", 5),
+                                               carpeta_local=tmp_path / "oficina-local")
+    assert not _aplicado(oficina)
+    assert lease_oficina.adquirir(), lease_oficina.motivo
+    r = lease_oficina.custodia.recuperar_automaticamente(lease_oficina)
+    lease_oficina.cerrar()
+    assert len(r["recuperados"]) == 1 and not r["en_revision"], r
+    assert _aplicado(oficina)
+    _sin_duplicados(oficina)
+    assert _abiertos(cloud) == []

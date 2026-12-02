@@ -1493,16 +1493,46 @@ class CustodiaEstado:
         else:
             lotes = trozos(cambios) or [[]]
         lotes[-1] = lotes[-1] + extra
+        # Con varios bloques, la raíz publicada (Drive) recibe TODO junto al
+        # final: nunca muestra un bloque intermedio sin el estado operativo
+        # del último. Lo ya confirmado queda anotado de forma durable en
+        # publicacion_pendiente.json: si el proceso se corta, la próxima
+        # alineación lo publica (``_reintentar_publicacion``).
+        sin_publicar: list[list] = []
         for indice, lote in enumerate(lotes):
             self.version = self.cliente.confirmar(lease.lease_token, self.version, lote)
             for rel, sha in lote:
                 self.manifiesto[rel] = sha
             _escribir_json(self._ruta_manifiesto, {"version": self.version, "archivos": self.manifiesto})
-            # P0.3.1: sólo después de que Cloud confirmó el lote.
-            self._publicar(lote)
-            if al_avanzar is not None and indice < len(lotes) - 1:
-                al_avanzar(lote)
+            if indice < len(lotes) - 1:
+                sin_publicar += lote
+                self._anotar_publicacion_pendiente(lote)
+                if al_avanzar is not None:
+                    al_avanzar(lote)
+                continue
+            # P0.3.1: sólo después de que Cloud confirmó el último bloque.
+            fallidas = set(self._publicar(sin_publicar + lote))
+            if sin_publicar:
+                self._retirar_publicacion_pendiente({rel for rel, _sha in sin_publicar} - fallidas)
         return cambios
+
+    def _anotar_publicacion_pendiente(self, pares) -> None:
+        if self.publicada is None:
+            return
+        pendiente = _leer_json(self._ruta_publicacion_pendiente, {})
+        pendiente = pendiente if isinstance(pendiente, dict) else {}
+        pendiente.update({rel: sha for rel, sha in pares if not es_ruta_custodia(rel)})
+        _escribir_json(self._ruta_publicacion_pendiente, pendiente)
+
+    def _retirar_publicacion_pendiente(self, rels) -> None:
+        pendiente = _leer_json(self._ruta_publicacion_pendiente, None)
+        if not isinstance(pendiente, dict) or not rels:
+            return
+        resto = {rel: sha for rel, sha in pendiente.items() if rel not in rels}
+        if resto:
+            _escribir_json(self._ruta_publicacion_pendiente, resto)
+        else:
+            self._ruta_publicacion_pendiente.unlink(missing_ok=True)
 
     def _exigir_raiz_disponible(self) -> None:
         try:
