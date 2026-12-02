@@ -61,6 +61,7 @@ import os
 import shutil
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -261,31 +262,122 @@ def _escribir_json(ruta: Path, datos) -> None:
     os.replace(temporal, ruta)
 
 
+CODIGOS_TRANSITORIOS = frozenset({429, 500, 502, 503, 504})
+
+
+def _http_de(error: BaseException):
+    """HTTPError que originó ``error`` (directo o en su cadena), o None."""
+    actual, vistos = error, 0
+    while actual is not None and vistos < 5:
+        if isinstance(actual, urllib.error.HTTPError):
+            return actual
+        actual, vistos = actual.__cause__ or actual.__context__, vistos + 1
+    return None
+
+
+def es_transitorio(error: BaseException) -> bool:
+    """503/502/504/500/429 o falla de red/tiempo (P0 02/12, guía 488781).
+
+    Una respuesta HTTP con otro código (400, 401, 404, 409, 413) es una
+    decisión de Cloud, no un corte: nunca se reintenta."""
+    http = _http_de(error)
+    if http is not None:
+        return http.code in CODIGOS_TRANSITORIOS
+    actual, vistos = error, 0
+    while actual is not None and vistos < 5:
+        if isinstance(actual, (urllib.error.URLError, TimeoutError, ConnectionError)):
+            return True
+        actual, vistos = actual.__cause__ or actual.__context__, vistos + 1
+    return False
+
+
+def _correlacion(error: BaseException) -> str:
+    http = _http_de(error)
+    try:
+        return str(http.headers.get("x-atlas-correlation-id") or "") if http is not None and http.headers else ""
+    except Exception:  # noqa: BLE001 - diagnóstico best-effort
+        return ""
+
+
 class ClienteEstado:
-    """Endpoints /api/motor/estado/* del Worker, mismo token que el lease."""
+    """Endpoints /api/motor/estado/* del Worker, mismo token que el lease.
+
+    Reintentos acotados (P0 02/12): un 503 aislado de Cloud al subir un objeto
+    del diario detenía una corrección B1 a mitad de su publicación. Sólo se
+    reintentan operaciones idempotentes ante fallas transitorias:
+
+    - lecturas (manifiesto, conocidos, faltantes, descarga de objetos);
+    - subida de objetos: direccionados por SHA-256, el Worker no reescribe un
+      objeto presente y verifica la huella, así que repetirla no cambia nada;
+    - confirmación: NO se repite a ciegas. Tras una falla transitoria se lee
+      la marca: si ya avanzó con exactamente este lote, la confirmación
+      ocurrió (se devuelve esa versión); si sigue en la versión base, se
+      reintenta (el Worker exige lease vigente y versión base, así que un
+      reintento nunca publica dos veces); en otro caso, EstadoNoVerificado.
+
+    Cualquier otra respuesta HTTP no se reintenta. Agotados los intentos, el
+    error original sube: la custodia sigue sin escribir sin respaldo."""
+
+    ESPERAS_REINTENTO: tuple[float, ...] = (0.5, 1.5, 4.0)
 
     def __init__(self, base_url: str, token_motor: str, timeout: float) -> None:
         self.base_url = base_url
         self.token_motor = token_motor
         self.timeout = timeout
+        self._dormir = time.sleep
+
+    def _registrar_reintento(self, operacion: str, intento: int, error: BaseException, *, agotado: bool) -> None:
+        # Correlación con el registro del Worker (x-atlas-correlation-id, 00812c6).
+        http = _http_de(error)
+        entrada = {"evento": "cloud_estado_reintento", "fecha": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+                   "operacion": operacion, "intento": intento, "agotado": agotado,
+                   "http": http.code if http is not None else None, "correlacion_id": _correlacion(error),
+                   "tipo": type(error.__cause__ or error).__name__}
+        log.warning("Cloud estado transitorio: %s", json.dumps(entrada, ensure_ascii=False))
+        try:
+            ruta = ruta_local() / "reintentos_cloud.jsonl"
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            with open(ruta, "a", encoding="utf-8") as archivo:
+                archivo.write(json.dumps(entrada, ensure_ascii=False) + "\n")
+        except OSError:
+            pass
+
+    def _con_reintentos(self, operacion: str, llamada):
+        esperas = tuple(self.ESPERAS_REINTENTO)
+        for intento in range(len(esperas) + 1):
+            try:
+                return llamada()
+            except Exception as error:  # noqa: BLE001 - sólo se reintenta lo transitorio
+                agotado = intento >= len(esperas)
+                if not es_transitorio(error):
+                    raise
+                self._registrar_reintento(operacion, intento + 1, error, agotado=agotado)
+                if agotado:
+                    raise
+                self._dormir(esperas[intento])
+        raise AssertionError("inalcanzable")
 
     def _json(self, ruta, *, method="GET", body=None):
         from atlas_core.escritor_operativo import _json
         return _json(self.base_url, ruta, self.token_motor, method=method, body=body, timeout=self.timeout)
 
     def manifiesto(self) -> dict:
-        return self._json("/api/motor/estado/manifiesto")
+        return self._con_reintentos("manifiesto", lambda: self._json("/api/motor/estado/manifiesto"))
 
     def conocidos(self, consultas: list[list[str]]) -> list[bool]:
         salida: list[bool] = []
         for i in range(0, len(consultas), LOTE_CONSULTA):
-            salida += self._json("/api/motor/estado/conocidos", method="POST", body={"consultas": consultas[i:i + LOTE_CONSULTA]})["conocidos"]
+            lote = consultas[i:i + LOTE_CONSULTA]
+            salida += self._con_reintentos("conocidos", lambda: self._json(
+                "/api/motor/estado/conocidos", method="POST", body={"consultas": lote}))["conocidos"]
         return salida
 
     def faltantes(self, huellas: list[str]) -> list[str]:
         salida: list[str] = []
         for i in range(0, len(huellas), LOTE_CONSULTA):
-            salida += self._json("/api/motor/estado/faltantes", method="POST", body={"sha256": huellas[i:i + LOTE_CONSULTA]})["faltantes"]
+            lote = huellas[i:i + LOTE_CONSULTA]
+            salida += self._con_reintentos("faltantes", lambda: self._json(
+                "/api/motor/estado/faltantes", method="POST", body={"sha256": lote}))["faltantes"]
         return salida
 
     def _crudo(self, sha: str, *, method: str, data: bytes | None = None, lease_token: str = "") -> bytes:
@@ -302,17 +394,49 @@ class ClienteEstado:
             raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}") from error
 
     def subir(self, sha: str, datos: bytes, lease_token: str) -> None:
-        self._crudo(sha, method="PUT", data=datos, lease_token=lease_token)
+        self._con_reintentos("subir_objeto", lambda: self._crudo(sha, method="PUT", data=datos, lease_token=lease_token))
 
     def descargar(self, sha: str) -> bytes:
-        return self._crudo(sha, method="GET")
+        return self._con_reintentos("descargar_objeto", lambda: self._crudo(sha, method="GET"))
+
+    def _confirmacion_ya_aplicada(self, version_base: int, archivos: list[list]) -> int | None:
+        """Tras una falla transitoria de /confirmar: None si la marca sigue en
+        ``version_base`` (se puede reintentar); la versión si ya avanzó con
+        exactamente este lote; EstadoNoVerificado en cualquier otro caso."""
+        marca = self.manifiesto()
+        version = int(marca.get("version") or 0)
+        if version == version_base:
+            return None
+        if version != version_base + 1:
+            raise EstadoNoVerificado("la marca avanzó durante una confirmación interrumpida; no se escribe")
+        vigentes = {fila[0]: (fila[1], int(fila[2]) if len(fila) > 2 else None) for fila in marca.get("archivos") or []}
+        for ruta, sha in archivos:
+            if vigentes.get(ruta) != (sha, version):
+                raise EstadoNoVerificado("la marca avanzó con otro contenido; no se escribe")
+        return version
 
     def confirmar(self, lease_token: str, version_base: int, archivos: list[list]) -> int:
-        respuesta = self._json("/api/motor/estado/confirmar", method="POST",
-                               body={"lease_token": lease_token, "version_base": version_base, "archivos": archivos})
-        if respuesta.get("estado") != "CONFIRMADO":
-            raise EstadoNoVerificado("confirmación de estado rechazada")
-        return int(respuesta["version"])
+        cuerpo = {"lease_token": lease_token, "version_base": version_base, "archivos": archivos}
+        esperas = tuple(self.ESPERAS_REINTENTO)
+        for intento in range(len(esperas) + 1):
+            try:
+                respuesta = self._json("/api/motor/estado/confirmar", method="POST", body=cuerpo)
+            except Exception as error:  # noqa: BLE001 - sólo se reintenta lo transitorio
+                agotado = intento >= len(esperas)
+                if not es_transitorio(error):
+                    raise
+                self._registrar_reintento("confirmar", intento + 1, error, agotado=agotado)
+                aplicada = self._confirmacion_ya_aplicada(version_base, archivos)
+                if aplicada is not None:
+                    return aplicada
+                if agotado:
+                    raise
+                self._dormir(esperas[intento])
+                continue
+            if respuesta.get("estado") != "CONFIRMADO":
+                raise EstadoNoVerificado("confirmación de estado rechazada")
+            return int(respuesta["version"])
+        raise AssertionError("inalcanzable")
 
 
 _activas: list["CustodiaEstado"] = []
