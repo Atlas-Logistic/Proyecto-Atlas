@@ -147,7 +147,8 @@ def _valor_visible(valor: object) -> str:
     return "" if valor is None or (isinstance(valor, str) and ausente(valor)) else str(valor)
 
 
-def traducir_cambios(operador, cambios: list[dict[str, str]]) -> tuple[list[dict], list[dict]]:
+def traducir_cambios(operador, cambios: list[dict[str, str]], *,
+                     referencia: str = "Edición integral de la ficha B1") -> tuple[list[dict], list[dict]]:
     """(acciones, errores). Cada acción: accion, parametros, campos, guia,
     archivo, etiqueta y el valor pedido. Nada se escribe."""
     from atlas_core.b1_operador import resolver_obra, resolver_planta
@@ -174,7 +175,7 @@ def traducir_cambios(operador, cambios: list[dict[str, str]]) -> tuple[list[dict
         if cambio["numero_guia"] and cambio["numero_guia"] != guia:
             error(cambio, f"el folio del documento cambió a {guia}; vuelve a abrir la ficha")
             continue
-        base = {"numero_guia": guia, "archivo": cambio["archivo"], "referencia": "Edición integral de la ficha B1"}
+        base = {"numero_guia": guia, "archivo": cambio["archivo"], "referencia": referencia}
         campo, valor = cambio["campo"], cambio["valor"]
         accion = {"guia": guia, "archivo": cambio["archivo"], "campos": [campo], "pedido": {campo: valor}}
         if campo in _CAMPO_DOCUMENTAL:
@@ -265,7 +266,17 @@ def previsualizar_lote(operador, estado: dict, conversacion_id: str, texto: str,
         cambios = decodificar_lote(texto)
     except ErrorLoteFicha as error:
         return {"estado": "RECHAZADA", "accion": "FICHA_EDITAR", "mensaje": f"{error} No se cambió nada."}
-    acciones, errores = traducir_cambios(operador, cambios)
+    return previsualizar_cambios(operador, estado, conversacion_id, cambios, actor=actor, origen=origen)
+
+
+def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios: list[dict[str, str]], *,
+                          actor: str, origen: str, referencia: str = "Edición integral de la ficha B1",
+                          presentar=None) -> dict:
+    """Preview de un lote ya decodificado (ficha o lenguaje natural). Cada
+    cambio pasa por la acción canónica de su campo; nada queda pendiente si
+    alguno no es válido. ``presentar(respuesta, items, sin_cambios)`` permite
+    al llamador ajustar el mensaje sin cambiar el contrato del lote."""
+    acciones, errores = traducir_cambios(operador, cambios, referencia=referencia)
     items, sin_cambios = [], []
     for accion in acciones:
         preview = operador.capa.previsualizar(accion["accion"], accion["parametros"], actor=actor, origen=origen,
@@ -305,14 +316,14 @@ def previsualizar_lote(operador, estado: dict, conversacion_id: str, texto: str,
         return {"estado": "SIN_CAMBIOS", "accion": "FICHA_EDITAR",
                 "mensaje": "Los valores de la ficha ya están así; no hay nada que confirmar."}
     operador._fijar_pendiente(estado, conversacion_id, {
-        "accion": "FICHA_EDITAR", "items": items, "referencia": "Edición integral de la ficha B1",
+        "accion": "FICHA_EDITAR", "items": items, "referencia": referencia,
         "creado_en": operador.reloj().isoformat()})
     guias = sorted({i["guia"] for i in items})
     publico = {"tipo": "FICHA_EDITAR", "cambios": [
         {"numero_guia": i["guia"], "archivo": i["archivo"], "campos": i["campos"], "antes": i["antes"],
          "despues": i["despues"], "accion": i["accion"], "consecuencias": i["consecuencias"]} for i in items],
         **({"sin_cambios": sin_cambios} if sin_cambios else {})}
-    return {"estado": "PREVIEW_PENDIENTE", "accion": "FICHA_EDITAR", "preview": publico,
+    respuesta = {"estado": "PREVIEW_PENDIENTE", "accion": "FICHA_EDITAR", "preview": publico,
             "tablas": [{"tipo": "ficha_lote", "resumen": "",
                         "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo"],
                         "filas": [_fila_tabla(i) for i in items]}],
@@ -321,6 +332,7 @@ def previsualizar_lote(operador, estado: dict, conversacion_id: str, texto: str,
                         "(valor anterior y nuevo). Al confirmar se aplican por el canal oficial, con auditoría, "
                         "y se recalculan el viaje, la ruta y las revisiones afectadas. ¿Confirmas? (sí / no)"
                         + (f" Sin cambios: {', '.join(sin_cambios)}." if sin_cambios else ""))}
+    return presentar(respuesta, items, sin_cambios) if presentar else respuesta
 
 
 def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
