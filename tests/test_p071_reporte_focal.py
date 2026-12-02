@@ -38,3 +38,11 @@ def test_rechaza_cambio_de_dataset_y_reporte_truncado(tmp_path, monkeypatch):
     raiz, dataset, reporte, estado = preparar(tmp_path / 'otra', monkeypatch)
     (reporte / 'viajes.csv').write_text('numero_transporte\n', encoding='utf-8')
     assert desktop._reporte_focal_verificable(raiz, dataset, {}) is None
+
+
+def test_csv_ilegible_usa_generacion_alternativa(tmp_path, monkeypatch):
+    raiz, dataset, reporte, _ = preparar(tmp_path, monkeypatch)
+    def fallo(*args, **kwargs):
+        raise desktop.csv.Error('CSV dañado')
+    monkeypatch.setattr(desktop.csv, 'DictReader', fallo)
+    assert desktop._reporte_focal_verificable(raiz, dataset, {}) is None
