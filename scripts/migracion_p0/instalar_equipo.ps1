@@ -97,7 +97,7 @@ $zip = "$CodigoVerificador.zip"
 Git $Motor archive --format=zip -o $zip $Commit atlas_core | Out-Null
 Expand-Archive -LiteralPath $zip -DestinationPath $CodigoVerificador -Force
 Remove-Item -LiteralPath $zip -Force
-$blobs = @((Git $Motor ls-tree -r $Commit atlas_core) -split "`n" | Where-Object { $_ })
+$blobs = @((Git $Motor ls-tree '-r' $Commit atlas_core) -split "`n" | Where-Object { $_ })
 $malos = @($blobs | Where-Object { $p = $_ -split '\s+', 4; (Git $Motor hash-object (Join-Path $CodigoVerificador $p[3])) -ne $p[2] })
 if (-not $blobs.Count -or $malos.Count) { throw "Codigo del verificador ($Commit) no coincide con git: $($malos.Count) de $($blobs.Count)" }
 Anotar "Verificador: atlas_core de $Commit en $CodigoVerificador ($($blobs.Count) archivos identicos a git)"
