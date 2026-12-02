@@ -79,6 +79,18 @@ def auditadas(worker, guia: str) -> list[str]:
             and (a.get("parametros") or {}).get("campo", "").lower() == "peso_kg"]
 
 
+def token_pendiente(worker, guia: str) -> str:
+    return next(t for t, p in registro(worker)["previews"].items() if p.get("estado") == "PREVIEW"
+                and (p.get("parametros") or {}).get("numero_guia") == guia
+                and str((p.get("parametros") or {}).get("campo", "")).lower() == "peso_kg")
+
+
+def fallar_auditoria(worker, token: str, veces: int) -> bool:
+    """503 en la subida que lleva la auditoría de este token (como CASA 13:16Z:
+    el único 503 del día cayó al escribir la auditoría)."""
+    return comando(worker, f'fallar_put_si "token":\s"{token}",\s+"idempotency_key" {veces}') == "FALLAR OK"
+
+
 def diarios_abiertos(worker) -> dict:
     return {r: s for r, s in worker.vigentes().items() if r.startswith(".atlas_custodia/diarios/") and s}
 
@@ -132,22 +144,26 @@ def main() -> int:
         previa = b1(X, conv, en("17510"))
         v.registrar("tarjeta: vista previa del peso 17510", previa.get("estado") == "PREVIEW_PENDIENTE", texto(previa))
 
-        # Un 503 aislado justo después de registrar el intento de reporte (como CASA 13:16Z).
-        v.registrar("Worker responderá UN 503 tras el intento de reporte",
-                    comando(worker, "fallar_put_tras reporte_intento 1") == "FALLAR OK")
+        # Un 503 aislado al subir la auditoría de la corrección (como CASA 13:16Z).
+        v.registrar("Worker responderá UN 503 al subir la auditoría de la corrección",
+                    fallar_auditoria(worker, token_pendiente(worker, TARJETA_GUIA), 1))
         worker.avanzar(60)
         si = b1(X, conv, en("sí"))
         fallas = comando(worker, "fallas")
         if MODO == "reproducir":
             v.registrar("REPRODUCIDO: con un solo 503 la confirmación falla y queda la publicación interrumpida",
-                        fallas.startswith("FALLAS 1") and bool(marcas(worker)) and asientos(worker, TARJETA_GUIA) == 1
+                        fallas.startswith("FALLAS 1 ") and bool(marcas(worker)) and asientos(worker, TARJETA_GUIA) == 1
                         and auditadas(worker, TARJETA_GUIA) == [],
                         {"fallas": fallas, "respuesta": texto(si), "marcas": marcas(worker)})
             consulta = b1(X, "consulta-ficha", "ficha de la guía 492679")
             v.registrar("REPRODUCIDO: B1 detenido (PUBLICACION_INCOMPLETA)", "INCOMPLETA" in texto(consulta).upper(),
                         texto(consulta))
             worker.avanzar(3 * 60)
+            vp.jpeg = lambda marcador: mundo_mbt.imagen_guia(marcador.split("-")[-1])
+            vp.enviar_mobile(worker, "envio-900702")  # como en CASA: el PULL sigue procesando envíos
             codigo, r, salida = X.pull()
+            v.registrar("REPRODUCIDO: el PULL siguió escribiendo después del corte",
+                        codigo == 0 and [f["numero_transporte"] for f in filas_cloud(worker)].count("0000900702") == 1)
             worker.avanzar(60)
             otra = b1(X, conv, en("sí"))
             v.registrar("REPRODUCIDO: tras el PULL, el «sí» de la tarjeta no completa la publicación",
@@ -165,7 +181,7 @@ def main() -> int:
         worker.avanzar(60)
         previa = b1(X, conv2, f"En la guía {guia} el peso correcto es 12.450 kg")
         v.registrar("B1: vista previa de otra corrección de peso", previa.get("estado") == "PREVIEW_PENDIENTE", texto(previa))
-        comando(worker, "fallar_put_tras reporte_intento 200")
+        fallar_auditoria(worker, token_pendiente(worker, guia), 200)
         worker.avanzar(60)
         si = b1(X, conv2, "sí")
         comando(worker, "fallar_put 0")
