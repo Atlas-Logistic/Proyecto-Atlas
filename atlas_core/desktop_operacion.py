@@ -111,21 +111,48 @@ def compartida(raiz):
     from atlas_core.raiz_publicada import es_raiz_de_trabajo
     return es_raiz_de_trabajo(raiz)
 
-# Cada ciclo PULL retiene el lease ~35 s cada 2 min (incluye el margen de
-# relevo). Un turno manual que coincide no falla: espera, acotado, SÓLO
-# mientras Cloud responda ESCRITOR_OCUPADO. Cloud caído o credencial
-# inválida no se reintentan. Nunca se escribe sin lease.
+# Un turno manual que coincide con otro escritor no falla de inmediato:
+# espera, acotado, SÓLO mientras el escritor esté ocupado (turno local o
+# Cloud ESCRITOR_OCUPADO). Cloud caído o credencial inválida no se
+# reintentan. Nunca se escribe sin lease.
+#
+# P0 coexistencia: un ciclo PULL con envíos retiene el turno minutos (OCR,
+# reporte, reconciliación; 8,6 min medidos en CASA) y los ciclos se
+# encadenan. Esperar más no basta: la sesión REGISTRA una solicitud de turno
+# (exclusion_local.SolicitudTurno) y PULL la atiende en su próximo punto
+# seguro, después de terminar y confirmar el envío en curso, y no inicia
+# otro ciclo mientras exista. Por eso, si el dueño es PULL, la espera cubre
+# como máximo un envío en curso; si es otro proceso, se mantiene la cota
+# anterior. Ninguna espera es indefinida.
 ESPERA_ESCRITOR_OCUPADO_SEGUNDOS = 150
+ESPERA_CESION_PULL_SEGUNDOS = 600
 INTERVALO_ESCRITOR_OCUPADO_SEGUNDOS = 5
+INTERVALO_TURNO_LOCAL_SEGUNDOS = 1
 _dormir = time.sleep
 _reloj = time.monotonic
 
-def _adquirir_con_espera(escritor):
-    limite = _reloj() + ESPERA_ESCRITOR_OCUPADO_SEGUNDOS
-    while not escritor.adquirir():
-        if not getattr(escritor, 'ocupado', False) or _reloj() >= limite: return False
-        _dormir(INTERVALO_ESCRITOR_OCUPADO_SEGUNDOS)
-    return True
+def _dueno_es_pull(raiz):
+    from atlas_core.exclusion_local import dueno_turno
+    dueno = dueno_turno(raiz) if raiz is not None else None
+    return bool(dueno) and 'sincronizar_mobile_cloud' in str(dueno.get('proceso', ''))
+
+def _adquirir_con_espera(escritor, raiz=None):
+    from atlas_core.exclusion_local import CODIGO_OCUPADO, SolicitudTurno
+    inicio = _reloj()
+    solicitud = SolicitudTurno(raiz) if raiz is not None else None
+    try:
+        while not escritor.adquirir():
+            if not getattr(escritor, 'ocupado', False): return False
+            local = getattr(escritor, 'motivo', '') == CODIGO_OCUPADO
+            if local and solicitud is not None:
+                solicitud.registrar()  # idempotente; reintenta si otro operador la tenía
+            cota = ESPERA_CESION_PULL_SEGUNDOS if local and _dueno_es_pull(raiz) else ESPERA_ESCRITOR_OCUPADO_SEGUNDOS
+            if _reloj() - inicio >= cota: return False
+            _dormir(INTERVALO_TURNO_LOCAL_SEGUNDOS if local else INTERVALO_ESCRITOR_OCUPADO_SEGUNDOS)
+        return True
+    finally:
+        if solicitud is not None:
+            solicitud.retirar()
 
 @contextlib.contextmanager
 def sesion(raiz, *, fabrica=lease_desde_entorno, reutilizar=False):
@@ -152,14 +179,14 @@ def sesion(raiz, *, fabrica=lease_desde_entorno, reutilizar=False):
             if hasattr(escritor, 'vincular_raiz'): escritor.vincular_raiz(raiz)
         if escritor is not None:
             stack.enter_context(escritor)
-            if not _adquirir_con_espera(escritor):
+            if not _adquirir_con_espera(escritor, raiz):
                 motivo = getattr(escritor, 'motivo', '')
                 if motivo == 'PRIORIDAD_OTRO_EQUIPO':
                     raise PermissionError('Otro computador Atlas es el escritor activo. Este equipo podrá escribir cuando el otro lleve 10 minutos sin actividad. No se inició ninguna escritura.')
                 if motivo == 'ESTADO_NO_VERIFICADO':
                     raise PermissionError('Los datos de este equipo aún no coinciden con el último estado confirmado (Google Drive sincronizando). No se inició ninguna escritura; reintente en unos minutos.')
                 if getattr(escritor, 'ocupado', False):
-                    raise PermissionError(f'Escritor ocupado por otro proceso Atlas (p. ej. PULL procesando envíos) tras esperar {ESPERA_ESCRITOR_OCUPADO_SEGUNDOS} s. No se inició ninguna escritura; reintente.')
+                    raise PermissionError('Escritor ocupado por otro proceso Atlas (p. ej. PULL procesando envíos) tras la espera acotada. No se inició ninguna escritura; reintente.')
                 raise PermissionError('Escritor ocupado o exclusividad no verificable. No se inició ninguna escritura.')
             # Mutex local o lease Cloud: con exclusividad vigente, un lock de
             # este PC cuyo PID terminó es huérfano (caída a mitad de ingreso).

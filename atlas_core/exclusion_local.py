@@ -420,6 +420,116 @@ class TurnoEscritura:
         self.soltar()
 
 
+# ------------------------------------------------- solicitud de turno (P0)
+#
+# Un operador (sesión Desktop) que encuentra el turno ocupado REGISTRA una
+# solicitud: un bloqueo de rango de bytes sobre ``solicitud_<clave>.lock``,
+# sostenido mientras espera. El dueño cooperativo (PULL) la consulta en sus
+# puntos seguros y, si existe, termina lo que tiene en curso, confirma la
+# custodia y suelta el turno; un PULL nuevo no lo toma mientras exista.
+# El bloqueo pertenece al handle: si el operador termina o se cae, el
+# sistema operativo lo retira y PULL nunca queda detenido por una solicitud
+# huérfana. La solicitud NO concede el turno ni permite escribir: el turno
+# sigue siendo la única exclusión.
+
+def ruta_solicitud(raiz) -> Path:
+    return ruta_turno(raiz).with_name(ruta_turno(raiz).name.replace("turno_", "solicitud_", 1))
+
+
+class SolicitudTurno:
+    """Solicitud de turno de un operador mientras espera (idempotente)."""
+
+    def __init__(self, raiz) -> None:
+        self.raiz_norm = normalizar_raiz(raiz)
+        self._archivo = None
+
+    @property
+    def registrada(self) -> bool:
+        return self._archivo is not None and not self._archivo.closed
+
+    def registrar(self) -> bool:
+        """True si la solicitud queda vigente. False si otro operador ya
+        tiene una (el efecto es el mismo) o si el mecanismo no está
+        disponible: esperar sin solicitud es el comportamiento anterior."""
+        if self.registrada:
+            return True
+        if msvcrt is None:
+            return False
+        try:
+            ruta = ruta_solicitud(self.raiz_norm)
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            archivo = open(ruta, "r+b", buffering=0, opener=_abrir_o_crear)
+        except OSError as error:
+            log.warning("Solicitud de turno no registrable: %s", error)
+            return False
+        try:
+            # Margen corto: una consulta de PULL retiene el byte un instante.
+            if not _intentar_bloqueo(archivo, time.monotonic() + 0.5):
+                archivo.close()
+                return False
+            _escribir_dueno(archivo, self.raiz_norm)
+        except OSError as error:
+            log.warning("Solicitud de turno no registrable: %s", error)
+            try:
+                _soltar_archivo(archivo, bloqueado=True, vaciar=True)
+            except OSError:
+                pass
+            return False
+        self._archivo = archivo
+        return True
+
+    def retirar(self) -> None:
+        archivo, self._archivo = self._archivo, None
+        if archivo is not None:
+            try:
+                _soltar_archivo(archivo, bloqueado=True, vaciar=True)
+            except OSError as error:  # el cierre del handle la retira igual
+                log.warning("Solicitud de turno retirada con aviso: %s", error)
+
+    def __enter__(self) -> "SolicitudTurno":
+        return self
+
+    def __exit__(self, *_args) -> None:
+        self.retirar()
+
+
+def hay_solicitud_turno(raiz) -> bool:
+    """True si un operador VIVO espera el turno de ``raiz``. Nunca lanza: ante
+    cualquier fallo del mecanismo responde False (el dueño sigue como antes)."""
+    if msvcrt is None or raiz is None:
+        return False
+    try:
+        ruta = ruta_solicitud(raiz)
+        if not ruta.is_file():
+            return False
+        with open(ruta, "rb", buffering=0) as archivo:
+            archivo.seek(DESPLAZAMIENTO_BLOQUEO)
+            try:
+                msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
+            except OSError as error:
+                return error.errno in (errno.EACCES, errno.EDEADLOCK)
+            try:
+                archivo.seek(DESPLAZAMIENTO_BLOQUEO)
+                msvcrt.locking(archivo.fileno(), msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+            return False
+    except OSError:
+        return False
+
+
+def dueno_turno(raiz) -> dict | None:
+    """Datos que el dueño actual escribió al tomar el turno (pid, proceso,
+    inicio), sin bloquear ni modificar nada. None si está libre o ilegible."""
+    try:
+        with open(ruta_turno(raiz), "rb") as archivo:
+            contenido = archivo.read(_MAXIMO_LECTURA_DUENO)
+        datos = json.loads(contenido.decode("utf-8")) if contenido else None
+        return datos if isinstance(datos, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
 def posee_turno(ruta) -> bool:
     """True si este proceso posee el turno de una raíz que contiene ``ruta``."""
     ruta_norm = os.path.normcase(os.path.abspath(os.fsdecode(ruta)))

@@ -61,6 +61,16 @@ def ejecutar_pull_con_escritor(
     if not autorizado():
         raise PermissionError('Autorizacion PULL revocada o invalida.')
     raiz = getattr(repositorio, "raiz_atlas", None)
+    # P0 coexistencia: un operador Desktop que espera el turno de esta raíz
+    # tiene prioridad. El PULL no empieza (ni pide el lease) mientras exista
+    # la solicitud y, ya iniciado, cede en sus puntos seguros: entre envíos y
+    # entre fases, nunca a mitad de un envío. Cada fase omitida se retoma en
+    # el ciclo siguiente (2 min). Ceder no es un fallo del ciclo.
+    from atlas_core.exclusion_local import hay_solicitud_turno
+    ceder = lambda: raiz is not None and hay_solicitud_turno(raiz)
+    if ceder():
+        return {"escritor_operativo": "CEDIDO", "motivo": "SOLICITUD_OPERADOR",
+                "encontrados": 0, "confirmados": []}
     with fabrica_escritor(base_url=base_url, token_motor=token_motor, timeout=timeout) as escritor:
         # Protocolo 2: alinear la copia local con la marca Cloud antes de
         # tomar envíos; si no coincide, el lease se libera sin consumir nada.
@@ -74,6 +84,15 @@ def ejecutar_pull_con_escritor(
         from atlas_core.exclusividad_equipo import recuperar_bloqueos_huerfanos
         from atlas_core.guardia_pull import proteger_escrituras
         vigente = lambda: escritor.vigente and autorizado()
+        cedido = {"en": None}
+
+        def continuar_fase(fase: str) -> bool:
+            """Vigente y sin operador esperando; registra la primera fase cedida."""
+            if not vigente():
+                return False
+            if cedido["en"] is None and ceder():
+                cedido["en"] = fase
+            return cedido["en"] is None
         guardia = proteger_escrituras(raiz, vigente) if raiz is not None else contextlib.nullcontext()
         with guardia:
             if raiz is not None:
@@ -95,12 +114,15 @@ def ejecutar_pull_con_escritor(
                 dataset=dataset, carpeta_catalogos=carpeta_catalogos,
                 puede_continuar=vigente,
                 proveedor_ocr_preferido=proveedor_ocr_preferido,
+                debe_ceder=ceder,
             )
+            if resultado.get("cedido"):
+                cedido["en"] = "envios"
             if recuperacion_turnos is not None:
                 resultado["recuperacion_turnos"] = recuperacion_turnos
             # Licencias enviadas desde Mobile: después de las guías y bajo el
             # mismo lease. Un fallo aquí no altera el resultado de las guías.
-            if raiz is not None and vigente():
+            if raiz is not None and continuar_fase("licencias_mobile"):
                 try:
                     resultado["licencias_mobile"] = sincronizar_licencias_cloud(
                         base_url=base_url, token_motor=token_motor, consumidor=consumidor,
@@ -111,7 +133,7 @@ def ejecutar_pull_con_escritor(
                     resultado["licencias_mobile"] = {"error": str(error)}
             # Extracción OCR de las licencias PENDIENTE_EXTRACCION: sólo
             # propone campos para revisión humana; un fallo no corta el PULL.
-            if raiz is not None and vigente():
+            if raiz is not None and continuar_fase("extraccion_licencias"):
                 def comprobar_lease() -> None:
                     if not vigente():
                         raise PermissionError("Lease PULL perdido: extracción de licencias detenida.")
@@ -125,7 +147,7 @@ def ejecutar_pull_con_escritor(
                     resultado["extraccion_licencias"] = {"error": str(error)}
             # Patente impresa en SOAP / revisión técnica / permiso: asocia al
             # vehículo sólo si es inequívoca; un fallo no corta el PULL.
-            if raiz is not None and vigente():
+            if raiz is not None and continuar_fase("identificacion_patentes"):
                 def comprobar_lease_patentes() -> None:
                     if not vigente():
                         raise PermissionError("Lease PULL perdido: identificación de patentes detenida.")
@@ -139,7 +161,7 @@ def ejecutar_pull_con_escritor(
                     resultado["identificacion_patentes"] = {"error": str(error)}
             # Vencimiento impreso en SOAP / revisión técnica / permiso: sólo
             # propuesta para revisión humana; un fallo no corta el PULL.
-            if raiz is not None and vigente():
+            if raiz is not None and continuar_fase("vencimientos_vehiculo"):
                 def comprobar_lease_vencimientos() -> None:
                     if not vigente():
                         raise PermissionError("Lease PULL perdido: extracción de vencimientos detenida.")
@@ -153,7 +175,7 @@ def ejecutar_pull_con_escritor(
                     resultado["vencimientos_vehiculo"] = {"error": str(error)}
             # Asignación vigente confirmada -> Cloud (sólo para vincular
             # documentos de vehículo). Mismo lease; un fallo no corta el PULL.
-            if raiz is not None and vigente():
+            if raiz is not None and continuar_fase("asignaciones_vehiculo"):
                 try:
                     resultado["asignaciones_vehiculo"] = publicar_asignaciones_cloud(
                         base_url=base_url, token_motor=token_motor, raiz=raiz, timeout=timeout,
@@ -165,7 +187,7 @@ def ejecutar_pull_con_escritor(
             # P0 recuperación incremental de campos ausentes: sólo en ciclos
             # sin envíos nuevos (las guías nuevas tienen prioridad), con
             # presupuesto fijo de relecturas y bajo el mismo lease/guardia.
-            if (raiz is not None and vigente() and not any(
+            if (raiz is not None and continuar_fase("recuperacion_campos_ausentes") and not any(
                     resultado.get(clave) for clave in ("encontrados", "confirmados", "procesados", "omitidos_por_bloqueo"))):
                 def comprobar_lease_recuperacion() -> None:
                     if not vigente():
@@ -185,6 +207,8 @@ def ejecutar_pull_con_escritor(
                 except Exception as error:  # noqa: BLE001 -- nunca corta el PULL
                     logging.getLogger(__name__).warning("Recuperación de campos ausentes omitida: %s", error)
                     resultado["recuperacion_campos_ausentes"] = {"error": str(error)}
+            if cedido["en"] is not None:
+                resultado["cedido_a_operador"] = {"fase": cedido["en"]}
             return resultado
 
 
@@ -230,6 +254,9 @@ def main() -> None:
     print(json.dumps(resultado, ensure_ascii=True, indent=2))
     # Equipo en espera mientras el otro conserva prioridad: estado normal.
     if resultado.get("escritor_operativo") == "NO_ADQUIRIDO" and resultado.get("motivo") == "PRIORIDAD_OTRO_EQUIPO":
+        return
+    # Operador Desktop esperando el turno: el ciclo cede (estado normal).
+    if resultado.get("escritor_operativo") == "CEDIDO":
         return
     if (resultado.get("escritor_operativo") == "NO_ADQUIRIDO" or resultado.get("detenido_por_escritor")
             or resultado.get("fallidos") or resultado.get("errores_procesamiento") or resultado.get("errores_recepcion")):
