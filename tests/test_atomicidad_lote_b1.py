@@ -178,7 +178,7 @@ def test_corte_durante_la_publicacion_local_se_completa_sin_duplicar(entorno, b1
     # La conversación quedó con el lote pendiente (el proceso murió antes de
     # cerrarla): reconfirmar no vuelve a aplicar nada.
     otra = b1.atender(CONV, "sí")
-    assert otra["estado"] == "EJECUTADA", otra
+    assert otra["estado"] == "EJECUTADA" and otra["resultado"]["aplicados"] == 0, otra
     _sin_duplicados(entorno)
     # Y reenviar la misma ficha no tiene nada que confirmar.
     assert b1.atender(CONV, _lote())["estado"] == "SIN_CAMBIOS"
@@ -394,7 +394,7 @@ def test_con_custodia_corte_tras_confirmar_se_recupera_completo_y_sin_duplicar(e
     # Reintento de la persona: nada se vuelve a aplicar.
     with _Sesion(_lease(entorno, tmp_path)):
         otra = b1.atender(CONV, "sí")
-    assert otra["estado"] == "EJECUTADA", otra
+    assert otra["estado"] == "EJECUTADA" and otra["resultado"]["aplicados"] == 0, otra
     _sin_duplicados(entorno)
 
 

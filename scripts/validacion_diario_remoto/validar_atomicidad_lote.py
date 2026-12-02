@@ -97,9 +97,14 @@ def registro_cloud(worker) -> dict:
     return json.loads(vp.descargar(worker, worker.vigentes()[REGISTRO]))
 
 
+BASE_TOKENS: set[str] = set()
+
+
 def tokens_ficha(worker) -> list[str]:
+    """Correcciones de ficha auditadas por ESTA validación (la copia real trae históricas)."""
     return [a["token"] for a in registro_cloud(worker)["auditoria"]
-            if a.get("resultado") == "APLICADA" and "ficha" in str(a.get("referencia", "")).lower()]
+            if a.get("resultado") == "APLICADA" and "ficha" in str(a.get("referencia", "")).lower()
+            and a["token"] not in BASE_TOKENS]
 
 
 def procesos_motor(pc) -> list[int]:
@@ -180,6 +185,8 @@ def main() -> int:
                     bool(diario_9145) and codigo == 0 and [e["diario"] for e in revision] == [diario_9145]
                     and revision[0]["bloqueos"][0]["codigo"] == "CONTENIDO_NO_CUSTODIADO", revision or salida)
         sha_9145 = worker.vigentes().get(diario_9145)
+        BASE_TOKENS.update(tokens_ficha(worker))
+        v.registrar("correcciones de ficha históricas en la copia (no cuentan)", True, len(BASE_TOKENS))
         originales_a = valores(worker, LOTE_A)
         originales_b = valores(worker, LOTE_B)
         v.registrar("valores de partida de los lotes", all(originales_a.values()) and all(originales_b.values()),
@@ -245,7 +252,8 @@ def main() -> int:
         otra = cuerpo(b1(X, "atomico-2", "sí"))
         tokens = tokens_ficha(worker)
         v.registrar("E2: reconfirmar la misma conversación no vuelve a aplicar",
-                    otra.get("estado") in ("EJECUTADA", "SIN_PREVIEW_PENDIENTE") and len(tokens) == 4,
+                    otra.get("estado") in ("EJECUTADA", "SIN_PREVIEW_PENDIENTE") and len(tokens) == 4
+                    and (otra.get("resultado") or {}).get("aplicados", 0) == 0,
                     json.dumps(otra, ensure_ascii=False)[:500])
         reenvio = cuerpo(b1(X, "atomico-3", texto_lote(LOTE_A)))
         v.registrar("E2: reenviar la misma ficha no tiene nada que confirmar", reenvio.get("estado") == "SIN_CAMBIOS",

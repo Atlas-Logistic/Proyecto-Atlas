@@ -351,11 +351,14 @@ def _ejecutar_items(capa, items: list[dict], *, actor: str, origen: str, usuario
             if vigente.get("estado") == "SIN_CAMBIOS":
                 resultado = {"estado": "SIN_CAMBIOS"}
         if resultado.get("estado") in {"APLICADA", "SIN_CAMBIOS"}:
-            if resultado.get("estado") == "APLICADA":
+            if resultado.get("estado") == "APLICADA" and resultado.get("idempotente"):
+                filas.append("Ya estaba aplicado")  # reintento del mismo token: no se reescribe
+            elif resultado.get("estado") == "APLICADA":
                 aplicados += 1
-                if not resultado.get("idempotente"):
-                    tokens.append(token)
-            filas.append("Aplicado" if resultado.get("estado") == "APLICADA" else "Ya estaba así")
+                tokens.append(token)
+                filas.append("Aplicado")
+            else:
+                filas.append("Ya estaba así")
             continue
         motivo = str(resultado.get("mensaje") or resultado.get("codigo") or resultado.get("estado"))
         return filas, aplicados, tokens, indice, motivo
@@ -455,6 +458,10 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
               "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"], "filas": resultados}]
     if detenido is None:
         pendientes = (publicacion or {}).get("pendientes_locales") or []
+        if aplicados == 0:
+            return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
+                    "resultado": {"aplicados": 0, "publicacion": publicacion},
+                    "mensaje": "Esos cambios ya estaban aplicados; no se volvió a escribir nada."}
         return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
                 "resultado": {"aplicados": aplicados, "publicacion": publicacion},
                 "mensaje": (f"Listo: {aplicados} de {total} {'cambio aplicado' if total == 1 else 'cambios aplicados'} "
