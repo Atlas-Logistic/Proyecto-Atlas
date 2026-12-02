@@ -197,6 +197,24 @@ ARCHIVO_PUBLICACION = "raiz_publicada.json"
 # Carpetas no custodiadas que el Motor sí lee entre equipos (reporte vigente,
 # respaldos de acciones): se publican al confirmar y se traen si faltan.
 PUBLICABLES_NO_CUSTODIADOS = ("reportes", "respaldos", "backups")
+# Manifiesto que Desktop lee en la raíz publicada: nombra la carpeta del
+# reporte vigente, que debe estar publicada ANTES que él (P0 02/12: G: quedó
+# apuntando a un reporte que nunca llegó y Desktop abrió sin viajes).
+RUTA_ESTADO_OPERACION = "operacion/actual/estado_operacion.json"
+
+
+def carpeta_reporte_vigente(datos: bytes | None) -> str | None:
+    """Ruta relativa segura de ``reporte_vigente`` en un estado_operacion.json."""
+    try:
+        valor = json.loads((datos or b"").decode("utf-8-sig")).get("reporte_vigente")
+    except (ValueError, AttributeError, UnicodeDecodeError):
+        return None
+    if not isinstance(valor, str):
+        return None
+    partes = [p for p in valor.replace("\\", "/").split("/") if p not in ("", ".")]
+    if len(partes) < 2 or partes[0] != "reportes" or ".." in partes or ":" in valor or valor.startswith(("/", "\\")):
+        return None
+    return "/".join(partes)
 
 
 def ruta_configuracion_publicacion() -> Path:
@@ -555,6 +573,7 @@ class CustodiaEstado:
         configuracion = configuracion_publicacion()
         self.publicada: Path | None = None
         self._raiz_es_publicada = False
+        self._reportes_publicados: set[str] = set()
         if configuracion:
             if _misma_ruta(configuracion["raiz_trabajo"], self.raiz):
                 self.publicada = Path(configuracion["raiz_publicada"])
@@ -744,6 +763,7 @@ class CustodiaEstado:
         if self.publicada is not None:
             resumen["traidos_de_publicada"] = self._traer_publicados()
             resumen["publicacion_reintentada"] = self._reintentar_publicacion()
+            resumen["reporte_publicado_reparado"] = self._reparar_reporte_publicado()
         self.resumen = resumen
         return resumen
 
@@ -808,11 +828,68 @@ class CustodiaEstado:
                         datos = self.cliente.descargar(sha)
                         if hashlib.sha256(datos).hexdigest() != sha:
                             raise EstadoNoVerificado(f"contenido Cloud de {rel} no coincide con su huella")
+                if rel == RUTA_ESTADO_OPERACION and datos is not None:
+                    # Desktop no debe ver nunca un manifiesto cuyo reporte no
+                    # está: si la carpeta no se publica, el manifiesto queda
+                    # pendiente y la publicada conserva el anterior (válido).
+                    self._publicar_carpeta_reporte(carpeta_reporte_vigente(datos))
                 self._escribir_publicada(rel, datos)
             except Exception as error:  # noqa: BLE001
                 log.warning("Publicación de %s pendiente: %s", rel, error)
                 fallidas[rel] = sha
         return fallidas
+
+    def _faltantes_reporte(self, carpeta: str) -> list[Path]:
+        """Archivos de la carpeta del reporte (raíz de trabajo) ausentes o de
+        otro tamaño en la publicada. Una carpeta de reporte no se reescribe
+        (cada publicación crea otra), y así no se leen MB desde Drive en
+        cada alineación."""
+        origen = self.raiz.joinpath(*carpeta.split("/"))
+        destino = self.publicada.joinpath(*carpeta.split("/"))
+        faltan = []
+        for archivo in sorted(origen.iterdir()) if origen.is_dir() else []:
+            nombre = archivo.name
+            if not archivo.is_file() or nombre.lower().endswith(".tmp") or nombre.startswith(".atlas_lock_"):
+                continue
+            publicado = destino / nombre
+            try:
+                if publicado.is_file() and publicado.stat().st_size == archivo.stat().st_size:
+                    continue
+            except OSError:
+                pass
+            faltan.append(archivo)
+        return faltan
+
+    def _publicar_carpeta_reporte(self, carpeta: str | None) -> None:
+        """Bajo el turno de la publicada. Lanza si el reporte no queda allí."""
+        if carpeta is None:
+            raise EstadoNoVerificado("estado_operacion.json sin reporte_vigente válido")
+        for archivo in self._faltantes_reporte(carpeta):
+            self._escribir_publicada(f"{carpeta}/{archivo.name}", archivo.read_bytes())
+        self._reportes_publicados.add(carpeta)
+        destino = self.publicada.joinpath(*carpeta.split("/"))
+        if not (destino / "viajes.csv").is_file():
+            raise EstadoNoVerificado(f"reporte vigente {carpeta} no disponible para publicar")
+
+    def _reparar_reporte_publicado(self) -> bool:
+        """Si la publicada ya nombra un reporte que no tiene (publicaciones
+        anteriores a esta corrección), se vuelve a publicar el estado vigente
+        confirmado: primero su reporte y después el manifiesto."""
+        try:
+            publicado = self.publicada.joinpath(*RUTA_ESTADO_OPERACION.split("/"))
+            if not publicado.is_file():
+                return False
+            carpeta = carpeta_reporte_vigente(publicado.read_bytes())
+            if carpeta is not None and (self.publicada.joinpath(*carpeta.split("/")) / "viajes.csv").is_file() \
+                    and not self._faltantes_reporte(carpeta):
+                return False
+        except OSError as error:
+            log.warning("No se pudo revisar el reporte publicado: %s", error)
+            return False
+        sha = operacionales(self.manifiesto).get(RUTA_ESTADO_OPERACION)
+        if sha is None:
+            return False
+        return not self._publicar([[RUTA_ESTADO_OPERACION, sha]])
 
     def _publicar_no_custodiados(self, rels) -> None:
         if self.publicada is None or not rels:
@@ -820,6 +897,8 @@ class CustodiaEstado:
         try:
             with self._turno_publicada():
                 for rel in sorted(rels):
+                    if rel.rsplit("/", 1)[0] in self._reportes_publicados:
+                        continue  # ya publicado junto con el manifiesto que lo nombra
                     origen = self._abs(rel)
                     try:
                         if origen.is_file():
@@ -1093,6 +1172,7 @@ class CustodiaEstado:
         # El turno confirmó: también se publican sus reportes y respaldos.
         publicables, self.publicables = self.publicables, set()
         self._publicar_no_custodiados(publicables)
+        self._reportes_publicados = set()
         return {"version": self.version, "confirmados": len(confirmadas), "ajenos_descartados": self.ajenos_descartados}
 
     # ------------------------------------------------- recuperación (P0.2)
