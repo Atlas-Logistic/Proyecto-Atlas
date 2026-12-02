@@ -17,6 +17,7 @@ import uuid
 import tempfile
 import time
 import re
+import hashlib
 from contextvars import ContextVar
 from datetime import datetime
 from pathlib import Path
@@ -269,6 +270,33 @@ def _cli(argumentos, entrada=None):
             sys.stdin = stdin_anterior
     return salida.getvalue()
 
+def _reporte_focal_verificable(raiz, dataset, estado_previo):
+    """Sólo reutiliza un reporte nuevo, completo y ligado al dataset actual."""
+    estado = leer_estado_operacion(raiz=raiz) or {}
+    rel = estado.get('reporte_vigente')
+    if not rel or rel == (estado_previo or {}).get('reporte_vigente'):
+        return None
+    if estado.get('origen') != 'RECONCILIACION_ESTADO_DERIVADO':
+        return None
+    try:
+        vigente = (raiz / rel).resolve()
+        if not vigente.is_relative_to((raiz / 'reportes').resolve()): return None
+        digest = hashlib.sha256(dataset.read_bytes()).hexdigest()
+        manifiesto = json.loads((vigente / 'manifest_reporte_viajes.json').read_text(encoding='utf-8'))
+        requeridos = {'viajes.csv', 'documentos_sin_transporte.csv', 'clientes_no_reconocidos.csv', 'resumen_viajes.md'}
+        if estado.get('dataset_sha256') != digest or manifiesto.get('origen', {}).get('sha256') != digest:
+            return None
+        if not requeridos.issubset(set(manifiesto.get('salidas', []))): return None
+        if any(not (vigente / nombre).is_file() or not (vigente / nombre).stat().st_size for nombre in requeridos): return None
+        with (vigente / 'viajes.csv').open(encoding='utf-8-sig', newline='') as f:
+            reader = csv.DictReader(f, delimiter=';')
+            if not reader.fieldnames or 'numero_transporte' not in reader.fieldnames: return None
+            if sum(1 for _ in reader) != manifiesto['totales']['viajes']: return None
+        return vigente
+    except (OSError, ValueError, TypeError, KeyError):
+        return None
+
+
 def ingresar(raiz, archivos, comprobar):
     raiz = Path(raiz).resolve()
     originales = [Path(p).resolve(strict=True) for p in archivos]
@@ -307,11 +335,22 @@ def ingresar(raiz, archivos, comprobar):
     snapshot = entrada/'_snapshot_antes.json'
     _cli(['resumen_procesamiento_desktop.py','snapshot','--csv-masivo',dataset,'--salida',snapshot])
     comprobar()
+    estado_previo = leer_estado_operacion(raiz=raiz) or {}
     _cli(['analizar_guias_masivo.py',entrada,'--salida',dataset,'--catalogos',catalogos,'--reconciliar-focal','--sin-telemetria'])
     comprobar()
     from atlas_core.publicacion_reportes import ruta_reporte_automatico
-    reporte = ruta_reporte_automatico(raiz, 'reporte_desktop_'+marca)
-    _cli(['generar_reporte_viajes.py',dataset,reporte,'--catalogos',catalogos])
+    reporte = _reporte_focal_verificable(raiz, dataset, estado_previo)
+    if reporte is None:
+        reporte = ruta_reporte_automatico(raiz, 'reporte_desktop_'+marca)
+        _cli(['generar_reporte_viajes.py',dataset,reporte,'--catalogos',catalogos])
+    else:
+        from atlas_core.acciones_operacionales import exigir_publicacion_documental_completa
+        from atlas_core.almacenamiento_portable import escribir_estado_operacion
+        exigir_publicacion_documental_completa(raiz)
+        decisiones = raiz/'operacion'/'actual'/'decisiones_pendientes.json'
+        escribir_estado_operacion(reporte_vigente=reporte, dataset_operacional=dataset,
+                                  decisiones_pendientes=decisiones if decisiones.is_file() else None,
+                                  dataset_sha256=hashlib.sha256(dataset.read_bytes()).hexdigest(), raiz=raiz)
     estado = leer_estado_operacion(raiz=raiz) or {}
     vigente = raiz/estado.get('reporte_vigente','')
     if not (vigente/'viajes.csv').is_file():
