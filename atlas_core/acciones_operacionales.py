@@ -4926,7 +4926,8 @@ class CapaAccionesOperacionales:
                    "decisiones_retiradas": [], "decisiones_nuevas": [], "retiradas_por_red_de_seguridad": [],
                    "reconciliacion": reconciliacion, "revalidacion": revalidacion, "servicio": None,
                    "respaldo": marca.get("respaldo"), "idempotente": False, "recuperada_tras_corte": True,
-                   **({"persistencia_verificada": True} if destino else {})}
+                   **({"persistencia_verificada": True} if destino else {}),
+                   **({"completado_por": self._completado_por} if getattr(self, "_completado_por", None) else {})}
         publico["auditoria_id"] = self._auditar(
             registro, preview, actor=marca["actor"], confirmado_por=marca["confirmado_por"], origen=marca["origen"],
             instante=str(marca.get("fecha") or ""), despues=preview["valor_propuesto"], resultado="APLICADA",
@@ -4984,6 +4985,13 @@ class CapaAccionesOperacionales:
                     raise ErrorAccionOperacional("PUBLICACION_INCOMPLETA", "asiento de la corrección no verificable")
                 respaldo = self._respaldo_verificado(marca, "dataset")
                 sin_asiento = inspeccion["entradas_ledger"] == 0
+                if not sin_asiento and self._asiento_vigente_en_dataset(preview, marca, token):
+                    # P0 02/12 (488781): con asiento la decisión ya es firme y
+                    # completarla sólo recalcula bandeja y reporte desde el
+                    # estado actual, sin restaurar respaldos: publicaciones
+                    # legítimas posteriores (p. ej. una tarjeta de Revisión que
+                    # regeneró el reporte) se conservan y no la bloquean.
+                    return self._completar_campo_asentado(registro, preview, marca, token)
                 with bloqueo_sesion(self._ctx.actual, "revalidacion_dataset"):
                     actuales = self._huellas_publicacion()
                     if actuales["estado_operacion"] != huellas["estado_operacion"]:
@@ -5002,6 +5010,67 @@ class CapaAccionesOperacionales:
             return _rechazo(error, token=str(token))
         except SesionOcupadaError as error:
             return _rechazo(ErrorAccionOperacional("SESION_OCUPADA", str(error)), token=str(token))
+
+    def _asiento_vigente_en_dataset(self, preview: dict, marca: dict, token: str) -> bool:
+        """El asiento único de ESTE token fija el valor propuesto, lo confirmó
+        una persona y la fila del documento (única) lo conserva. Sólo lectura."""
+        entidad, propuesto = preview.get("entidad") or {}, preview.get("valor_propuesto") or {}
+        campo = str(entidad.get("campo") or "")
+        if not campo or campo not in propuesto or not entidad.get("id"):
+            return False
+        if not _confirmante_humano(str(marca.get("confirmado_por") or ""), origen=marca.get("origen")):
+            return False
+        valor = str(propuesto[campo])
+        ledger = _leer_json(self._ctx.archivos["ledger_decisiones"], {"aplicaciones": []})
+        asientos = [e for e in (ledger.get("aplicaciones") if isinstance(ledger, dict) else None) or []
+                    if isinstance(e, dict) and e.get("decision_id") == f"ACCION_OPERACIONAL:{token}"]
+        if len(asientos) != 1:
+            return False
+        asiento, documento = asientos[0], asientos[0].get("documento") or {}
+        if (asiento.get("campo") != campo or str(asiento.get("valor_corregido") or "") != valor
+                or documento.get("archivo") != entidad.get("id")
+                or str(documento.get("numero_guia") or "") != str(entidad.get("numero_guia") or "")):
+            return False
+        filas = [f for f in self._ctx._filas_sin_bloqueo() if f.get("archivo") == entidad.get("id")]
+        return (len(filas) == 1 and filas[0].get(campo) == valor
+                and str(filas[0].get("numero_guia") or "") == str(entidad.get("numero_guia") or "")
+                and str(filas[0].get("numero_transporte") or "") == str(entidad.get("numero_transporte") or ""))
+
+    def completar_publicacion_asentada(self, token: str, *, confirmado_por: str = "", aplicar: bool = False) -> dict:
+        """Previa (por defecto) o compleción de una corrección de campo
+        interrumpida DESPUÉS de dejar su asiento (P0 02/12, guía 488781: 503
+        de Cloud al publicar el reporte). No crea decisiones ni restaura
+        respaldos: con la confirmación de una persona, reanuda los pasos
+        derivados con el mismo token y la confirmación original."""
+        token = str(token)
+        try:
+            confirmado = str(confirmado_por or "").strip()
+            if aplicar and not _confirmante_humano(confirmado, origen=ORIGEN_HUMANO):
+                raise ErrorAccionOperacional("CONFIRMACION_REQUERIDA", "completar exige la confirmación de una persona")
+            registro = self._leer_registro()
+            if any(isinstance(a, dict) and a.get("token") == token for a in registro.get("auditoria", [])):
+                return {"estado": "AUDITADA", "token": token, "idempotente": True}
+            preview = registro.get("previews", {}).get(token)
+            marca = (preview.get("publicacion_iniciada") or preview.get("confirmacion_recuperable")) if isinstance(preview, dict) else None
+            if not isinstance(marca, dict):
+                raise ErrorAccionOperacional("RECUPERACION_NO_DISPONIBLE", "no hay una publicación interrumpida con ese token")
+            if preview.get("accion") != "DOCUMENTO_CORREGIR_CAMPO":
+                raise ErrorAccionOperacional("RECUPERACION_NO_DISPONIBLE", "acción no admitida")
+            if not self._asiento_vigente_en_dataset(preview, marca, token):
+                raise ErrorAccionOperacional("EFECTO_NO_CONFIRMADO",
+                                             "sin asiento único confirmado por una persona o la fila ya no tiene el valor")
+            if not aplicar:
+                return {"estado": "COMPLECION_VERIFICABLE", "token": token, "accion": preview.get("accion"),
+                        "entidad": preview.get("entidad"), "valor_propuesto": preview.get("valor_propuesto"),
+                        "confirmacion_original": {k: marca.get(k) for k in ("confirmado_por", "actor", "origen", "fecha")},
+                        "consecuencia": "Se recalculan bandeja y reporte con el valor ya asentado y se audita la acción original."}
+            self._completado_por = confirmado
+            try:
+                return self.recuperar_campo_documental(token)
+            finally:
+                self._completado_por = None
+        except ErrorAccionOperacional as error:
+            return _rechazo(error, token=token)
 
     def _completar_campo_asentado(self, registro: dict, preview: dict, marca: dict, token: str) -> dict:
         definicion = self._definicion(preview["accion"])

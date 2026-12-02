@@ -8,6 +8,10 @@
                                                -> previa / cierre sin reaplicar de una
                                                   publicación interrumpida cuyo efecto
                                                   ya está confirmado por otra vía
+    completar-publicacion --token T [--confirmado-por X --aplicar]
+                                               -> previa / compleción de una corrección de
+                                                  campo interrumpida tras dejar su asiento
+                                                  (bandeja y reporte; sin reaplicar)
 
 Nunca acepta rutas ni comandos: la raíz se resuelve igual que el resto de
 Atlas (`--raiz-atlas` o autodetección) y las acciones son las del registro
@@ -44,6 +48,10 @@ def main(argv=None) -> int:
     cie.add_argument("--confirmado-por", default="")
     cie.add_argument("--motivo", default="")
     cie.add_argument("--aplicar", action="store_true")
+    com = sub.add_parser("completar-publicacion")
+    com.add_argument("--token", required=True)
+    com.add_argument("--confirmado-por", default="")
+    com.add_argument("--aplicar", action="store_true")
     args = parser.parse_args(argv)
 
     if args.modo == "catalogo":
@@ -66,6 +74,9 @@ def main(argv=None) -> int:
         elif args.modo == "cerrar-publicacion":
             resultado = capa.cerrar_publicacion_con_efecto_confirmado(
                 args.token, confirmado_por=args.confirmado_por, aplicar=args.aplicar, motivo=args.motivo)
+        elif args.modo == "completar-publicacion":
+            resultado = capa.completar_publicacion_asentada(
+                args.token, confirmado_por=args.confirmado_por, aplicar=args.aplicar)
         else:
             resultado = {"auditoria": capa.auditoria()}
     print(json.dumps(resultado, ensure_ascii=True, default=str))
