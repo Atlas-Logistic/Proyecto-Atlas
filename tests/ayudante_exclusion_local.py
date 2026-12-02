@@ -217,6 +217,7 @@ def main() -> int:
         nombre, ciclos = extra[0], int(extra[1])
         do.ESPERA_ESCRITOR_OCUPADO_SEGUNDOS = 60
         do.INTERVALO_ESCRITOR_OCUPADO_SEGUNDOS = 0.01
+        do.INTERVALO_TURNO_LOCAL_SEGUNDOS = 0.01
         cloud = CloudFalsa()
         hechos, esperas = 0, []
         for i in range(ciclos):

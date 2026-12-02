@@ -151,6 +151,7 @@ def sincronizar_envios_cloud(
     carpeta_catalogos: str | Path | None = None, lease_heartbeat_segundos: float = 60.0,
     puede_continuar: Callable[[], bool] | None = None,
     proveedor_ocr_preferido: str = "paddleocr", max_leases_en_cola: int = MAX_LEASES_EN_COLA,
+    debe_ceder: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Sincroniza una corrida Cloud y garantiza el cierre de su OCR aislado."""
     compartido: dict[str, object | None] = {"proveedor": None}
@@ -160,7 +161,7 @@ def sincronizar_envios_cloud(
             timeout=timeout, procesar=procesar, dataset=dataset, carpeta_catalogos=carpeta_catalogos,
             lease_heartbeat_segundos=lease_heartbeat_segundos, puede_continuar=puede_continuar,
             proveedor_compartido=compartido, proveedor_ocr_preferido=proveedor_ocr_preferido,
-            max_leases_en_cola=max_leases_en_cola,
+            max_leases_en_cola=max_leases_en_cola, debe_ceder=debe_ceder,
         )
     finally:
         cerrar = getattr(compartido["proveedor"], "cerrar", None)
@@ -183,7 +184,7 @@ def _sincronizar_envios_cloud_impl(
     timeout: float, procesar: bool, dataset: Path | None, carpeta_catalogos: str | Path | None,
     lease_heartbeat_segundos: float, puede_continuar: Callable[[], bool] | None,
     proveedor_compartido: dict[str, object | None], proveedor_ocr_preferido: str,
-    max_leases_en_cola: int,
+    max_leases_en_cola: int, debe_ceder: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
     """Ejecuta listado, lease, descarga, verificación, persistencia y confirmación.
 
@@ -193,6 +194,14 @@ def _sincronizar_envios_cloud_impl(
     lo nuevo de Cloud. Un OCR lento retiene a lo sumo un documento, no la
     recepción del resto. No toca el receptor/PWA LAN fuera de la
     orquestación Mobile ya existente.
+
+    CESIÓN (P0 coexistencia): ``debe_ceder`` (un operador Desktop espera el
+    turno) se consulta SÓLO entre envíos, nunca a mitad de uno: el envío en
+    curso termina, se reconcilia y se confirma; después la pasada se cierra
+    sin tomar más leases (``cedido``). Lo no atendido sigue PENDIENTE en
+    Cloud (o vuelve a estarlo al vencer su lease) para el ciclo siguiente.
+    A diferencia de ``puede_continuar`` (escritor perdido), ceder no es un
+    fallo.
     """
     resumen: dict[str, Any] = {
         "encontrados": 0, "leaseados": [], "persistidos": [], "confirmados": [],
@@ -202,6 +211,7 @@ def _sincronizar_envios_cloud_impl(
         "reconciliacion_bandeja": None,
         "errores_recepcion": [],
         "omitidos_error_persistido": [],
+        "cedido": False,
     }
     proveedor_ocr = proveedor_compartido["proveedor"]
 
@@ -226,7 +236,7 @@ def _sincronizar_envios_cloud_impl(
                 base_url=base_url, token_motor=token_motor, consumidor=consumidor, repositorio=repositorio,
                 timeout=timeout, procesar=procesar, lease_heartbeat_segundos=lease_heartbeat_segundos,
                 puede_continuar=puede_continuar, cola=cola, resumen=resumen,
-                max_leases_en_cola=max_leases_en_cola,
+                max_leases_en_cola=max_leases_en_cola, debe_ceder=debe_ceder,
             )
         except ErrorSincronizacionCloudMobile as error:
             # La primera ronda conserva el contrato previo (Cloud caído o
@@ -246,6 +256,9 @@ def _sincronizar_envios_cloud_impl(
         while True:
             if not _puede_continuar(puede_continuar):
                 resumen["detenido_por_escritor"] = True
+                break
+            if _debe_ceder(debe_ceder):
+                resumen["cedido"] = True
                 break
             if not primera_ronda:
                 recibir(intercalada=True)
@@ -293,7 +306,9 @@ def _sincronizar_envios_cloud_impl(
     # vez, DESPUÉS de cerrar y confirmar cada envío de esta pasada; lo que
     # quede PENDIENTE (fallo, escritor perdido, interrupción) lo retoma la
     # pasada siguiente.
-    if dataset and _puede_continuar(puede_continuar):
+    # Cedido: la reconciliación diferida queda PENDIENTE para la pasada
+    # siguiente (mismo contrato que una interrupción).
+    if dataset and _puede_continuar(puede_continuar) and not resumen["cedido"]:
         resumen["reconciliacion_bandeja"] = reconciliar_bandeja_diferida_mobile(
             repositorio, raiz_atlas=Path(dataset).parent.parent.parent,
         )
@@ -304,7 +319,7 @@ def _recibir_pendientes_cloud(
     *, base_url: str, token_motor: str, consumidor: str, repositorio: RepositorioEnviosMobile,
     timeout: float, procesar: bool, lease_heartbeat_segundos: float,
     puede_continuar: Callable[[], bool] | None, cola: _ColaRecepcion, resumen: dict[str, Any],
-    max_leases_en_cola: int,
+    max_leases_en_cola: int, debe_ceder: Callable[[], bool] | None = None,
 ) -> None:
     """Una ronda de recepción, sin OCR: lease, descarga verificada,
     `recibir()` y checkpoint ATERRIZADO. Con `procesar` el envío queda en
@@ -321,6 +336,10 @@ def _recibir_pendientes_cloud(
             break  # el resto sigue PENDIENTE en Cloud para la próxima ronda
         if not _puede_continuar(puede_continuar):
             resumen["detenido_por_escritor"] = True
+            break
+        if _debe_ceder(debe_ceder):
+            # Sin lease nuevo: el envío sigue PENDIENTE en Cloud.
+            resumen["cedido"] = True
             break
         cola.vistos.add(envio_id)
         resumen["encontrados"] += 1
@@ -446,6 +465,15 @@ def _confirmar_cloud(
 
 def _puede_continuar(guardia: Callable[[], bool] | None) -> bool:
     return guardia is None or bool(guardia())
+
+
+def _debe_ceder(solicitud: Callable[[], bool] | None) -> bool:
+    if solicitud is None:
+        return False
+    try:
+        return bool(solicitud())
+    except Exception:  # noqa: BLE001 - un fallo del aviso nunca corta la pasada
+        return False
 
 
 def procesar_envios_recibidos(
