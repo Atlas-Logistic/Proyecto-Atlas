@@ -1,8 +1,8 @@
-# OFICINA: migración P0 + coexistencia Desktop-PULL + cierre de publicaciones interrumpidas + reintentos Cloud del diario + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) + comunas y direcciones de entrega (P1.6) pendiente
+# OFICINA: migración P0 + coexistencia Desktop-PULL + cierre de publicaciones interrumpidas + reintentos Cloud del diario y de la renovación del lease + ficha B1 (P1.1, P1.2) + adicionales (P1.3) + aprobaciones (P1.4) + listados con observaciones (P1.5) + comunas y direcciones de entrega (P1.6) pendiente
 
 CASA quedó así el 02/12/2026:
 
-- **Motor `923f85b8a4a9ccaff682c984c69851879c390491`**, rama `fix/p0-diario-503-reintentos-20261202`. Incluye reintentos acotados e idempotentes ante fallas transitorias de Cloud (HTTP 503/502/504/429, red) al persistir el diario de custodia y la compleción de correcciones de campo interrumpidas tras su asiento (`acciones_operacionales_cli.py completar-publicacion`), el cierre auditado, sin reaplicar, de publicaciones documentales interrumpidas cuyo efecto ya está confirmado (`acciones_operacionales_cli.py cerrar-publicacion`), la coexistencia Desktop-PULL (la sesión Desktop registra una solicitud de turno y PULL cede entre envíos y entre fases, sin perder ni duplicar envíos), el reintento seguro de recepcion Mobile tras cortes, el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
+- **Motor `4ab6d4430bc23405c9b6621fe04c91ebd5b35739`**, rama `fix/p0-renovar-lease-503-20261202` (sobre `923f85b`). Un 503 transitorio al renovar el lease ya no lo da por perdido (reintento acotado 0,5/1,5/4 s solo ante fallos transitorios; un 409 lo sigue perdiendo al primer intento). Incluye además reintentos acotados e idempotentes ante fallas transitorias de Cloud (HTTP 503/502/504/429, red) al persistir el diario de custodia y la compleción de correcciones de campo interrumpidas tras su asiento (`acciones_operacionales_cli.py completar-publicacion`), el cierre auditado, sin reaplicar, de publicaciones documentales interrumpidas cuyo efecto ya está confirmado (`acciones_operacionales_cli.py cerrar-publicacion`), la coexistencia Desktop-PULL (la sesión Desktop registra una solicitud de turno y PULL cede entre envíos y entre fases, sin perder ni duplicar envíos), el reintento seguro de recepcion Mobile tras cortes, el P0 estructural de `d8059905` sin cambios, la ficha integral B1 (P1.1), su edición (P1.2), los adicionales por lenguaje natural (P1.3), las aprobaciones de incidencias (P1.4), los listados de viajes con observaciones (P1.5) y la resolución de comunas y direcciones de entrega (P1.6, solo Motor).
 - **Desktop `app.asar` 04AB6DD7…** (Desktop `df842c9`, sin cambios en P1.6), armado con el parche determinista de `scripts/migracion_p0/desktop_p1`. Produce los mismos bytes partiendo del `app.asar` E2C7E61B (Desktop `2914483`, el que tiene OFICINA), 38DBCEDE (`3f23a1a`), 1F497F65 (`afc65f6`) o 65D27EAD (`0e06c63`, el anterior de CASA).
 
 OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
@@ -16,15 +16,15 @@ OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que ade
 ## Instalación (en OFICINA)
 
 ```powershell
-git -C C:\Atlas\Proyecto-Atlas fetch origin docs/kit-diario-503-20261202
-git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-diario-503-reintentos-20261202
-git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/docs/kit-diario-503-20261202
+git -C C:\Atlas\Proyecto-Atlas fetch origin docs/kit-renovar-lease-20261202
+git -C C:\Atlas\Proyecto-Atlas fetch origin fix/p0-renovar-lease-503-20261202
+git -C C:\Atlas\Proyecto-Atlas worktree add C:\Atlas\migracion-p0 origin/docs/kit-renovar-lease-20261202
 $i = 'C:\Atlas\migracion-p0\scripts\migracion_p0\instalar_equipo.ps1'
-$motor = '923f85b8a4a9ccaff682c984c69851879c390491'
+$motor = '4ab6d4430bc23405c9b6621fe04c91ebd5b35739'
 # 1) Simulación: identifica el equipo (escritor pc-13570755-...) y muestra todo lo que haría.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-503-reintentos-20261202
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-renovar-lease-503-20261202
 # 2) Si el escritor y los accesos directos son los esperados: aplicar exigiendo el escritor completo.
-powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-diario-503-reintentos-20261202 -EscritorEsperado <escritor de la simulación> -Aplicar
+powershell -NoProfile -ExecutionPolicy Bypass -File $i -Equipo OFICINA -Commit $motor -Rama fix/p0-renovar-lease-503-20261202 -EscritorEsperado <escritor de la simulación> -Aplicar
 # 3) Desktop: simulación y luego aplicar. Exige que el app.asar instalado sea E2C7E61B, 38DBCEDE, 1F497F65 o 65D27EAD; si no, se detiene.
 $d = 'C:\Atlas\migracion-p0\scripts\migracion_p0\desktop_p1\instalar_desktop.ps1'
 powershell -NoProfile -ExecutionPolicy Bypass -File $d
@@ -67,3 +67,4 @@ Si falla el Motor: `revertir_equipo.ps1 -Aplicar` desde el mismo worktree (ver P
 - Cierre de publicación interrumpida (02/12): Motor `156afda`. En CASA se cerró la publicación d236fae0 (guía 492737) con efecto ya confirmado; el registro de acciones es compartido, así que OFICINA no necesita repetirlo. Si OFICINA viera «lectura detenida: publicación documental incompleta», revisar con `cerrar-publicacion --token <t>` (previa, no escribe) y pedir autorización antes de `--aplicar`. El diario 9145 sigue abierto en revisión: no bloquea operaciones, pero el preflight de migración de OFICINA se detiene mientras exista (ver COORDINACION.md).
 - Coexistencia Desktop-PULL (02/12): Motor `a23d3bc` (Desktop sin cambios, `app.asar` 04AB6DD7). Con un PULL largo en curso, la corrección B1 y el ingreso manual desde Desktop ya no fallan a los 150 s: PULL termina y confirma el envío en curso y cede el turno; el resto de la cola entra en el ciclo siguiente. Un ciclo PULL que cede termina con `"escritor_operativo": "CEDIDO"` o `"cedido_a_operador"` y código 0: es normal. Ver COORDINACION.md.
 - P1.6 (30/11): Motor `f55eda4` (Desktop sin cambios, `app.asar` 04AB6DD7). DESPACHAR A se resuelve sobre una lectura operable: campos pegados en los bordes (FECHA, RUT, RUT CHOFER, RETIRA, PATENTE, CARRO) recortados y comuna OCR de la cola reparada (OUILICURA, CERAILLOS); el texto documental no cambia. Ver COORDINACION.md.
+- Renovación del lease ante 503 (02/12): Motor `4ab6d44` INSTALADO en CASA 14:55 (respaldo `origin/respaldo/antes-renovar-lease-casa-20261202` = `923f85b`). Verificado en producción: corrección B1 real de Javier (guía 492806, material «ROLLO HORMIGON 8MM A630-420H (N)», token 2816a07b) persistida una vez en raíz de trabajo, G:, ledger, informe vigente y Cloud (custodia v2181, 0 distintos); PULL código 0; diario 9145 intacto. OFICINA instala exactamente `4ab6d44`.
