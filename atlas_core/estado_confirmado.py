@@ -273,19 +273,26 @@ class ClienteEstado:
         from atlas_core.escritor_operativo import _json
         return _json(self.base_url, ruta, self.token_motor, method=method, body=body, timeout=self.timeout)
 
+    def _leer(self, ruta, *, method="GET", body=None):
+        """Lecturas (idempotentes): reintento acotado ante fallos transitorios."""
+        from atlas_core.escritor_operativo import reintentar
+        return reintentar(lambda: self._json(ruta, method=method, body=body), describir=ruta)
+
     def manifiesto(self) -> dict:
-        return self._json("/api/motor/estado/manifiesto")
+        return self._leer("/api/motor/estado/manifiesto")
 
     def conocidos(self, consultas: list[list[str]]) -> list[bool]:
         salida: list[bool] = []
         for i in range(0, len(consultas), LOTE_CONSULTA):
-            salida += self._json("/api/motor/estado/conocidos", method="POST", body={"consultas": consultas[i:i + LOTE_CONSULTA]})["conocidos"]
+            salida += self._leer("/api/motor/estado/conocidos", method="POST",
+                                 body={"consultas": consultas[i:i + LOTE_CONSULTA]})["conocidos"]
         return salida
 
     def faltantes(self, huellas: list[str]) -> list[str]:
         salida: list[str] = []
         for i in range(0, len(huellas), LOTE_CONSULTA):
-            salida += self._json("/api/motor/estado/faltantes", method="POST", body={"sha256": huellas[i:i + LOTE_CONSULTA]})["faltantes"]
+            salida += self._leer("/api/motor/estado/faltantes", method="POST",
+                                 body={"sha256": huellas[i:i + LOTE_CONSULTA]})["faltantes"]
         return salida
 
     def _crudo(self, sha: str, *, method: str, data: bytes | None = None, lease_token: str = "") -> bytes:
@@ -298,18 +305,47 @@ class ClienteEstado:
         try:
             with urllib.request.urlopen(request, timeout=max(self.timeout, 120.0)) as response:
                 return response.read()
+        except urllib.error.HTTPError as error:
+            raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}",
+                                         transitorio=error.code >= 500 or error.code == 429) from error
         except (urllib.error.URLError, TimeoutError, OSError) as error:
-            raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}") from error
+            raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}", transitorio=True) from error
 
     def subir(self, sha: str, datos: bytes, lease_token: str) -> None:
-        self._crudo(sha, method="PUT", data=datos, lease_token=lease_token)
+        # Direccionado por huella: repetir la subida nunca cambia el resultado.
+        from atlas_core.escritor_operativo import reintentar
+        reintentar(lambda: self._crudo(sha, method="PUT", data=datos, lease_token=lease_token),
+                   describir=f"subir objeto {sha[:12]}")
 
     def descargar(self, sha: str) -> bytes:
-        return self._crudo(sha, method="GET")
+        from atlas_core.escritor_operativo import reintentar
+        return reintentar(lambda: self._crudo(sha, method="GET"), describir=f"descargar objeto {sha[:12]}")
 
     def confirmar(self, lease_token: str, version_base: int, archivos: list[list]) -> int:
-        respuesta = self._json("/api/motor/estado/confirmar", method="POST",
-                               body={"lease_token": lease_token, "version_base": version_base, "archivos": archivos})
+        """Compare-and-set de versión. Ante una respuesta perdida (fallo
+        transitorio) se VERIFICA antes de repetir: si Cloud ya registró
+        exactamente este lote (versión base + 1 con estas huellas) queda
+        confirmado; si sigue en la versión base se repite (el CAS impide
+        aplicarlo dos veces); cualquier otro estado se propaga sin repetir."""
+        from atlas_core.escritor_operativo import ErrorEscritorOperativo, reintentar
+        cuerpo = {"lease_token": lease_token, "version_base": version_base, "archivos": archivos}
+
+        def verificar():
+            try:
+                marca = self._json("/api/motor/estado/manifiesto")
+            except ErrorEscritorOperativo:
+                return False, None  # sin certeza: el reintento decide con el CAS
+            version = int(marca.get("version", -1))
+            vigentes = {r: (s, int(v)) for r, s, v in marca.get("archivos", [])}
+            if version == version_base + 1 and all(vigentes.get(r) == (s, version) for r, s in archivos):
+                return True, {"estado": "CONFIRMADO", "version": version}
+            if version != version_base:
+                raise EstadoNoVerificado(f"confirmación incierta: la marca Cloud pasó de v{version_base} a "
+                                         f"v{version} con otro contenido; no se repite")
+            return False, None
+
+        respuesta = reintentar(lambda: self._json("/api/motor/estado/confirmar", method="POST", body=cuerpo),
+                               describir="confirmar estado", verificar=verificar)
         if respuesta.get("estado") != "CONFIRMADO":
             raise EstadoNoVerificado("confirmación de estado rechazada")
         return int(respuesta["version"])

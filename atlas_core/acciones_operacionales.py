@@ -4984,6 +4984,16 @@ class CapaAccionesOperacionales:
                     raise ErrorAccionOperacional("PUBLICACION_INCOMPLETA", "asiento de la corrección no verificable")
                 respaldo = self._respaldo_verificado(marca, "dataset")
                 sin_asiento = inspeccion["entradas_ledger"] == 0
+                if not sin_asiento:
+                    # P0 503 (caso 488781, 02/12/2026): con el asiento en el
+                    # ledger la decisión ya es firme y sólo faltan pasos
+                    # derivados (reconciliar, revalidar, reporte, auditoría),
+                    # que se recalculan sobre el estado ACTUAL. Que otro
+                    # escritor (el PULL) cambiara después la raíz no lo impide:
+                    # se exige un asiento único con el valor confirmado y que
+                    # ese valor siga vigente. Nada se restaura ni se reaplica.
+                    self._exigir_asiento_vigente(preview, token)
+                    return self._completar_campo_asentado(registro, preview, marca, token)
                 with bloqueo_sesion(self._ctx.actual, "revalidacion_dataset"):
                     actuales = self._huellas_publicacion()
                     if actuales["estado_operacion"] != huellas["estado_operacion"]:
@@ -5002,6 +5012,23 @@ class CapaAccionesOperacionales:
             return _rechazo(error, token=str(token))
         except SesionOcupadaError as error:
             return _rechazo(ErrorAccionOperacional("SESION_OCUPADA", str(error)), token=str(token))
+
+    def _exigir_asiento_vigente(self, preview: dict, token: str) -> None:
+        """La corrección asentada sigue siendo la vigente: un único asiento
+        del token con el valor confirmado, y el plan de la propia acción
+        (parámetros originales) ya no tiene nada que cambiar."""
+        entidad = preview.get("entidad") or {}
+        campo = str(entidad.get("campo") or "")
+        valor = str((preview.get("valor_propuesto") or {}).get(campo, ""))
+        ledger = _leer_json(self._ctx.archivos["ledger_decisiones"], {"aplicaciones": []})
+        asientos = [a for a in (ledger.get("aplicaciones") or []) if isinstance(a, dict)
+                    and a.get("decision_id") == f"ACCION_OPERACIONAL:{token}"]
+        if len(asientos) != 1 or str(asientos[0].get("valor_corregido", "")) != valor:
+            raise ErrorAccionOperacional("PUBLICACION_INCOMPLETA", "asiento de la corrección no verificable")
+        plan = self._planificar(self._definicion(preview["accion"]), dict(preview["parametros"]))
+        if not plan.sin_cambios:
+            raise ErrorAccionOperacional("PUBLICACION_INCOMPLETA",
+                                         "el valor corregido ya no está vigente en el dataset; requiere revisión")
 
     def _completar_campo_asentado(self, registro: dict, preview: dict, marca: dict, token: str) -> dict:
         definicion = self._definicion(preview["accion"])

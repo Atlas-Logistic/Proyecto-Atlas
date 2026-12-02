@@ -23,7 +23,52 @@ URL_CLOUD_POR_DEFECTO = "https://atlas-mobile-cloud-receiver.1986jaar.workers.de
 
 
 class ErrorEscritorOperativo(RuntimeError):
-    pass
+    """``transitorio``: Cloud no disponible por un momento (HTTP 5xx/429,
+    tiempo agotado, conexión). Lo demás (409, 4xx) es una respuesta firme."""
+
+    def __init__(self, mensaje: str = "", *, transitorio: bool = False) -> None:
+        super().__init__(mensaje)
+        self.transitorio = transitorio
+
+
+# P0 503 (02/12/2026): un 503 aislado del Worker (fallo transitorio de R2)
+# abortaba la escritura a mitad de una corrección. Reintentos ACOTADOS sólo
+# ante fallos transitorios: ~8 s en total, muy por debajo del lease (120 s).
+ESPERAS_REINTENTO_SEGUNDOS = (0.5, 1.5, 3.0, 3.0)
+
+
+def _dormir_reintento(segundos: float) -> None:
+    import time
+    time.sleep(segundos)
+
+
+def es_transitorio(error: BaseException) -> bool:
+    return bool(getattr(error, "transitorio", False))
+
+
+def reintentar(funcion, *, describir: str = "", verificar=None):
+    """Ejecuta ``funcion`` y la reintenta ante fallos transitorios. Si se da
+    ``verificar`` (se llama tras cada fallo transitorio) y devuelve
+    ``(True, valor)``, la operación ya surtió efecto (respuesta perdida) y no
+    se repite. Agotados los intentos, propaga el último error."""
+    esperas = (*ESPERAS_REINTENTO_SEGUNDOS, None)
+    for intento, espera in enumerate(esperas):
+        try:
+            return funcion()
+        except ErrorEscritorOperativo as error:
+            if not es_transitorio(error) or espera is None:
+                raise
+            logging.getLogger(__name__).warning("Cloud transitorio en %s (intento %d): %s", describir, intento + 1, error)
+            _dormir_reintento(espera)
+            if verificar is not None:
+                hecho, valor = verificar()
+                if hecho:
+                    return valor
+    raise AssertionError("inalcanzable")
+
+
+def _transitorio_http(codigo: int) -> bool:
+    return codigo >= 500 or codigo == 429
 
 
 class EscritorOcupado(ErrorEscritorOperativo):
@@ -60,8 +105,11 @@ def _json(base_url: str, ruta: str, token: str, *, method: str = "GET", body: di
             except (OSError, ValueError, AttributeError):
                 codigo = "ESCRITOR_OCUPADO"
             raise EscritorOcupado(f"Cloud escritor {method} {ruta}: {error}", codigo) from error
-        raise ErrorEscritorOperativo(f"Cloud escritor {method} {ruta}: {error}") from error
-    except (urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError) as error:
+        raise ErrorEscritorOperativo(f"Cloud escritor {method} {ruta}: {error}",
+                                     transitorio=_transitorio_http(error.code)) from error
+    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        raise ErrorEscritorOperativo(f"Cloud escritor {method} {ruta}: {error}", transitorio=True) from error
+    except json.JSONDecodeError as error:
         raise ErrorEscritorOperativo(f"Cloud escritor {method} {ruta}: {error}") from error
 
 
@@ -289,10 +337,11 @@ class LeaseEscritorOperativo:
         if not self.vigente:
             return False
         try:
-            respuesta = _json(
+            # Renovar es idempotente: un 503 aislado no da el lease por perdido.
+            respuesta = reintentar(lambda: _json(
                 self.base_url, "/api/motor/escritor/renovar", self.token_motor,
                 method="POST", body={"lease_token": self.lease_token}, timeout=self.timeout,
-            )
+            ), describir="renovar lease")
             if respuesta.get("estado") != "RENOVADO":
                 raise ErrorEscritorOperativo("renovación global inválida")
             return True
