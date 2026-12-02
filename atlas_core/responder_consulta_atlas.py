@@ -851,18 +851,46 @@ def responder_consulta_atlas(
         # Las observaciones enriquecen cualquier listado: no cambian qué
         # viajes coinciden salvo cuando la pregunta explícitamente las filtra.
         filas_ejecucion = filas_observacion if filas_observacion is not None else viajes
-        resultado = ejecutar_consulta_atlas(consulta, filas_ejecucion)
-        if consulta.filtros.get("ausente"):
-            # Detalle por guía de lo que falta; no altera coincidencias ni cifras.
+        resumen_comunas = None
+        if consulta.filtros.get("ausente", "").strip() == "comuna":
+            from dataclasses import replace
+            from atlas_core.faltantes_guia import construir_entregas_sin_comuna
+            # Primero aplicar los demas filtros, sin exigir comuna ausente al viaje.
+            filtros = {k: v for k, v in consulta.filtros.items() if k != "ausente"}
+            candidatos_consulta = replace(consulta, filtros=filtros, metrica=METRICA_LISTAR_VIAJES,
+                                           agrupacion=None, limite=None, relacion=None)
+            candidatos = ejecutar_consulta_atlas(candidatos_consulta, filas_ejecucion).viajes_soporte
+            marcados = [{**v, "__indice_comuna_b1": str(i)} for i, v in enumerate(candidatos)]
+            detalles = []
+            # Se prepara una sola vez el indice territorial y el indice documental.
+            # La marca interna permite conservar la identidad incluso sin viaje_id unico.
+            for item in construir_entregas_sin_comuna(marcados, todos_los_viajes=viajes, raiz_atlas=raiz_atlas):
+                detalles.append(item)
+            # El detalle incluye la marca de su fila de origen, no una asociacion inferida.
+            por_indice = {}
+            for item in detalles:
+                por_indice.setdefault(item.pop("__indice_comuna_b1"), []).append(item)
+            seleccion = [{**v, "localidad_entrega": ""} for v in marcados if v["__indice_comuna_b1"] in por_indice]
+            resultado = ejecutar_consulta_atlas(consulta, seleccion)
+            indices = [v["__indice_comuna_b1"] for v in resultado.viajes_soporte]
+            originales = {str(i): v for i, v in enumerate(candidatos)}
+            soporte = tuple(originales[i] for i in indices)
+            valor = soporte if consulta.metrica == METRICA_LISTAR_VIAJES else resultado.resultado
+            resultado = replace(resultado, resultado=valor, viajes_soporte=soporte,
+                                faltantes=tuple(d for i in indices for d in por_indice[i]))
+            resumen_comunas = (sum(d["estado_resolucion"] == "PENDIENTE" for d in detalles),
+                               sum(any(d["estado_resolucion"] == "PENDIENTE" for d in grupo)
+                                   for grupo in por_indice.values()),
+                               sum(any(d["estado_resolucion"] == "SIN_DETALLE" for d in grupo)
+                                   for grupo in por_indice.values()))
+        else:
+            resultado = ejecutar_consulta_atlas(consulta, filas_ejecucion)
+        if consulta.filtros.get("ausente") and resumen_comunas is None:
             from dataclasses import replace
             from atlas_core.faltantes_guia import construir_faltantes
             resultado = replace(resultado, faltantes=construir_faltantes(
                 [c.strip() for c in consulta.filtros["ausente"].split(",")], resultado.viajes_soporte,
                 todos_los_viajes=viajes, raiz_atlas=raiz_atlas))
-            if consulta.filtros["ausente"].strip() == "comuna":
-                from atlas_core.faltantes_guia import construir_entregas_sin_comuna
-                resultado = replace(resultado, faltantes=construir_entregas_sin_comuna(
-                    resultado.viajes_soporte, todos_los_viajes=viajes, raiz_atlas=raiz_atlas))
         elif consulta.filtros.get("ausente_alguno"):
             from dataclasses import replace
             from atlas_core.faltantes_guia import construir_faltantes
@@ -875,6 +903,11 @@ def responder_consulta_atlas(
         _registro.error("Respuesta descartada por inconsistencia semántica: %s", error)
         return RespuestaConsultaAtlas(estado=ESTADO_CONSULTA_INVALIDA, texto_respuesta=str(error))
     texto = _formatear_respuesta(resultado)
+    if consulta.dominio == DOMINIO_VIAJES and 'resumen_comunas' in locals() and resumen_comunas is not None:
+        pendientes, afectados, sin_detalle = resumen_comunas
+        texto += f" Entregas pendientes: {pendientes}; viajes afectados: {afectados}."
+        if sin_detalle:
+            texto += f" {sin_detalle} viajes sin detalle de entregas no permiten contar sus entregas."
     busqueda = busqueda_transporte_explicita(pregunta)
     if busqueda and resultado.total_coincidencias > 1:
         # Desktop runs an option as a new query, so every offered option

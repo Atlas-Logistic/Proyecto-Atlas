@@ -226,9 +226,10 @@ def construir_faltantes(
 
 
 def construir_entregas_sin_comuna(viajes_soporte, *, todos_los_viajes, raiz_atlas=None):
-    """Detalle documental de viajes sin comuna consolidada, sin cruzar entregas."""
+    """Una fila por entrega pendiente; referencias por documento, sin cruzar destinos."""
     from atlas_core.recuperacion_comuna_b1 import _lista, comuna_recuperable
     from atlas_core.identidad_destino import IndiceIdentidadDestinos
+    from atlas_core.direccion_equivalente import comuna_oficial, _CIUDAD_GENERICA
 
     indice = (IndiceIdentidadDestinos.desde_carpeta(Path(raiz_atlas) / "catalogos_privados")
               if raiz_atlas is not None else None)
@@ -256,6 +257,7 @@ def construir_entregas_sin_comuna(viajes_soporte, *, todos_los_viajes, raiz_atla
                                "El reporte no identifica las entregas de este viaje.")
             item.update(fecha=_texto(viaje.get("fecha")), chofer=_texto(viaje.get("choferes")),
                         cliente=None, direccion=None, comuna=None, estado_resolucion="SIN_DETALLE")
+            item["__indice_comuna_b1"] = viaje.get("__indice_comuna_b1")
             items.append(item)
             continue
         for entrega in entregas:
@@ -267,9 +269,17 @@ def construir_entregas_sin_comuna(viajes_soporte, *, todos_los_viajes, raiz_atla
             parcial = {"localidad_entrega": "", "entregas": json.dumps([entrega]),
                        "documentos_operacionales": json.dumps(asociados)}
             comuna = comuna_recuperable(parcial, indice) if indice is not None and len(unicas) == len(guias) and guias else ""
-            # Se muestra el valor documental aun si no cumple las reglas de resolucion.
-            declarada = _texto(entrega.get("localidad_entrega"))
-            for guia in guias or [""]:
+            if not comuna and indice is not None and len(entregas) == 1:
+                # La regla P1.6.1 admite documentos repetidos de la misma guia
+                # cuando todos respaldan una unica entrega; no asigna fichas.
+                comuna = comuna_recuperable({**viaje, "localidad_entrega": ""}, indice)
+            declarada = comuna_oficial(_texto(entrega.get("localidad_entrega")))
+            if declarada == _CIUDAD_GENERICA:
+                declarada = ""
+            if comuna or declarada:
+                continue
+            documentos = []
+            for guia in guias:
                 doc = next((d for d in asociados if _texto(d.get("numero_guia")) == guia), None)
                 evs = [e for e in evidencias if _texto(e.get("numero_guia")) == guia and
                        doc and _texto(e.get("archivo")) and _texto(e.get("archivo")) == _texto(doc.get("archivo"))]
@@ -278,16 +288,31 @@ def construir_entregas_sin_comuna(viajes_soporte, *, todos_los_viajes, raiz_atla
                                      and _texto(doc.get("archivo")) and extraccion.get(guia) == [_texto(doc.get("archivo"))])
                 ref = referencias(_texto(doc.get("archivo")) if doc else "")
                 ref["consulta_ficha"] = f"Datos de la guia {guia}" if identificable else None
-                items.append({"viaje_id": _texto(viaje.get("viaje_id")),
-                    "numero_transporte": _texto(ev.get("numero_transporte")) or _texto(viaje.get("numero_transporte")),
-                    "campo": "comuna", "campo_documental": "localidad_entrega", "nivel": NIVEL_GUIA if doc else NIVEL_VIAJE,
-                    "numero_guia": guia or None, "guia_identificable": identificable,
-                    "fecha": _texto(ev.get("fecha")) or (_texto(viaje.get("fecha")) if len(entregas) == 1 else ""),
-                    "chofer": _texto(ev.get("chofer")) or (_texto(viaje.get("choferes")) if len(entregas) == 1 else ""),
-                    "cliente": _texto(doc.get("cliente")) if doc else None,
-                    "direccion": _texto(entrega.get("destino_operacional")) or None,
-                    "comuna": comuna or declarada or None, "valor_actual": comuna or declarada or None,
-                    "estado_resolucion": "RESUELTA" if comuna else "PENDIENTE",
-                    "referencia_documental": ref, "operaciones": [], "correccion_habilitada": False,
-                    "limitacion": None if identificable else "La evidencia no identifica una ficha de guia inequivoca."})
+                documentos.append({"numero_guia": guia, "guia_identificable": identificable,
+                                   "referencia_documental": ref,
+                                   "cliente": _texto(doc.get("cliente")) if doc else "",
+                                   "fecha": _texto(ev.get("fecha")), "chofer": _texto(ev.get("chofer")),
+                                   "numero_transporte": _texto(ev.get("numero_transporte"))})
+            def unico(campo):
+                valores = {d[campo] for d in documentos if d[campo]}
+                return next(iter(valores)) if len(valores) == 1 else ""
+            primero = documentos[0] if len(documentos) == 1 else None
+            items.append({"__indice_comuna_b1": viaje.get("__indice_comuna_b1"), "viaje_id": _texto(viaje.get("viaje_id")),
+                "numero_transporte": unico("numero_transporte") or _texto(viaje.get("numero_transporte")),
+                "campo": "comuna", "campo_documental": "localidad_entrega", "nivel": "ENTREGA",
+                "numero_guia": primero["numero_guia"] if primero else None,
+                "numeros_guia": guias, "documentos": documentos,
+                "guia_identificable": primero["guia_identificable"] if primero else False,
+                "fecha": unico("fecha") or (_texto(viaje.get("fecha")) if len(entregas) == 1 else ""),
+                "chofer": unico("chofer") or (_texto(viaje.get("choferes")) if len(entregas) == 1 else ""),
+                "cliente": unico("cliente") or None,
+                "direccion": _texto(entrega.get("destino_operacional")) or None,
+                "comuna": _texto(entrega.get("localidad_entrega")) or None, "valor_actual": None,
+                "estado_resolucion": "PENDIENTE",
+                "referencia_documental": primero["referencia_documental"] if primero else {
+                    "archivo": None, "disponible": False, "estado": "VARIOS_DOCUMENTOS" if documentos else "SIN_REFERENCIA",
+                    "consulta_ficha": None},
+                "operaciones": [], "correccion_habilitada": False,
+                "limitacion": None if documentos and all(d["guia_identificable"] for d in documentos)
+                              else "La evidencia no identifica todas las fichas de guia inequivocamente."})
     return tuple(items)
