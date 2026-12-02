@@ -859,6 +859,10 @@ def responder_consulta_atlas(
             resultado = replace(resultado, faltantes=construir_faltantes(
                 [c.strip() for c in consulta.filtros["ausente"].split(",")], resultado.viajes_soporte,
                 todos_los_viajes=viajes, raiz_atlas=raiz_atlas))
+            if consulta.filtros["ausente"].strip() == "comuna":
+                from atlas_core.faltantes_guia import construir_entregas_sin_comuna
+                resultado = replace(resultado, faltantes=construir_entregas_sin_comuna(
+                    resultado.viajes_soporte, todos_los_viajes=viajes, raiz_atlas=raiz_atlas))
         elif consulta.filtros.get("ausente_alguno"):
             from dataclasses import replace
             from atlas_core.faltantes_guia import construir_faltantes
