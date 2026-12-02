@@ -209,7 +209,14 @@ def sesion(raiz, *, fabrica=lease_desde_entorno, reutilizar=False):
         token = _auditoria.set((raices, lambda: escritor is None or escritor.vigente))
         token_escritor = _escritor_sesion.set(escritor)
         token_sesion = _sesion_actual.set((raiz, comprobar))
-        try: yield comprobar
+        try:
+            # Lote de la ficha B1 confirmado con diario local (equipo sin
+            # custodia Cloud) que un corte dejó a medias: se completa antes de
+            # cualquier otra escritura de la sesión. Con custodia no hay
+            # diario local: la alineación del turno ya lo completó.
+            from atlas_core.transaccion_lote import completar_pendientes
+            completar_pendientes(raiz)
+            yield comprobar
         finally:
             _sesion_actual.reset(token_sesion)
             _escritor_sesion.reset(token_escritor)

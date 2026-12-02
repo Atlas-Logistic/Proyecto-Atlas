@@ -116,6 +116,11 @@ class EscritorSustituido(DiarioNoPersistido):
     """El lease de este turno venció o lo tomó otro escritor (P0.3)."""
 
 
+class ConfirmacionIncierta(DiarioNoPersistido):
+    """Lote enviado a Cloud sin respuesta y sin poder determinar si quedó:
+    será todo (lo completa la recuperación) o nada, nunca parcial."""
+
+
 class ContenidoAjeno(EstadoNoVerificado):
     """El destino ya no contiene lo que este turno escribió o alineó: otro
     escritor (típicamente el anterior, replicado por Drive) lo cambió."""
@@ -929,10 +934,46 @@ class CustodiaEstado:
                 objetos[huella] = datos
                 contenido[rel] = huella
             rutas = self.modificadas | {rel for rel, _origen in entradas}
-            self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
+            try:
+                self._publicar_diario(lease, rutas, contenido, pendientes, objetos)
+            except DiarioNoPersistido as error:
+                # Sin respuesta no se sabe si Cloud registró el lote: se decide
+                # antes de informar, para no decir "no se aplicó" de un lote
+                # que la recuperación aplicaría después.
+                if not self._resolver_conjunto_sin_respuesta(lease, contenido):
+                    raise
+                log.warning("Lote confirmado en Cloud aunque la respuesta se perdió: %s", error)
             self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
             self._guardar_pendiente_local(lease)
         return sorted(rel for rel, _origen in entradas)
+
+    def _resolver_conjunto_sin_respuesta(self, lease, contenido: dict) -> bool:
+        """True si el diario del lote quedó confirmado en Cloud; False si
+        quedó descartado para siempre. Cerca: se republica el diario previo con
+        la MISMA versión base; si prospera, la confirmación perdida ya no puede
+        aplicarse (su versión quedó superada) y el lote no existe. Si no
+        prospera, el manifiesto dice si el lote quedó. Si nada lo aclara,
+        :class:`ConfirmacionIncierta`."""
+        try:
+            self._publicar_diario(lease, self.modificadas, self.contenido, self.pendientes, {})
+            return False
+        except DiarioNoPersistido:
+            pass
+        try:
+            datos = self.cliente.manifiesto()
+            remoto = {r: s for r, s, _v in datos.get("archivos", [])}
+            rel = ruta_diario(lease.escritor_id, int(getattr(lease, "epoca", 0) or 0))
+            sha = remoto.get(rel)
+            diario = interpretar_diario(rel, self.cliente.descargar(sha), sha) if sha else None
+        except Exception as error:  # noqa: BLE001
+            raise ConfirmacionIncierta(f"no se pudo verificar si el lote quedó confirmado: {error}") from error
+        if diario is None or any(diario["contenido"].get(r, "ausente") != h for r, h in contenido.items()):
+            raise ConfirmacionIncierta("Cloud no confirma el lote ni permitió descartarlo")
+        self.version = int(datos.get("version", self.version))
+        self._diario = rel
+        self.manifiesto[rel] = sha
+        _escribir_json(self._ruta_manifiesto, {"version": self.version, "archivos": self.manifiesto})
+        return True
 
     def contenido_custodiado(self, ruta) -> str | None:
         rel = self._rel(ruta)
