@@ -7,6 +7,13 @@ CASA quedó así el 02/12/2026:
 
 OFICINA debe instalar **exactamente ese Motor**, no la punta de la rama, que además tiene este documento y el kit de Desktop. Después instala el mismo `app.asar`.
 
+## Estado OFICINA 02/12/2026 (20:38): MIGRADA
+
+- Motor `230b6af` en `Proyecto-Atlas-Estable` (respaldo `origin/respaldo/antes-p0-oficina-20261202-194736` = `b0b42e4`), raíz de trabajo `C:\AtlasTrabajo\Atlas` (G: = raíz publicada), Desktop `app.asar` 04AB6DD7 (respaldos `app.asar.antes-p0-20261202-194736` y `app.asar.antes-p1-20261202-202208` = E2C7E61B). Instalado con la excepción controlada del diario 9145 (kit `fix/kit-oficina-excepcion-9145-20261202`).
+- Validado: lanzador `SIN_VERSION_PUBLICADA`; Desktop con `viajes.csv (cargado automáticamente) · 767 viajes`; B1 ficha 492806 y «viajes de ayer» (9 viajes) en solo lectura, sin confirmar nada; custodia v2218 con 0 distintos en G: y en la raíz de trabajo, 9145 intacto (8874c525…); PULL habilitado tras validar: ciclos 20:31 y 20:36 con código 0, 9145 en revisión permanente.
+- Diario 9145 sin modificar ni cerrar; guía 485469 sin corregir; protocolo 3 sin activar.
+- Avisos: (1) el acceso `Atlas.lnk` del escritorio abre el exe directo (el instalador sólo redirige `Atlas Viajes.lnk`); sin riesgo de escritura ya migrado, pero no pasa por la actualización automática. (2) Desktop muestra «Hay una actualización disponible · Reiniciar ahora» (electron-updater, GitHub Atlas-Viajes-Desktop): **no pulsar**, reemplazaría el asar 04AB6DD7 por el build publicado. Cerrar Atlas no instala nada (`autoInstallOnAppQuit = false`).
+
 ## Hasta migrar: OFICINA no escribe
 
 - **Al encender OFICINA**, antes de abrir Atlas, deshabilitar su tarea PULL. El Motor anterior escribiría directo en G:.

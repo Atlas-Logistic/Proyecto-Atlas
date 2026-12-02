@@ -398,3 +398,10 @@ Code en OFICINA (host JAVO, escritor pc-13570755-a42a-4f32-9e7e-de9ede1f3a7b). K
 ## Reserva kit OFICINA: excepción controlada del preflight para el diario 9145 — 2026-12-02
 
 Code en OFICINA, autorizado por Javier (opción A). Rama `fix/kit-oficina-excepcion-9145-20261202` (sobre `docs/kit-atomicidad-20261202` + `coordinacion/oficina-20261202`), worktree `C:\Atlas\pruebas\kit-oficina-9145-20261202`. Reserva `scripts/migracion_p0/` (preflight, instalador, Desktop, OFICINA_PENDIENTE.md) y su arnés. Sin cambios en `atlas_core` ni en datos. No se modifica ni cierra el diario 9145 ni se corrige 485469. Si el arnés y la simulación pasan: migrar OFICINA a 230b6af + Desktop 04AB6DD7.
+
+Resultado (2026-12-02 20:40), Code en OFICINA:
+- Kit `fix/kit-oficina-excepcion-9145-20261202`: `verificar_preflight_p0.py` (custodia con el atlas_core del commit destino; excepción sólo para la ruta + SHA-256 completo del diario 9145, intacto, no vigente, sin cadenas y en revisión permanente), `preflight.ps1`/`instalar_equipo.ps1` cableados, y los 3 ajustes de OFICINA (repo desde `desktop_operacion.json`, Python de Desktop desde la misma config, PULL deshabilitado de antemano queda deshabilitado). Arnés `pruebas/validar_excepcion_preflight.py` 24/24 con atlas_core 230b6af; con datos reales el preflight bloquea sin excepción y con el SHA alterado.
+- OFICINA migrada: Motor 230b6af (respaldo `origin/respaldo/antes-p0-oficina-20261202-194736` = b0b42e4), raíz de trabajo `C:\AtlasTrabajo\Atlas`, Desktop 04AB6DD7. Validados la carga automática (767 viajes), B1 en solo lectura (ficha 492806 y viajes de ayer), la custodia v2218 con 0 distintos en ambas raíces y 9145 intacto. PULL habilitado después: ciclos 20:31 y 20:36 con código 0 y 9145 en revisión permanente.
+- No se tocó el diario 9145 ni la guía 485469 (sus 4 correcciones siguen sólo en el diario). Protocolo 3 sin activar. Sin rendimiento ni P1.
+- Pendientes: `Atlas.lnk` del escritorio sin redirigir; aviso de electron-updater «Reiniciar ahora» (no pulsar). Detalle en `scripts/migracion_p0/OFICINA_PENDIENTE.md`.
+- Reserva liberada.
