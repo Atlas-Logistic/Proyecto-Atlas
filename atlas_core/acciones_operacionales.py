@@ -4359,6 +4359,164 @@ class CapaAccionesOperacionales:
         except SesionOcupadaError as error:
             return _rechazo(ErrorAccionOperacional("SESION_OCUPADA", str(error)), token=str(token))
 
+    # ------------------------------------- cierre con efecto ya confirmado
+    #
+    # P0 02/12 (guía 492737, token d236fae0): una publicación documental
+    # quedó con `publicacion_iniciada` sin asiento en ledger ni auditoría y,
+    # después, una persona dejó el mismo efecto confirmado por otra vía
+    # (decisión de Revisión). Las recuperaciones anteriores sólo actúan con
+    # huellas idénticas o salida canónica byte a byte, imposible tras
+    # escrituras legítimas posteriores, y la marca detenía toda lectura B1.
+    #
+    # Este cierre NO reaplica ni declara aplicada la acción original: sólo
+    # verifica, con el planificador de la propia acción y evidencia
+    # independiente, que su efecto completo ya existe, y lo registra en una
+    # sección propia (`cierres_publicacion`) con el preview íntegro, la marca,
+    # el respaldo y la evidencia. Exige confirmación humana explícita.
+
+    _CIERRE_ACCIONES = frozenset({"DOCUMENTO_ASIGNAR_OBRA", "DOCUMENTO_CORREGIR_CAMPO"})
+    # Campo documental -> columna del reporte de viajes que lo publica.
+    _CIERRE_COLUMNA_REPORTE = {"obra_destino": "obras_destino"}
+
+    def _evidencia_efecto_confirmado(self, registro: dict, token: str) -> dict:
+        """Dentro del lock de acciones. Lanza ErrorAccionOperacional si falta
+        cualquier condición; devuelve la evidencia verificada."""
+        from atlas_core.decisiones_pendientes import _actor_es_humano
+        if any(isinstance(a, dict) and a.get("token") == token for a in registro.get("auditoria", [])):
+            raise ErrorAccionOperacional("CIERRE_NO_APLICABLE", "el token ya tiene auditoría: no está interrumpido")
+        preview = registro.get("previews", {}).get(token)
+        marca = (preview.get("publicacion_iniciada") or preview.get("confirmacion_recuperable")) if isinstance(preview, dict) else None
+        if not isinstance(marca, dict):
+            raise ErrorAccionOperacional("CIERRE_NO_APLICABLE", "no hay una publicación interrumpida con ese token")
+        accion = preview.get("accion")
+        if accion not in self._CIERRE_ACCIONES:
+            raise ErrorAccionOperacional("CIERRE_NO_APLICABLE", f"cierre no admitido para {accion}")
+        entidad, propuesto = preview.get("entidad") or {}, preview.get("valor_propuesto") or {}
+        campo = str(entidad.get("campo") or "")
+        if campo not in self._CIERRE_COLUMNA_REPORTE or campo not in propuesto:
+            raise ErrorAccionOperacional("CIERRE_NO_APLICABLE", f"campo {campo or '?'} sin verificación de reporte")
+        valor = str(propuesto[campo])
+        ledger = _leer_json(self._ctx.archivos["ledger_decisiones"], {"aplicaciones": []})
+        if not isinstance(ledger, dict) or not isinstance(ledger.get("aplicaciones"), list):
+            raise ErrorAccionOperacional("ESTADO_ILEGIBLE", "ledger documental inválido")
+        if any(isinstance(e, dict) and e.get("decision_id") == f"ACCION_OPERACIONAL:{token}" for e in ledger["aplicaciones"]):
+            raise ErrorAccionOperacional("CIERRE_NO_APLICABLE",
+                                         "la acción dejó asiento en el ledger: corresponde la recuperación de la propia acción")
+        faltas: list[str] = []
+        # 1) El planificador de la acción, con sus parámetros originales, no
+        #    tiene nada que aplicar sobre el estado actual.
+        plan = self._planificar(self._definicion(accion), dict(preview.get("parametros") or {}))
+        if not plan.sin_cambios:
+            faltas.append("PLAN_CON_CAMBIOS")
+        for clave in ("id", "numero_guia", "numero_transporte", "campo"):
+            if str(plan.entidad.get(clave) or "") != str(entidad.get(clave) or ""):
+                faltas.append(f"ENTIDAD_DISTINTA:{clave}")
+        if str(plan.valor_actual.get(campo, "")) != valor:
+            faltas.append("VALOR_ACTUAL_DISTINTO")
+        if accion == "DOCUMENTO_ASIGNAR_OBRA" and str(plan.entidad.get("obra_id") or "") != str(propuesto.get("obra_id") or ""):
+            faltas.append("OBRA_DISTINTA")
+        # 2) Ninguna decisión pendiente pregunta todavía por el valor anterior.
+        if (plan.afectados or {}).get("decisiones_obsoletas"):
+            faltas.append("DECISIONES_PENDIENTES_DEL_CAMPO")
+        # 3) Una persona dejó el valor protegido en el ledger para ESTE documento.
+        protectoras = []
+        for e in ledger["aplicaciones"]:
+            documento = e.get("documento") if isinstance(e, dict) else None
+            if (not isinstance(documento, dict) or documento.get("archivo") != entidad.get("id")
+                    or str(documento.get("numero_guia") or "") != str(entidad.get("numero_guia") or "")
+                    or not _actor_es_humano(str(e.get("actor") or ""))):
+                continue
+            fija_valor = e.get("campo") == campo and str(e.get("valor_corregido") or "") == valor
+            fija_obra = (accion == "DOCUMENTO_ASIGNAR_OBRA" and campo == "obra_destino"
+                         and str(e.get("obra_id") or "") == str(propuesto.get("obra_id") or ""))
+            if fija_valor or fija_obra:
+                protectoras.append({k: e.get(k) for k in ("decision_id", "tipo", "accion", "actor", "fecha",
+                                                          "obra_id", "campo", "valor_corregido")})
+        if not protectoras:
+            faltas.append("SIN_PROTECCION_HUMANA_EN_LEDGER")
+        # 4) El reporte vigente publica el valor en el viaje del documento.
+        estado = _leer_json(self._ctx.actual / "estado_operacion.json", {})
+        reporte = str((estado or {}).get("reporte_vigente") or "") if isinstance(estado, dict) else ""
+        columna = self._CIERRE_COLUMNA_REPORTE[campo]
+        filas_reporte: list[dict] = []
+        viajes = self.raiz / reporte / "viajes.csv" if reporte else None
+        if viajes is not None and viajes.is_file():
+            with viajes.open("r", newline="", encoding="utf-8-sig") as archivo:
+                filas_reporte = [f for f in csv.DictReader(archivo, delimiter=";")
+                                 if str(f.get("numero_transporte") or "") == str(entidad.get("numero_transporte") or "")]
+        if not filas_reporte or not all(
+                valor in {x.strip() for x in str(f.get(columna) or "").split("|")} for f in filas_reporte):
+            faltas.append("REPORTE_SIN_EL_VALOR")
+        if faltas:
+            raise ErrorAccionOperacional("EFECTO_NO_CONFIRMADO",
+                                         "el efecto completo no está verificado: " + ", ".join(faltas))
+        return {
+            "plan_sin_cambios": True, "valor_vigente": {campo: valor}, "obra_id": propuesto.get("obra_id"),
+            "protegido_por": protectoras, "reporte_vigente": reporte.replace("\\", "/"),
+            "reporte_filas": [{k: f.get(k) for k in ("numero_transporte", "numeros_guia", columna)} for f in filas_reporte],
+            "huellas_actuales": self._huellas_publicacion(),
+        }
+
+    def cerrar_publicacion_con_efecto_confirmado(self, token: str, *, confirmado_por: str = "",
+                                                 origen: str = ORIGEN_HUMANO, aplicar: bool = False,
+                                                 motivo: str = "") -> dict:
+        """Previa (por defecto) o cierre de una publicación interrumpida cuyo
+        efecto completo ya está confirmado por otra vía. Nunca escribe el
+        dataset, el ledger ni la bandeja: sólo el registro de acciones."""
+        token = str(token)
+        escritor = None
+        try:
+            confirmado = str(confirmado_por or "").strip()
+            if aplicar and (origen != ORIGEN_HUMANO or not _confirmante_humano(confirmado, origen=origen)):
+                raise ErrorAccionOperacional("CONFIRMACION_REQUERIDA", "el cierre exige la confirmación de una persona")
+            from atlas_core.desktop_operacion import escritor_de_sesion
+            de_sesion = escritor_de_sesion()
+            # Mismo criterio que la acción original (no exige escritor global):
+            # el de la sesión Desktop si existe; si no, el de la fábrica; sin
+            # ninguno, la guardia de la raíz protegida sigue impidiendo escribir.
+            escritor = _EscritorPrestado(de_sesion) if de_sesion is not None else self._fabrica_escritor()
+            if escritor is not None:
+                if de_sesion is None and hasattr(escritor, "vincular_raiz"):
+                    escritor.vincular_raiz(self.raiz)
+                if not escritor.adquirir() or not escritor.vigente:
+                    raise ErrorAccionOperacional("ESCRITOR_OCUPADO", "otro proceso tiene el escritor global; reintente")
+                self._ctx.puede_escribir = lambda: escritor.vigente
+            with _bloqueo_acciones(self._ctx.actual):
+                registro = self._leer_registro()
+                previo = next((c for c in registro.get("cierres_publicacion", [])
+                               if isinstance(c, dict) and c.get("token") == token), None)
+                if previo is not None:
+                    return {"estado": "CERRADA_SIN_REAPLICAR", "token": token, "idempotente": True,
+                            "cierre_id": previo.get("cierre_id")}
+                evidencia = self._evidencia_efecto_confirmado(registro, token)
+                preview = registro["previews"][token]
+                if not aplicar:
+                    return {"estado": "CIERRE_VERIFICABLE", "token": token, "accion": preview.get("accion"),
+                            "entidad": preview.get("entidad"), "valor_propuesto": preview.get("valor_propuesto"),
+                            "marca": preview.get("publicacion_iniciada") or preview.get("confirmacion_recuperable"),
+                            "evidencia": evidencia,
+                            "consecuencia": "Se registra el cierre sin reaplicar; la acción original NO queda como aplicada."}
+                cierre = {
+                    "cierre_id": uuid.uuid4().hex, "token": token, "accion": preview.get("accion"),
+                    "resultado": "CERRADA_SIN_REAPLICAR", "motivo": "EFECTO_CONFIRMADO_POR_OTRA_VIA",
+                    "detalle": str(motivo or "")[:500], "confirmado_por": confirmado, "origen": origen,
+                    "fecha": self._reloj().astimezone(timezone.utc).isoformat(), "accion_original_aplicada": False,
+                    "preview": json.loads(json.dumps(preview)), "evidencia": evidencia,
+                }
+                registro.setdefault("cierres_publicacion", []).append(cierre)
+                del registro["previews"][token]
+                self._guardar_registro(registro)
+                return {"estado": "CERRADA_SIN_REAPLICAR", "token": token, "cierre_id": cierre["cierre_id"],
+                        "accion": cierre["accion"], "evidencia": evidencia, "idempotente": False}
+        except ErrorAccionOperacional as error:
+            return _rechazo(error, token=token)
+        except SesionOcupadaError as error:
+            return _rechazo(ErrorAccionOperacional("SESION_OCUPADA", str(error)), token=token)
+        finally:
+            self._ctx.puede_escribir = None
+            if escritor is not None:
+                escritor.cerrar()
+
     def _respaldo_verificado(self, marca: dict, clave: str) -> Path:
         base = marca.get("respaldo")
         huellas = marca.get("huellas_antes") or {}
