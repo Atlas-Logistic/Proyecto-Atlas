@@ -293,7 +293,7 @@ def _reporte_focal_verificable(raiz, dataset, estado_previo):
             if not reader.fieldnames or 'numero_transporte' not in reader.fieldnames: return None
             if sum(1 for _ in reader) != manifiesto['totales']['viajes']: return None
         return vigente
-    except (OSError, ValueError, TypeError, KeyError):
+    except (OSError, ValueError, TypeError, KeyError, csv.Error):
         return None
 
 
@@ -348,9 +348,13 @@ def ingresar(raiz, archivos, comprobar):
         from atlas_core.almacenamiento_portable import escribir_estado_operacion
         exigir_publicacion_documental_completa(raiz)
         decisiones = raiz/'operacion'/'actual'/'decisiones_pendientes.json'
-        escribir_estado_operacion(reporte_vigente=reporte, dataset_operacional=dataset,
-                                  decisiones_pendientes=decisiones if decisiones.is_file() else None,
-                                  dataset_sha256=hashlib.sha256(dataset.read_bytes()).hexdigest(), raiz=raiz)
+        try:
+            escribir_estado_operacion(reporte_vigente=reporte, dataset_operacional=dataset,
+                                      decisiones_pendientes=decisiones if decisiones.is_file() else None,
+                                      dataset_sha256=hashlib.sha256(dataset.read_bytes()).hexdigest(), raiz=raiz)
+        except OSError:
+            # Igual que el CLI generador: el estado focal ya publicado sigue vigente.
+            pass
     estado = leer_estado_operacion(raiz=raiz) or {}
     vigente = raiz/estado.get('reporte_vigente','')
     if not (vigente/'viajes.csv').is_file():
