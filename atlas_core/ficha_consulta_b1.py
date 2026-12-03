@@ -44,7 +44,7 @@ CAMPOS_GUIA = (
     ("numero_transporte", "Transporte", "Documento", True),
     ("fecha", "Fecha", "Documento", True),
     ("cliente", "Cliente", "Cliente y entrega", True),
-    ("rut_cliente", "RUT cliente", "Cliente y entrega", False),
+    ("rut_cliente", "RUT cliente", "Cliente y entrega", True),
     ("obra_destino", "Obra", "Cliente y entrega", True),
     ("direccion_entrega", "Dirección de entrega", "Cliente y entrega", True),
     ("despachar_a_crudo", "Dirección impresa en la guía", "Cliente y entrega", False),
@@ -54,7 +54,7 @@ CAMPOS_GUIA = (
     ("tipo_carga", "Tipo de carga", "Carga", False),
     ("peso_kg", "Peso", "Carga", True),
     ("chofer", "Chofer", "Transporte", True),
-    ("rut_chofer", "RUT chofer", "Transporte", False),
+    ("rut_chofer", "RUT chofer", "Transporte", True),
     ("patente_tracto", "Patente tracto", "Transporte", True),
     ("patente_rampla", "Patente rampla", "Transporte", True),
     ("planta_origen_nombre", "Planta de origen", "Origen y horario", True),
@@ -460,8 +460,9 @@ def responder_ficha(ctx, texto: str) -> dict | None:
     respuesta = construir_ficha(pedido[0], pedido[1], filas=instantanea["filas"], viajes=viajes,
                                 decisiones=instantanea["decisiones"], ledger=instantanea["ledger"])
     if respuesta.get("ficha"):
-        from atlas_core.edicion_ficha_b1 import opciones_edicion
+        from atlas_core.edicion_ficha_b1 import opciones_edicion, identidades_edicion
         respuesta["ficha"]["edicion"]["opciones"] = opciones_edicion(ctx)
+        respuesta["ficha"]["edicion"]["identidades"] = identidades_edicion(ctx)
     if viajes is None and respuesta.get("ficha"):
         respuesta["ficha"]["avisos"].insert(0, "No pude leer el reporte vigente: solo se muestran datos de la extracción.")
     return respuesta

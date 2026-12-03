@@ -38,6 +38,8 @@ CAMPOS_EDITABLES = {
     "numero_transporte": "Transporte",
     "fecha": "Fecha",
     "cliente": "Cliente",
+    "rut_cliente": "RUT cliente",
+    "rut_chofer": "RUT chofer",
     "obra_destino": "Obra",
     "direccion_entrega": "Dirección de entrega",
     "localidad_entrega": "Comuna de entrega",
@@ -50,7 +52,7 @@ CAMPOS_EDITABLES = {
     "hora_entrada_aza": "Hora de entrada",
     "hora_salida_aza": "Hora de salida",
 }
-_CAMPO_DOCUMENTAL = {"numero_transporte", "fecha", "cliente", "descripcion_material", "peso_kg",
+_CAMPO_DOCUMENTAL = {"rut_chofer", "rut_cliente", "numero_transporte", "fecha", "cliente", "descripcion_material", "peso_kg",
                      "patente_tracto", "patente_rampla", "hora_entrada_aza", "hora_salida_aza"}
 # Orden de ejecución: la identidad del documento (transporte y folio) al
 # final, para que las demás correcciones sigan citando el folio vigente.
@@ -92,6 +94,32 @@ def opciones_edicion(ctx) -> dict[str, list[str]]:
     except (OSError, ValueError):
         opciones["cliente"] = []
     return opciones
+
+
+def identidades_edicion(ctx) -> dict:
+    """Solo identidades activas con RUT valido, sin elegir nombres ambiguos."""
+    from atlas_core.catalogos import rut_canonico_de_registro_chofer
+    from atlas_core.catalogo_clientes import CatalogoClientes
+    from atlas_core.validadores import validar_rut_chileno
+    from atlas_core.modelos import EstadoValidacion
+    choferes, clientes = [], []
+    try:
+        for clave, registro in ctx.choferes().items():
+            if isinstance(registro, dict) and registro.get("activo", True) is True:
+                nombre = str(registro.get("nombre") or "").strip()
+                rut = rut_canonico_de_registro_chofer(clave, registro)
+                if nombre and rut:
+                    choferes.append({"nombre": nombre, "rut": rut})
+    except (OSError, ValueError, AttributeError):
+        pass
+    try:
+        for cliente in CatalogoClientes(ctx.archivos["clientes"]).listar():
+            validado = validar_rut_chileno(cliente.rut)
+            if cliente.estado_vigencia == "ACTIVO" and validado.estado == EstadoValidacion.VALIDO:
+                clientes.append({"nombre": cliente.razon_social, "rut": validado.valor})
+    except (OSError, ValueError, AttributeError):
+        pass
+    return {"chofer": choferes, "cliente": clientes}
 
 
 def es_lote_ficha(texto: str) -> bool:
@@ -142,7 +170,7 @@ def _valor_visible(valor: object) -> str:
         partes = [str(v) for k, v in valor.items() if v not in (None, "") and k in {
             "direccion", "comuna", "obra_destino", "obra", "chofer", "planta_origen", "planta",
             "numero_guia", "numero_transporte", "fecha", "peso_kg", "descripcion_material", "cliente",
-            "patente_tracto", "patente_rampla", "hora_entrada_aza", "hora_salida_aza", "nombre"}]
+            "patente_tracto", "patente_rampla", "hora_entrada_aza", "hora_salida_aza", "nombre", "rut_chofer", "rut_cliente"}]
         if partes:
             return " · ".join(partes)
         return " · ".join(str(v) for v in valor.values() if isinstance(v, (str, int, float)) and str(v))
@@ -153,7 +181,7 @@ def traducir_cambios(operador, cambios: list[dict[str, str]], *,
                      referencia: str = "Edición integral de la ficha B1") -> tuple[list[dict], list[dict]]:
     """(acciones, errores). Cada acción: accion, parametros, campos, guia,
     archivo, etiqueta y el valor pedido. Nada se escribe."""
-    from atlas_core.b1_operador import resolver_obra, resolver_planta
+    from atlas_core.b1_operador import resolver_obra, resolver_planta, resolver_chofer
     ctx = operador.capa._ctx
     filas = ctx.filas()
     por_archivo: dict[str, list[dict]] = {}
@@ -162,12 +190,14 @@ def traducir_cambios(operador, cambios: list[dict[str, str]], *,
     acciones: list[dict] = []
     errores: list[dict] = []
     destinos: dict[str, dict] = {}
+    por_campo = {(c["archivo"], c["campo"]): c for c in cambios}
+    pares_chofer: set[str] = set()
 
     def error(cambio, mensaje):
         errores.append({"numero_guia": cambio["numero_guia"], "campo": CAMPOS_EDITABLES[cambio["campo"]],
                         "valor": cambio["valor"], "mensaje": mensaje})
 
-    for cambio in cambios:
+    for cambio in sorted(cambios, key=lambda c: c["campo"] == "rut_chofer"):
         candidatas = por_archivo.get(cambio["archivo"]) or []
         if len(candidatas) != 1:
             error(cambio, "el documento ya no está (o no es único) en la extracción vigente; vuelve a abrir la ficha")
@@ -180,6 +210,21 @@ def traducir_cambios(operador, cambios: list[dict[str, str]], *,
         base = {"numero_guia": guia, "archivo": cambio["archivo"], "referencia": referencia}
         campo, valor = cambio["campo"], cambio["valor"]
         accion = {"guia": guia, "archivo": cambio["archivo"], "campos": [campo], "pedido": {campo: valor}}
+        if campo == "rut_chofer" and cambio["archivo"] in pares_chofer:
+            continue
+        if campo == "chofer" and (cambio["archivo"], "rut_chofer") in por_campo:
+            from atlas_core.catalogos import rut_canonico_de_registro_chofer, normalizar_rut
+            resolucion = resolver_chofer(ctx.choferes(), valor, incluir_inactivos=False)
+            rut_pedido = por_campo[(cambio["archivo"], "rut_chofer")]["valor"]
+            registro = ctx.choferes().get(resolucion.get("chofer"), {})
+            rut_catalogo = rut_canonico_de_registro_chofer(resolucion.get("chofer", ""), registro)
+            if resolucion.get("estado") == "RESUELTO" and rut_catalogo and normalizar_rut(rut_pedido) == normalizar_rut(rut_catalogo):
+                accion.update(accion="DOCUMENTO_CORREGIR_IDENTIDAD_CHOFER",
+                              parametros={**base, "chofer": resolucion["nombre"], "rut_chofer": rut_pedido},
+                              campos=["chofer", "rut_chofer"], pedido={"chofer": resolucion["nombre"], "rut_chofer": rut_pedido})
+                pares_chofer.add(cambio["archivo"])
+                acciones.append(accion)
+                continue
         if campo in _CAMPO_DOCUMENTAL:
             if campo in {"patente_tracto", "patente_rampla"}:
                 valor = re.sub(r"[\s.\-]", "", valor).upper()
@@ -208,7 +253,6 @@ def traducir_cambios(operador, cambios: list[dict[str, str]], *,
             accion.update(accion="DOCUMENTO_ASIGNAR_OBRA", parametros={**base, "obra_id": resolucion["obra_id"]})
             accion["pedido"] = {campo: resolucion["nombre"]}
         elif campo == "chofer":
-            from atlas_core.b1_operador import resolver_chofer
             resolucion = resolver_chofer(ctx.choferes(), valor, incluir_inactivos=False)
             if resolucion["estado"] != "RESUELTO":
                 nombres = "; ".join(str(c.get("nombre")) for c in resolucion.get("candidatos") or [])
@@ -298,10 +342,15 @@ def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios:
                             "mensaje": "el RUT impreso contradice al chofer propuesto: corrígelo con lenguaje natural "
                                        "para confirmar la discrepancia de forma explícita"})
             continue
+        actual = preview.get("valor_actual") or {}
+        if accion["accion"] == "DOCUMENTO_CORREGIR_IDENTIDAD_CHOFER":
+            accion["campos"] = [c for c in accion["campos"] if str(actual.get(c, "")).strip() != str(propuesto.get(c, "")).strip()]
+        mostrar_campos = accion["accion"] in {"DOCUMENTO_CORREGIR_IDENTIDAD_CHOFER", "DOCUMENTO_CORREGIR_CHOFER_OPERACIONAL"}
+        antes = {c: actual.get(c) for c in accion["campos"]} if mostrar_campos else actual
+        despues = {c: propuesto.get(c) for c in accion["campos"]} if mostrar_campos else propuesto
         items.append({"accion": accion["accion"], "parametros": accion["parametros"], "token": preview["token"],
                       "guia": accion["guia"], "archivo": accion["archivo"], "campos": accion["campos"],
-                      "antes": _valor_visible(preview.get("valor_actual")),
-                      "despues": _valor_visible(propuesto),
+                      "antes": _valor_visible(antes), "despues": _valor_visible(despues),
                       "consecuencias": list(preview.get("consecuencias") or [])})
     if errores:
         operador._fijar_pendiente(estado, conversacion_id, None)
