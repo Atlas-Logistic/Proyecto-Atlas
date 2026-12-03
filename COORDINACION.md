@@ -383,3 +383,10 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
   - recepción Mobile: ciclos con consulta de pendientes correcta; no hubo envíos reales en la ventana.
 - NO activados, por decisión de Javier: protocolo 3 y primera versión publicada. OFICINA sin migrar: ver scripts/migracion_p0/OFICINA_PENDIENTE.md, mismo commit 8d699c1.
 - Notas de Codex reaplicadas sin commit en el Motor instalado, lo que bloquea la actualización automática y revertir_equipo.ps1 hasta que se hagan commit o se muevan.
+
+## Reserva liberada — ATLAS P0.7.1: integración de rendimiento (2026-12-03)
+
+- Worktree aislado: `C:/Atlas/pruebas/p0-7-1-integracion-20261203/motor`, rama `integracion/p0-7-1-rendimiento-20261203`, desde la base operativa `230b6af`.
+- Integración: desarrollo publicado `8c57a9e` (incluidos sus antecedentes `6ad32e2` y `c4a31f7`) aplicado por cherry-pick sin conflictos. Reutiliza exclusivamente un informe focal nuevo de reconciliación cuyo dataset, manifiesto, salidas obligatorias y conteo de viajes son verificables; ante cualquier duda genera el informe alternativo normal.
+- Equivalencia y seguridad: se conservaron la atomicidad B1, la recuperación de custodia, los reintentos 503 y la publicación segura del informe. La batería focal de 94 pruebas aprobó, incluyendo reutilización/rechazo del informe focal, publicación y reparación del reporte vigente, recuperación remota, 503, renovación del lease, atomicidad B1 y equivalencia funcional de la reconciliación. Se aprovechó la medición registrada en `docs/P0_7_1_INGRESO_MANUAL.md`; no se repitió su diagnóstico inicial.
+- Fuera de alcance: no se instaló ni desplegó nada, no se modificaron datos operacionales y no se intervino el diario remoto 9145.
