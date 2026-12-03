@@ -83,6 +83,7 @@ CAMPOS_FOCALES_CONOCIDOS: dict[str, object] = {
 CAMPOS_DOCUMENTALES_CONTROLADOS: dict[str, object] = {
     # No gatillan OCR ni una reconciliación global; el ledger posterior
     # protege cada valor de OCR.
+    "rut_chofer": lambda v: validar_rut_chileno(v).estado == EstadoValidacion.VALIDO,
     "fecha": _fecha_emision_valida,
     "peso_kg": _peso_documental_valido,
     "hora_entrada_aza": _hora_documental_valida,

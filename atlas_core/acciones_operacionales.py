@@ -1803,6 +1803,20 @@ def _plan_documento_campo(ctx: _Contexto, p: dict) -> Plan:
     _validar_tipo_patente_para_campo(ctx, campo, valor)
     if campo == "cliente":
         _validar_cliente_catalogado(ctx, fila, valor)
+    advertencia_rut = ""
+    if campo in {"rut_chofer", "rut_cliente"}:
+        from atlas_core.validadores import validar_rut_chileno
+        from atlas_core.modelos import EstadoValidacion
+        from atlas_core.catalogos import normalizar_rut, _normalizar_nombre_chofer
+        from atlas_core.edicion_ficha_b1 import identidades_edicion
+        if validar_rut_chileno(valor).estado != EstadoValidacion.VALIDO:
+            raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "El RUT no tiene formato o dígito verificador válido.")
+        tipo = "chofer" if campo == "rut_chofer" else "cliente"
+        nombre = _normalizar_nombre_chofer(str(fila.get(tipo) or ""))
+        coincidencias = [i for i in identidades_edicion(ctx)[tipo] if nombre and _normalizar_nombre_chofer(i["nombre"]) == nombre]
+        if len(coincidencias) == 1 and normalizar_rut(valor) != normalizar_rut(coincidencias[0]["rut"]):
+            advertencia_rut = (f"DISCREPANCIA: el RUT indicado no coincide con el catálogo de {tipo} "
+                                f"({coincidencias[0]['rut']}). Se corrige solo el documento; el catálogo no cambia.")
     actual = str(fila.get(campo, "")).strip()
     if actual == valor:
         sin_cambios = True
@@ -1859,7 +1873,7 @@ def _plan_documento_campo(ctx: _Contexto, p: dict) -> Plan:
         afectados={"guias": [fila.get("numero_guia", "")], "numero_transporte": fila.get("numero_transporte", ""),
                    "decisiones_obsoletas": [{"decision_id": d.get("decision_id"), "tipo": d.get("tipo"),
                                              "valor_documental": d.get("valor_documental")} for d in obsoletas]},
-        consecuencias=["El valor queda protegido en el ledger: un reproceso/OCR no lo revierte.",
+        consecuencias=([advertencia_rut] if advertencia_rut else []) + ["El valor queda protegido en el ledger: un reproceso/OCR no lo revierte.",
                        "Se retiran sólo las decisiones que preguntaban por el valor anterior; los motivos críticos ajenos se conservan.",
                        "Se recalculan datos derivados, la bandeja y el reporte del viaje de esta guía, sin reconciliación global."],
         revalidaciones=["RETIRO_DECISIONES_OBSOLETAS", "RECONCILIAR_BANDEJA", "MANTENIMIENTO_FOCAL_GUIA",
