@@ -102,19 +102,36 @@ def test_excepcion_dentro_de_una_accion_tampoco_deja_nada(entorno, b1, monkeypat
     import atlas_core.acciones_operacionales as acciones
     assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
     antes, foto = filas(entorno), _foto(entorno["raiz"])
-    original = acciones.CapaAccionesOperacionales._regenerar_reporte
+    original = acciones.CapaAccionesOperacionales._respaldar
     llamadas = [0]
 
-    def regenerar(self):
+    def respaldar(self, *args, **kwargs):
         llamadas[0] += 1
         if llamadas[0] == 2:
             raise OSError("disco lleno simulado")
-        return original(self)
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(acciones.CapaAccionesOperacionales, "_respaldar", respaldar)
+    resultado = b1.atender(CONV, "sí")
+    assert resultado["estado"] == "FALLIDA" and resultado["resultado"]["aplicados"] == 0, resultado
+    assert _ninguno(entorno, antes) and _foto(entorno["raiz"]) == foto
+
+
+def test_excepcion_en_los_derivados_del_lote_tampoco_deja_nada(entorno, b1, monkeypatch):  # noqa: F811
+    """El reporte se genera una sola vez, sobre el estado final del lote: si
+    esa generación conjunta falla, el lote completo se revierte."""
+    import atlas_core.acciones_operacionales as acciones
+    assert b1.atender(CONV, _lote())["estado"] == "PREVIEW_PENDIENTE"
+    antes, foto = filas(entorno), _foto(entorno["raiz"])
+
+    def regenerar(self):
+        raise OSError("disco lleno simulado")
 
     monkeypatch.setattr(acciones.CapaAccionesOperacionales, "_regenerar_reporte", regenerar)
     resultado = b1.atender(CONV, "sí")
     assert resultado["estado"] == "FALLIDA" and resultado["resultado"]["aplicados"] == 0, resultado
     assert _ninguno(entorno, antes) and _foto(entorno["raiz"]) == foto
+    assert not any(transaccion_lote.carpeta_transacciones(entorno["raiz"]).glob("*"))
 
 
 def test_corte_del_proceso_durante_la_preparacion_no_deja_nada(entorno, b1, monkeypatch):  # noqa: F811

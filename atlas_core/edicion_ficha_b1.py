@@ -271,15 +271,7 @@ def previsualizar_lote(operador, estado: dict, conversacion_id: str, texto: str,
     return previsualizar_cambios(operador, estado, conversacion_id, cambios, actor=actor, origen=origen)
 
 
-def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios: list[dict[str, str]], *,
-                          actor: str, origen: str, referencia: str = "Edición integral de la ficha B1",
-                          presentar=None) -> dict:
-    """Preview de un lote ya decodificado (ficha o lenguaje natural). Cada
-    cambio pasa por la acción canónica de su campo; nada queda pendiente si
-    alguno no es válido. ``presentar(respuesta, items, sin_cambios)`` permite
-    al llamador ajustar el mensaje sin cambiar el contrato del lote."""
-    acciones, errores = traducir_cambios(operador, cambios, referencia=referencia)
-    items, sin_cambios = [], []
+def _preparar_items(operador, acciones, items, sin_cambios, errores, *, actor: str, origen: str) -> None:
     for accion in acciones:
         preview = operador.capa.previsualizar(accion["accion"], accion["parametros"], actor=actor, origen=origen,
                                               referencia=accion["parametros"]["referencia"])
@@ -303,6 +295,24 @@ def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios:
                       "antes": _valor_visible(preview.get("valor_actual")),
                       "despues": _valor_visible(propuesto),
                       "consecuencias": list(preview.get("consecuencias") or [])})
+
+
+def previsualizar_cambios(operador, estado: dict, conversacion_id: str, cambios: list[dict[str, str]], *,
+                          actor: str, origen: str, referencia: str = "Edición integral de la ficha B1",
+                          presentar=None) -> dict:
+    """Preview de un lote ya decodificado (ficha o lenguaje natural). Cada
+    cambio pasa por la acción canónica de su campo; nada queda pendiente si
+    alguno no es válido. ``presentar(respuesta, items, sin_cambios)`` permite
+    al llamador ajustar el mensaje sin cambiar el contrato del lote."""
+    acciones, errores = traducir_cambios(operador, cambios, referencia=referencia)
+    items, sin_cambios = [], []
+    # P0 redundancia: los previews del lote se registran en UNA escritura (y
+    # ninguna si el lote se rechaza), no una por acción.
+    with operador.capa.previews_agrupados() as agrupados:
+        _preparar_items(operador, acciones, items, sin_cambios, errores, actor=actor, origen=origen)
+        vigentes = set() if errores else {i["token"] for i in items}
+        for token in [t for t in agrupados if t not in vigentes]:
+            del agrupados[token]
     if errores:
         operador._fijar_pendiente(estado, conversacion_id, None)
         filas = [[e["numero_guia"], e["campo"], e["valor"], e["mensaje"]] for e in errores]
@@ -424,9 +434,16 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
         prestado, escritor_propio = _escritor_del_lote(operador.capa, items)
         transaccion.preparar()
         capa = transaccion.capa(operador.capa, escritor=prestado)
-        with transaccion.aislada():
+        with transaccion.aislada(), capa.derivados_diferidos() as diferidos:
             filas, aplicados, tokens, indice, detenido = _ejecutar_items(
                 capa, items, actor=actor, origen=origen, usuario=operador.usuario)
+            if detenido is None:
+                # P0 redundancia: reconciliación, revalidación, Mobile y reporte
+                # UNA vez sobre el estado final conjunto del lote.
+                derivados = capa.completar_derivados_diferidos(diferidos)
+                reporte = derivados.get("reporte")
+                if isinstance(reporte, dict) and not reporte.get("regenerado"):
+                    detenido = f"el reporte del lote no se pudo generar ({reporte.get('error') or 'sin detalle'})"
         if detenido is None:
             problemas = transaccion.validar(tokens)
             if problemas:

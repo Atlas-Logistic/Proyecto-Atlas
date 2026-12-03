@@ -55,12 +55,22 @@ from atlas_core.ingesta_pdf import (
     identificador_pagina_pdf, proveedor_para_documento, separar_identificador_pagina_pdf,
 )
 from atlas_core.modelos import EstadoValidacion
-from atlas_core.ocr_provider import crear_proveedor_ocr
 from atlas_core.procesamiento_masivo import (
     COLUMNAS,
     MotivoRevisionDocumento,
+    _calcular_permanencia_minutos,
     procesar_archivo,
 )
+
+
+def crear_proveedor_ocr(*args, **kwargs):
+    """Fábrica OCR diferida (P0 redundancia en correcciones). Importar
+    ``atlas_core.ocr_provider`` carga EasyOCR y torch (varios segundos por
+    proceso); las correcciones y sus vistas previas importan este módulo
+    pero nunca leen OCR. Sólo la relectura real paga esa carga, y el nombre
+    sigue siendo un atributo de este módulo (las pruebas lo sustituyen)."""
+    from atlas_core.ocr_provider import crear_proveedor_ocr as fabrica
+    return fabrica(*args, **kwargs)
 from atlas_core.revalidacion_documental import (
     SEPARADOR_MOTIVOS,
     _anotar_recuperacion_p0,
@@ -1239,6 +1249,20 @@ def reparar_documento_focal_con_valores_conocidos(
 
         if duplicados:
             cambios = []  # bloqueo total: ni siquiera los demás campos del mismo pedido
+        if cambios and {c.campo for c in cambios} & set(_CAMPOS_HORA) and not _hay_decision_humana_para_campo(
+                aplicaciones, fila=fila, campo="permanencia_minutos"):
+            # P0 redundancia: la permanencia del documento es la de sus horas
+            # finales (misma regla que la ingesta y que el viaje). Corregir una
+            # hora sin recalcularla dejaba la guía en 327 min y su viaje en 240
+            # (caso real 485469).
+            finales = {c.campo: c.valor_nuevo for c in cambios}
+            permanencia_nueva = _calcular_permanencia_minutos(
+                finales.get("hora_entrada_aza", fila.get("hora_entrada_aza")),
+                finales.get("hora_salida_aza", fila.get("hora_salida_aza")))
+            permanencia_actual = str(fila.get("permanencia_minutos", "")).strip()
+            if permanencia_nueva != permanencia_actual:
+                cambios.append(CambioCampo(archivo_id, str(fila.get("numero_guia", "")), "permanencia_minutos",
+                                           permanencia_actual, permanencia_nueva))
         if cambios:
             for cambio in cambios:
                 fila[cambio.campo] = cambio.valor_nuevo
