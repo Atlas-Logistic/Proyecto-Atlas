@@ -197,7 +197,10 @@ def ejecutar_pull_con_escritor(
                     recuperacion = ejecutar_en_ciclo_pull(
                         raiz_atlas=raiz, comprobar=comprobar_lease_recuperacion,
                         fabrica_ocr=lambda: crear_proveedor_ocr(proveedor_ocr_preferido),
+                        debe_ceder=ceder,
                     )
+                    if recuperacion.get("cedido"):
+                        cedido["en"] = "recuperacion_campos_ausentes"
                     if recuperacion.get("dataset_escrito") or recuperacion.get("intentados"):
                         resultado["recuperacion_campos_ausentes"] = {
                             "lote": recuperacion.get("lote"), "intentados": recuperacion.get("intentados"),

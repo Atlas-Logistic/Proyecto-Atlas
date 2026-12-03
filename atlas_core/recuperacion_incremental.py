@@ -681,6 +681,7 @@ def recuperar_campos_ausentes(
     directorio_respaldo: Path | None = None, reloj: Callable[[], datetime] = _ahora,
     presupuesto_segundos: float | None = None,
     cronometro: Callable[[], float] | None = None,
+    debe_ceder: Callable[[], bool] | None = None,
 ) -> dict[str, object]:
     """Una pasada con presupuesto. Devuelve el resumen del lote.
 
@@ -716,6 +717,9 @@ def recuperar_campos_ausentes(
     catalogo_vehiculos = cargar_catalogo_vehiculos(vehiculos_ruta)
     choferes = cargar_catalogo_json(raiz / "catalogos_privados" / "choferes.json")
     for fila in orden:
+        if debe_ceder is not None and debe_ceder():
+            resumen["cedido"] = True
+            return resumen
         grupos = grupos_candidatos(fila, protecciones, versiones)
         if not grupos:
             continue
@@ -751,8 +755,12 @@ def recuperar_campos_ausentes(
     if propio:
         lector = LectorDocumental(raiz, fabrica_ocr)
     leidas = 0
+    cedido = False
     try:
         for fila, grupos, traza in plan:
+            if debe_ceder is not None and debe_ceder():
+                cedido = True
+                break
             if presupuesto_segundos is not None:
                 transcurrido = cronometro() - inicio_lecturas
                 if transcurrido >= presupuesto_segundos or (traza is None and transcurrido >= presupuesto_segundos / 2):
@@ -793,6 +801,12 @@ def recuperar_campos_ausentes(
             lector.cerrar()
 
     resumen["intentados"] = leidas
+    # Las propuestas todavía son memoria: al ceder no publicar ninguna evita
+    # dejar el dataset, ledger o informe a medio lote. La siguiente pasada
+    # vuelve a calcularlas sobre el estado que entonces esté confirmado.
+    if cedido or (debe_ceder is not None and debe_ceder()):
+        resumen["cedido"] = True
+        return resumen
     if not propuestas:
         return resumen
 
@@ -863,6 +877,7 @@ def ejecutar_en_ciclo_pull(
     marca: Path | None = None, ahora: Callable[[], float] | None = None,
     intervalo_segundos: float = INTERVALO_MINIMO_PULL_SEGUNDOS,
     presupuesto_segundos: float = PRESUPUESTO_PULL_SEGUNDOS,
+    debe_ceder: Callable[[], bool] | None = None,
 ) -> dict[str, object]:
     """Pasada acotada para el ciclo PULL: como máximo una cada `intervalo`
     por equipo (marca local, fuera de la custodia) y `presupuesto` de
@@ -871,17 +886,25 @@ def ejecutar_en_ciclo_pull(
     ahora = ahora or time.time
     marca = marca or _marca_pull_local()
     try:
-        ultima = float(json.loads(marca.read_text(encoding="utf-8")).get("en_epoch", 0))
+        contenido_anterior = marca.read_bytes()
+        ultima = float(json.loads(contenido_anterior.decode("utf-8")).get("en_epoch", 0))
     except (OSError, ValueError, AttributeError):
+        contenido_anterior = None
         ultima = 0.0
     if ahora() - ultima < intervalo_segundos:
         return {}
     marca.parent.mkdir(parents=True, exist_ok=True)
     marca.write_text(json.dumps({"en_epoch": ahora()}), encoding="utf-8")
-    return recuperar_campos_ausentes(
+    resultado = recuperar_campos_ausentes(
         raiz_atlas=raiz_atlas, comprobar=comprobar, fabrica_ocr=fabrica_ocr,
-        presupuesto_segundos=presupuesto_segundos,
+        presupuesto_segundos=presupuesto_segundos, debe_ceder=debe_ceder,
     )
+    if resultado.get("cedido"):
+        if contenido_anterior is None:
+            marca.unlink(missing_ok=True)
+        else:
+            marca.write_bytes(contenido_anterior)
+    return resultado
 
 
 def revertir_lote(*, raiz_atlas: str | Path, lote: str, reconciliar: bool = True) -> dict[str, object]:
