@@ -651,12 +651,35 @@ class Viaje:
         valores = _valores_unicos(getattr(d, campo) for d in documentos)
         return valores[0] if len(valores) == 1 else ""
 
+    def _derivado(self, nombre: str, calcular: Callable[[], object]) -> object:
+        """P0 informe: valor derivado SÓLO de `self.documentos`, calculado una
+        vez por conjunto de documentos. `a_dict` consulta la ruta y las
+        entregas consolidadas unas 18 veces por viaje (direccion_entrega,
+        localidad, región, estado, km, tiempo...), y cada consulta volvía a
+        agrupar las entregas. La clave es la identidad de cada documento
+        (`DocumentoViaje` es inmutable) y la memoria guarda los propios
+        documentos, así que si la lista cambia el valor se recalcula. Vive en
+        el objeto `Viaje`, que se construye en cada generación del informe:
+        no hay caché entre operaciones."""
+        documentos = tuple(self.documentos)
+        clave = tuple(id(d) for d in documentos)
+        memoria = self.__dict__.get("_memoria_derivados")
+        if memoria is None or memoria[0] != clave:
+            memoria = (clave, documentos, {})
+            self.__dict__["_memoria_derivados"] = memoria
+        valores = memoria[2]
+        if nombre not in valores:
+            valores[nombre] = calcular()
+        return valores[nombre]
+
     def _entregas_para_ruta(self):
         # La confirmaci?n de cat?logo s?lo agrupa paradas; no cambia el
         # c?lculo hist?rico de rutas ni estados de los documentos.
-        from dataclasses import replace
-        from atlas_core.entregas import derivar_entregas
-        return derivar_entregas([replace(d, identidad_entrega_confirmada=None) for d in self.documentos])
+        def calcular():
+            from dataclasses import replace
+            from atlas_core.entregas import derivar_entregas
+            return derivar_entregas([replace(d, identidad_entrega_confirmada=None) for d in self.documentos])
+        return list(self._derivado("entregas_para_ruta", calcular))
 
     def _campo_destino_consolidado(self, campo: str) -> str:
         """Bloque COHERENCIA DE DESTINO CONSOLIDADO -- caso real 0000351135
@@ -694,11 +717,13 @@ class Viaje:
     def _documentos_destino(self) -> list[DocumentoViaje]:
         """Con una sola entrega, los mismos documentos que fijan su destino
         y ruta (`entregas.documentos_de_destino`); si no, todos."""
-        if len(self._entregas_para_ruta()) == 1:
-            from atlas_core.entregas import documentos_de_destino
+        def calcular():
+            if len(self._entregas_para_ruta()) == 1:
+                from atlas_core.entregas import documentos_de_destino
 
-            return documentos_de_destino(self.documentos)
-        return list(self.documentos)
+                return documentos_de_destino(self.documentos)
+            return list(self.documentos)
+        return list(self._derivado("documentos_destino", calcular))
 
     def _bloque_routing_consolidado(self) -> dict[str, str]:
         """Consolida la ruta como una unidad, nunca campo por campo.
@@ -708,6 +733,9 @@ class Viaje:
         de un supuesto estado único. Ante esa contradicción se conserva el
         único fallo coherente, pero se invalidan km/tiempo/proveedor.
         """
+        return dict(self._derivado("bloque_routing", self._calcular_bloque_routing))
+
+    def _calcular_bloque_routing(self) -> dict[str, str]:
         campos = (
             "distancia_km", "duracion_min", "proveedor_ruta",
             "estado_ruta", "motivo_ruta",

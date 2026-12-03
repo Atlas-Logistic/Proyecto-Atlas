@@ -397,13 +397,19 @@ def _clave_cliente_orden(valor: str) -> str:
 def _normalizador_chofer_desde_catalogo(catalogo):
     """Aplica exactamente el fuzzy conservador aprobado, sin cambiar umbrales."""
 
+    # Un normalizador por generación del informe y por catálogo ya cargado:
+    # el mismo nombre documental da siempre el mismo resultado.
+    resueltos: dict[str, str] = {}
+
     def normalizar(valor: str) -> str:
-        decision = resolver_nombre_chofer_difuso(catalogo, valor)
-        return (
-            decision.valor_resultado
-            if decision.estado == "COINCIDENCIA_SEGURA"
-            else valor
-        )
+        if valor not in resueltos:
+            decision = resolver_nombre_chofer_difuso(catalogo, valor)
+            resueltos[valor] = (
+                decision.valor_resultado
+                if decision.estado == "COINCIDENCIA_SEGURA"
+                else valor
+            )
+        return resueltos[valor]
 
     return normalizar
 
@@ -438,7 +444,9 @@ def _resolver_patente_contextual(
     candidatos plausibles se conservan sin resolver.
     """
     from atlas_core.atlas_ia.convergencia import RESOLVER_SILENCIOSO
-    from atlas_core.atlas_ia.evidencia_dominios import convergencia_vehiculo
+    from atlas_core.atlas_ia.evidencia_dominios import _cargar_decisiones_aplicadas, convergencia_vehiculo
+    from atlas_core.catalogo_vehiculos import cargar_catalogo_vehiculos
+    from atlas_core.catalogos import normalizar_rut
 
     por_clave: dict[tuple[str, str, str], Mapping[str, object]] = {}
     repetidas: set[tuple[str, str, str]] = set()
@@ -450,6 +458,30 @@ def _resolver_patente_contextual(
                 repetidas.add((guia, campo, valor))
             por_clave.setdefault((guia, campo, valor), fila)
     cache: dict[tuple[str, str, str], str] = {}
+    # P0 informe: el resolver vive UNA generación del informe. El catálogo de
+    # vehículos, el ledger y las filas agrupadas por RUT se leen una vez, la
+    # primera vez que hace falta la convergencia, en vez de en cada patente
+    # (antes: ~1400 lecturas del ledger por informe). La convergencia sólo
+    # mira las filas del mismo RUT normalizado, así que entregarle ese
+    # subconjunto da exactamente el mismo resultado. Nada sobrevive a la
+    # generación: el siguiente informe vuelve a leer todo.
+    contexto: dict[str, object] = {}
+
+    def _contexto_convergencia() -> dict[str, object]:
+        if not contexto:
+            try:
+                vehiculos = tuple(cargar_catalogo_vehiculos(Path(carpeta_catalogos) / "vehiculos.json").homologables())
+            except (OSError, ValueError):
+                vehiculos = None  # convergencia_vehiculo lo leerá y se abstendrá como siempre
+            por_rut: dict[str, list[Mapping[str, object]]] = {}
+            for fila_rut in filas:
+                por_rut.setdefault(normalizar_rut(str(fila_rut.get("rut_chofer", ""))), []).append(fila_rut)
+            # La convergencia sólo usa del ledger las decisiones humanas de
+            # VEHICULO_DESCONOCIDO (`_patentes_por_decision_humana_de_rut`).
+            decisiones = tuple(a for a in _cargar_decisiones_aplicadas(Path(carpeta_catalogos))
+                               if str(a.get("tipo", "")) == "VEHICULO_DESCONOCIDO")
+            contexto.update(vehiculos=vehiculos, decisiones=decisiones, por_rut=por_rut)
+        return contexto
 
     def resolver(numero_guia: str, campo: str, valor_documental: str) -> str:
         clave = (numero_guia, campo, valor_documental)
@@ -476,11 +508,16 @@ def _resolver_patente_contextual(
             cache[clave] = valor_documental
             return valor_documental
         try:
+            preparado = _contexto_convergencia() if carpeta_catalogos else None
             resultado = convergencia_vehiculo(
                 campo=campo, valor_documental=valor_documental,
                 rut_chofer=str(fila.get("rut_chofer", "")),
                 numero_transporte=str(fila.get("numero_transporte", "")),
-                filas=filas, carpeta_catalogos=carpeta_catalogos,
+                filas=(preparado["por_rut"].get(normalizar_rut(str(fila.get("rut_chofer", ""))), ())
+                       if preparado else filas),
+                carpeta_catalogos=carpeta_catalogos,
+                vehiculos_homologables=preparado["vehiculos"] if preparado else None,
+                decisiones_aplicadas=preparado["decisiones"] if preparado else None,
             )
         except (OSError, ValueError):
             resultado = None
@@ -615,7 +652,7 @@ def generar_reporte_viajes(
     except (OSError, ValueError) as error:
         raise RuntimeError("No se puede leer el ledger; no se publica el reporte") from error
     # La decision humana es una proyeccion operacional, nunca una edicion del CSV documental.
-    from atlas_core.destino_operacional import proyectar_destino
+    from atlas_core.destino_operacional import archivos_con_destino_decidido, proyectar_destino
     from atlas_core.identidad_entrega_confirmada import identidades_confirmadas
     from atlas_core.campos_documentales import material_confirmado_vigente
     ledger_material = ledger_decisiones
@@ -629,8 +666,9 @@ def generar_reporte_viajes(
     from atlas_core.identidad_destino import IndiceIdentidadDestinos, identidad_de_fila
     indice_destinos = IndiceIdentidadDestinos.desde_carpeta(catalogos)
     filas_operacionales = []
+    archivos_con_destino = archivos_con_destino_decidido(ledger_decisiones)
     for fila in filas:
-        proyectada = proyectar_destino(fila, ledger_decisiones)
+        proyectada = proyectar_destino(fila, ledger_decisiones, archivos_con_decision=archivos_con_destino)
         documental = proyectada == fila
         if not documental:
             proyectada["_evidencia_documental_original"] = dict(fila)

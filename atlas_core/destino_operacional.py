@@ -78,7 +78,26 @@ TIPO_CORRECCION_ORIGEN = "CORRECCION_ORIGEN_OPERACIONAL"
 MOTIVO_RUTA_ORIGEN_PENDIENTE = "ORIGEN_MODIFICADO_RUTA_PENDIENTE"
 
 
-def destino_vigente(fila: Mapping[str, object], ledger: Mapping[str, object]) -> dict | None:
+def archivos_con_destino_decidido(ledger: Mapping[str, object]) -> frozenset[str]:
+    """Archivos con al menos una decisión humana de destino en el ledger.
+
+    P0 informe: `destino_vigente` sólo puede devolver una decisión cuyo
+    `documento.archivo` es el de la fila; un archivo fuera de este conjunto
+    no tiene ninguna y el resultado es None sin recorrer el ledger (antes, un
+    recorrido completo por cada fila del informe). Se calcula una vez por
+    lectura del ledger: quien lo pasa debe usar el MISMO ledger."""
+    aplicaciones = ledger.get("aplicaciones", []) if isinstance(ledger, Mapping) else None
+    if not isinstance(aplicaciones, list):
+        return frozenset()
+    return frozenset(
+        _identidad(entrada["documento"])[0] for entrada in aplicaciones
+        if isinstance(entrada, Mapping) and entrada.get("tipo") == TIPO
+        and isinstance(entrada.get("documento"), Mapping) and isinstance(entrada.get("destino_operacional"), Mapping)
+    )
+
+
+def destino_vigente(fila: Mapping[str, object], ledger: Mapping[str, object], *,
+                    archivos_con_decision: frozenset[str] | None = None) -> dict | None:
     """Decisión humana de destino vigente para ESTE documento (archivo y
     folio exactos, siguiendo sus correcciones de folio auditadas), o None.
 
@@ -87,6 +106,8 @@ def destino_vigente(fila: Mapping[str, object], ledger: Mapping[str, object]) ->
     guardada sin planta registrada ya no puede atribuirse a la planta actual.
     """
     archivo, guia = _identidad(fila)
+    if archivos_con_decision is not None and archivo not in archivos_con_decision:
+        return None
     aplicaciones = ledger.get("aplicaciones", []) if isinstance(ledger, Mapping) else None
     if not archivo or not guia or not isinstance(aplicaciones, list):
         return None
@@ -139,10 +160,12 @@ def ruta_de_planta_actual(ruta: object, fila: Mapping[str, object], *, origen_co
     return not origen_corregido_despues
 
 
-def proyectar_destino(fila: Mapping[str, object], ledger: Mapping[str, object]) -> dict:
-    """Devuelve copia; exige archivo y guía exactos, nunca agrupa por transporte."""
+def proyectar_destino(fila: Mapping[str, object], ledger: Mapping[str, object], *,
+                      archivos_con_decision: frozenset[str] | None = None) -> dict:
+    """Devuelve copia; exige archivo y guía exactos, nunca agrupa por transporte.
+    `archivos_con_decision`: ver `archivos_con_destino_decidido`."""
     salida = dict(fila)
-    vigente = destino_vigente(fila, ledger)
+    vigente = destino_vigente(fila, ledger, archivos_con_decision=archivos_con_decision)
     if vigente:
         direccion, comuna, ruta = vigente["direccion"], vigente["comuna"], vigente["ruta"]
         conservar, decision_id = vigente["conservar"], vigente["decision_id"]

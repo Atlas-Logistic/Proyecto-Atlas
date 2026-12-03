@@ -34,14 +34,19 @@ def identidades_confirmadas(filas, ledger, carpeta_catalogos):
     aplicaciones = ledger.get("aplicaciones", [])
     if not isinstance(aplicaciones, list):
         return {}
+    # P0 informe: entradas del ledger por identidad documental, de la más
+    # reciente a la más antigua (el mismo orden y filtro que recorría el
+    # ledger completo por cada fila).
+    por_identidad = {}
+    for e in reversed(aplicaciones):
+        if isinstance(e, dict) and isinstance(e.get("documento"), dict):
+            por_identidad.setdefault(identidad(e["documento"]), []).append(e)
     resultado = {}
     for fila in filas:
         key = identidad(fila)
         if not all(key) or conteos[key] != 1:
             continue
-        for e in reversed(aplicaciones):
-            if not isinstance(e, dict) or not isinstance(e.get("documento"), dict) or identidad(e["documento"]) != key:
-                continue
+        for e in por_identidad.get(key, ()):
             tipo, accion = e.get("tipo"), e.get("accion")
             campo = str(e.get("campo") or "").lower()
             if tipo == "DESTINO_SIN_CONFIRMAR" and accion == "CONFIRMAR":
