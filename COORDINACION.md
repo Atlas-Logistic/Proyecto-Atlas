@@ -383,3 +383,10 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
   - recepción Mobile: ciclos con consulta de pendientes correcta; no hubo envíos reales en la ventana.
 - NO activados, por decisión de Javier: protocolo 3 y primera versión publicada. OFICINA sin migrar: ver scripts/migracion_p0/OFICINA_PENDIENTE.md, mismo commit 8d699c1.
 - Notas de Codex reaplicadas sin commit en el Motor instalado, lo que bloquea la actualización automática y revertir_equipo.ps1 hasta que se hagan commit o se muevan.
+
+## Reserva — B1: edición de RUT de chofer y cliente (2026-12-03)
+
+Code (OFICINA), encargo de Javier. Integra sólo la edición de RUT ya desarrollada por Codex (Motor `654efcc`, Desktop `902fa41`, rama `feat/b1-rut-p1-2-4-20261201`) sobre las bases operativas: Motor `230b6af` y Desktop `df842c9` (mismo contenido que el asar 04AB6DD7 instalado).
+- Worktrees: `C:/Atlas/pruebas/b1-rut-integracion-20261203/{motor,desktop}`, rama `feat/b1-rut-integracion-20261203` en ambos repos.
+- Reserva Motor: `atlas_core/edicion_ficha_b1.py`, `ficha_consulta_b1.py`, `campos_documentales.py`, `_plan_documento_campo` en `acciones_operacionales.py` y sus pruebas. Desktop: `src/b1_ficha_consulta.js`, el listener `change` de `#b1-detalle` en `src/atlas_viajes.html` y `test/b1_ficha_edicion.test.js`.
+- No se traen los antecedentes de esa rama (materiales extensos `96ecb05`/`0b1b21b`, modos simplificados `6778b06`). No se toca el autoactualizador (Codex, `fix/p0-desactivar-autoactualizador-20261203`), `desktop_operacion.py` (P0.7.1), catálogos maestros, datos, G:, PULL ni instalaciones. Diario 9145 intacto.
