@@ -4206,6 +4206,30 @@ class _EscritorPrestado:
         pass
 
 
+@dataclass
+class DerivadosLote:
+    """Pasos derivados acumulados de un lote atómico (ver
+    :meth:`CapaAccionesOperacionales.derivados_diferidos`)."""
+    reconciliar: bool = False
+    reconciliar_global: bool = False
+    guias_reconciliar: set = field(default_factory=set)
+    retirar: list = field(default_factory=list)
+    guias_revalidar: set = field(default_factory=set)
+    guias_mobile: set = field(default_factory=set)
+    reporte: bool = False
+    cierres_destino: list = field(default_factory=list)
+    tokens: list = field(default_factory=list)
+    acciones: list = field(default_factory=list)
+    ids_antes: set = field(default_factory=set)
+    guias: set = field(default_factory=set)
+    actor: str = ""
+
+
+# Acciones cuyo propio resultado depende de la reconciliación o del reporte
+# (fallan cerradas si no quedan): siempre completan sus derivados en el acto.
+_ACCIONES_DERIVADOS_INMEDIATOS = frozenset({"DOCUMENTO_CORREGIR_PLANTA_ORIGEN"})
+
+
 class CapaAccionesOperacionales:
     """Única puerta de escritura operacional para agentes."""
 
@@ -4219,6 +4243,91 @@ class CapaAccionesOperacionales:
         self._ctx = _Contexto(self.raiz, reloj, proveedor_rutas, proveedor_rutas_fallback)
         self._ruta_registro = self._ctx.actual / NOMBRE_REGISTRO
         self._antes_de_publicar_reporte: Callable[[str, str], None] | None = None
+        self._diferidos: DerivadosLote | None = None
+        self._previews_agrupados: dict[str, dict] | None = None
+
+    @contextlib.contextmanager
+    def previews_agrupados(self):
+        """Vista previa de un lote: los previews ejecutables se acumulan y se
+        registran en UNA escritura al salir (antes, una por acción: en la raíz
+        de trabajo cada una es una publicación custodiada). Si el llamador
+        vacía el diccionario (lote rechazado), no se escribe nada."""
+        if self._previews_agrupados is not None:
+            yield self._previews_agrupados
+            return
+        self._previews_agrupados = {}
+        try:
+            yield self._previews_agrupados
+            if self._previews_agrupados:
+                with _bloqueo_acciones(self._ctx.actual, esperar=True):
+                    registro = self._leer_registro()
+                    registro.setdefault("previews", {}).update(self._previews_agrupados)
+                    self._guardar_registro(registro)
+        finally:
+            self._previews_agrupados = None
+
+    # ------------------------------------------------------ derivados de lote
+
+    @contextlib.contextmanager
+    def derivados_diferidos(self):
+        """P0 redundancia en correcciones. Sólo para un lote atómico que corre
+        en la copia aislada de :mod:`atlas_core.transaccion_lote`: cada acción
+        se aplica, se respalda y se audita como siempre, pero la reconciliación
+        de bandeja, la revalidación de guías, la convergencia Mobile, el reporte
+        de viajes y el cierre de tarjetas de destino se acumulan y corren UNA
+        vez, sobre el estado final conjunto, en
+        :meth:`completar_derivados_diferidos`. Nada intermedio sale de la copia
+        (el lote se publica entero o no se publica), así que no hay un estado
+        visible con derivados atrasados. Caso real 485469: cinco acciones de la
+        misma guía regeneraban cinco reportes y reconciliaban cinco veces."""
+        if self._diferidos is not None:
+            raise RuntimeError("ya hay un lote con derivados diferidos en curso")
+        self._diferidos = DerivadosLote()
+        try:
+            yield self._diferidos
+        finally:
+            self._diferidos = None
+
+    def _difiere(self, definicion: "DefinicionAccion", preview: dict) -> bool:
+        return (self._diferidos is not None and definicion.nombre not in _ACCIONES_DERIVADOS_INMEDIATOS
+                and not preview.get("confirmacion_recuperable"))
+
+    def completar_derivados_diferidos(self, diferidos: DerivadosLote) -> dict:
+        """Ejecuta una sola vez los pasos derivados del lote, en el mismo orden
+        que una acción individual: reconciliación (focal en la unión de guías,
+        global si alguna acción la pedía global), segunda pasada de la red de
+        seguridad, revalidación de guías, convergencia Mobile, reporte y cierre
+        de tarjetas de destino. Deja el resumen en el asiento de cada acción."""
+        resumen: dict[str, object] = {"tokens": list(diferidos.tokens), "acciones": list(diferidos.acciones)}
+        if not diferidos.tokens:
+            return resumen
+        guias_objetivo = None if diferidos.reconciliar_global else (set(diferidos.guias_reconciliar) or None)
+        resumen["reconciliacion"] = self._reconciliar(guias_objetivo=guias_objetivo) if diferidos.reconciliar else None
+        red: list[str] = []
+        for retirar in diferidos.retirar:
+            red += _retirar_obsoletas_por_campo(self._ctx, *retirar)
+        resumen["retiradas_por_red_de_seguridad"] = red
+        resumen["revalidacion_guias"] = self._revalidar_guias(set(diferidos.guias_revalidar))
+        resumen["mobile"] = self._converger_guias(
+            set(diferidos.guias_mobile),
+            traza={"origen": "ACCION_OPERACIONAL", "accion": "LOTE:" + ",".join(diferidos.acciones),
+                   "token": diferidos.tokens[-1], "tokens": list(diferidos.tokens), "actor": diferidos.actor,
+                   "confirmado_por": self._ctx.confirmado_por},
+        ) if diferidos.guias_mobile else None
+        resumen["reporte"] = self._regenerar_reporte() if diferidos.reporte else None
+        cerradas: list[str] = []
+        for archivo in diferidos.cierres_destino:
+            cerradas += self._cerrar_tarjetas_destino(archivo)
+        ids_final = self._ids_decisiones_guias(diferidos.guias)
+        resumen["decisiones_retiradas"] = sorted((diferidos.ids_antes - ids_final) | set(cerradas))
+        resumen["decisiones_nuevas"] = sorted(ids_final - diferidos.ids_antes)
+        registro = self._leer_registro()
+        publico_lote = {k: v for k, v in resumen.items() if k != "acciones"}
+        for asiento in registro.get("auditoria", []):
+            if asiento.get("token") in diferidos.tokens and asiento.get("resultado") == "APLICADA":
+                asiento.setdefault("resultado_publico", {})["derivados_lote"] = publico_lote
+        self._guardar_registro(registro)
+        return resumen
 
     # ------------------------------------------------------------ registro
 
@@ -5198,6 +5307,8 @@ class CapaAccionesOperacionales:
                                      and a.get("resultado") == "APLICADA"), None)
                     preview.update(token=None, idempotente=True,
                                    auditoria_previa=anterior.get("auditoria_id") if anterior else None)
+                elif self._previews_agrupados is not None:
+                    self._previews_agrupados[preview["token"]] = preview
                 else:
                     registro = self._leer_registro()
                     registro.setdefault("previews", {})[preview["token"]] = preview
@@ -5413,6 +5524,11 @@ class CapaAccionesOperacionales:
         # garantiza que ninguna tarjeta republicada pregunte por el valor anterior.
         retirar = salida.get("retirar_obsoletas")
         red_seguridad = _retirar_obsoletas_por_campo(self._ctx, *retirar) if retirar else []
+        if self._difiere(definicion, preview):
+            return self._aplicada_con_derivados_diferidos(
+                registro, preview, definicion, plan, salida, respaldo, token=token, actor=actor,
+                confirmado=confirmado, origen=origen, instante=instante, ids_antes=ids_antes,
+                red_seguridad=red_seguridad)
         reconciliacion = self._reconciliar(guias_objetivo=set(plan.afectados.get('guias') or []) or None) if salida.get("reconciliar") else None
         if (definicion.nombre == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN"
                 and (reconciliacion or {}).get("motivo") == "ERROR_RECONCILIACION"):
@@ -5471,6 +5587,53 @@ class CapaAccionesOperacionales:
         )
         return publico
 
+    def _aplicada_con_derivados_diferidos(self, registro: dict, preview: dict, definicion: DefinicionAccion,
+                                          plan: Plan, salida: dict, respaldo: dict, *, token: str, actor: str,
+                                          confirmado: str, origen: str, instante: str, ids_antes: set[str],
+                                          red_seguridad: list[str]) -> dict:
+        """La acción ya quedó aplicada en la copia del lote; sus derivados se
+        acumulan para :meth:`completar_derivados_diferidos`."""
+        diferidos = self._diferidos
+        guias = {str(g) for g in (plan.afectados.get("guias") or []) if g}
+        revalidar = {str(g) for g in (salida.get("guias_revalidar") or ()) if g}
+        if salida.get("reconciliar"):
+            diferidos.reconciliar = True
+            if guias:
+                diferidos.guias_reconciliar |= guias
+            else:
+                diferidos.reconciliar_global = True
+        if salida.get("retirar_obsoletas"):
+            diferidos.retirar.append(tuple(salida["retirar_obsoletas"]))
+        diferidos.guias_revalidar |= revalidar
+        if not salida.get("omitir_convergencia_mobile"):
+            diferidos.guias_mobile |= guias | revalidar
+        diferidos.reporte = diferidos.reporte or bool(salida.get("regenerar_reporte"))
+        if definicion.nombre in _ACCIONES_CIERRAN_TARJETA_DESTINO:
+            diferidos.cierres_destino.append(str(plan.entidad.get("id") or ""))
+        diferidos.tokens.append(token)
+        diferidos.acciones.append(definicion.nombre)
+        diferidos.ids_antes |= ids_antes
+        diferidos.guias |= guias
+        diferidos.actor = actor
+        ids_despues = self._ids_decisiones_documento(plan)
+        publico = {
+            "estado": "APLICADA", "token": token, "accion": definicion.nombre, "riesgo": definicion.riesgo,
+            "entidad": plan.entidad, "antes": plan.valor_actual, "despues": salida.get("despues"),
+            "decisiones_retiradas": sorted(ids_antes - ids_despues),
+            "decisiones_nuevas": sorted(ids_despues - ids_antes),
+            "retiradas_por_red_de_seguridad": red_seguridad,
+            # Se completan una vez para todo el lote (ver ``derivados_lote``).
+            "reconciliacion": {"diferida_al_lote": True},
+            "revalidacion": {"diferida_al_lote": True, "focal": salida.get("revalidacion_focal")},
+            "servicio": salida.get("servicio"), "respaldo": respaldo.get("carpeta"), "idempotente": False,
+            **({"persistencia_verificada": True} if salida.get("persistencia_verificada") else {}),
+        }
+        publico["auditoria_id"] = self._auditar(
+            registro, preview, actor=actor, confirmado_por=confirmado, origen=origen, instante=instante,
+            despues=salida.get("despues"), resultado="APLICADA", publico=publico, respaldo=respaldo,
+        )
+        return publico
+
     # ------------------------------------------------------------ pasos comunes
 
     def _converger_mobile(self, plan: Plan, guias_extra: set[str], *, token: str, actor: str,
@@ -5478,21 +5641,24 @@ class CapaAccionesOperacionales:
         """Estado de los envíos Mobile de las guías afectadas, con la misma
         regla del barrido Mobile (sin OCR, sólo esos envíos). La acción ya
         está aplicada: un fallo aquí se informa, nunca la deshace."""
-        from atlas_core.mobile import converger_envios_mobile_de_guias
         guias = {str(g) for g in (plan.afectados.get("guias") or []) if g} | {str(g) for g in guias_extra if g}
         if not guias:
             return None
+        return self._converger_guias(guias, traza={"origen": "ACCION_OPERACIONAL", "accion": accion, "token": token,
+                                                   "actor": actor, "confirmado_por": self._ctx.confirmado_por})
+
+    def _converger_guias(self, guias: set[str], *, traza: Mapping[str, object]) -> dict | None:
+        from atlas_core.mobile import converger_envios_mobile_de_guias
         try:
             return converger_envios_mobile_de_guias(
-                self.raiz, dataset=self._ctx.archivos["dataset"], guias=guias,
-                traza={"origen": "ACCION_OPERACIONAL", "accion": accion, "token": token, "actor": actor,
-                       "confirmado_por": self._ctx.confirmado_por},
-            )
+                self.raiz, dataset=self._ctx.archivos["dataset"], guias=guias, traza=traza)
         except Exception as error:  # noqa: BLE001 -- diagnosticable, nunca revierte la acción
             return {"estado": "ERROR", "error": f"{type(error).__name__}: {error}"}
 
     def _ids_decisiones_documento(self, plan: Plan) -> set[str]:
-        guias = {str(g) for g in (plan.afectados.get("guias") or []) if g}
+        return self._ids_decisiones_guias({str(g) for g in (plan.afectados.get("guias") or []) if g})
+
+    def _ids_decisiones_guias(self, guias: set[str]) -> set[str]:
         if not guias:
             return set()
         try:
