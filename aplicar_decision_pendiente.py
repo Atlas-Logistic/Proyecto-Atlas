@@ -7,6 +7,7 @@ from atlas_core.aplicacion_decisiones import (
     ERRORES_CATALOGO_ESPERABLES, DecisionObsoletaError, ErrorAplicacionDecision,
     aplicar_decision_obra, mensaje_operacional_error_catalogo,
 )
+from atlas_core.progreso_operacion import emitir
 
 def main():
     # Bloque ORIGEN D1: 3 acciones nuevas de ORIGEN_NO_CONFIRMADO se suman a
@@ -39,6 +40,7 @@ def main():
     args=parser.parse_args()
     argumentos=dict(raiz_atlas=args.raiz_atlas,decision_id=args.decision_id,accion=args.accion,tipo_vehiculo=args.tipo_vehiculo,planta_id_elegida=args.planta_id_elegida,patente_elegida=args.patente_elegida,motivo_rechazo=args.motivo_rechazo,direccion_manual=args.direccion_manual,comuna_manual=args.comuna_manual,razon_social_manual=args.razon_social_manual,rut_manual=args.rut_manual,nombre_obra_manual=args.nombre_obra_manual,cliente_correccion_manual=args.cliente_correccion_manual,rut_chofer_elegido=args.rut_chofer_elegido,peso_corregido=args.peso_corregido,confirmar_destino_conjunto=args.confirmar_destino_conjunto,huella_vista_previa=args.huella_vista_previa)
     try:
+        emitir("APLICANDO_CORRECCIONES")
         resultado=aplicar_decision_obra(**argumentos)
     except DecisionObsoletaError as error:
         # Bloque R11: `aplicar_decision_obra` ya se autorepara para el caso
@@ -90,6 +92,7 @@ def main():
     # Salida ASCII JSON: evita que la consola Windows recodifique los
     # mensajes UTF-8 antes de que Desktop haga JSON.parse. Los escapes JSON
     # se reconstruyen como Unicode correcto en la UI.
+    emitir("VERIFICANDO_RESULTADO")
     print(json.dumps(resultado, ensure_ascii=True))
 
 if __name__ == "__main__": main()
