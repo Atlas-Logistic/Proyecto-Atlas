@@ -29,7 +29,7 @@ Nunca lanza: cualquier catálogo ausente/corrupto o dato faltante produce
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, Mapping
+from typing import Iterable, Mapping, Sequence
 
 from atlas_core.atlas_ia.adaptadores import evidencias_ia_desde_candidatos_vehiculo
 from atlas_core.atlas_ia.contratos import EvidenciaIA
@@ -477,6 +477,8 @@ def convergencia_vehiculo(
     *, campo: str, valor_documental: str, rut_chofer: str, numero_transporte: str,
     filas: Iterable[Mapping[str, object]], carpeta_catalogos: str | Path | None,
     evidencia_visual_clara_distinta: bool = False,
+    vehiculos_homologables: Sequence[object] | None = None,
+    decisiones_aplicadas: Sequence[Mapping[str, object]] | None = None,
 ) -> ResultadoConvergencia:
     """¿El conocimiento interno canónico de Atlas permite plegar esta
     patente al canónico sin pasar por revisión?
@@ -498,7 +500,14 @@ def convergencia_vehiculo(
     Siempre deja traza de observabilidad del desempate (`desempate`):
     candidatos considerados, evidencias/fuentes independientes por
     candidato, contradicciones, método y valores OCR/canónico -- también
-    cuando se abstiene."""
+    cuando se abstiene.
+
+    `vehiculos_homologables` y `decisiones_aplicadas` permiten a un llamador
+    que evalúa muchas patentes en UNA misma operación (la generación del
+    informe) leer el catálogo y el ledger una sola vez; sin ellos se leen de
+    `carpeta_catalogos` en cada llamada, como siempre. Deben ser exactamente
+    lo que esta función leería (`cargar_catalogo_vehiculos(...).homologables()`
+    y `_cargar_decisiones_aplicadas`)."""
     valor = str(valor_documental or "").strip()
     vacio = ResultadoConvergencia(decision=MANTENER_REVISION, valor_ocr_original=valor, metodo="CONVERGENCIA_VEHICULO")
     if not carpeta_catalogos or valor in _AUSENTES or not str(rut_chofer or "").strip():
@@ -514,7 +523,8 @@ def convergencia_vehiculo(
             evaluar_evidencia_patente,
         )
 
-        vehiculos = list(cargar_catalogo_vehiculos(carpeta / "vehiculos.json").homologables())
+        vehiculos = (list(vehiculos_homologables) if vehiculos_homologables is not None
+                     else list(cargar_catalogo_vehiculos(carpeta / "vehiculos.json").homologables()))
     except (OSError, ValueError):
         return vacio
 
@@ -533,7 +543,8 @@ def convergencia_vehiculo(
             tipo_esperado=_tipo_esperado_por_campo(campo),
             numero_transporte_actual=str(numero_transporte or ""),
             filas=list(filas), vehiculos=vehiculos,
-            decisiones_aplicadas=_cargar_decisiones_aplicadas(carpeta),
+            decisiones_aplicadas=(decisiones_aplicadas if decisiones_aplicadas is not None
+                                  else _cargar_decisiones_aplicadas(carpeta)),
         )
     except (OSError, ValueError):
         return vacio
