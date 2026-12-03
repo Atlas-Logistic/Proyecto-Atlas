@@ -390,3 +390,9 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
 - Integración: desarrollo publicado `8c57a9e` (incluidos sus antecedentes `6ad32e2` y `c4a31f7`) aplicado por cherry-pick sin conflictos. Reutiliza exclusivamente un informe focal nuevo de reconciliación cuyo dataset, manifiesto, salidas obligatorias y conteo de viajes son verificables; ante cualquier duda genera el informe alternativo normal.
 - Equivalencia y seguridad: se conservaron la atomicidad B1, la recuperación de custodia, los reintentos 503 y la publicación segura del informe. La batería focal de 94 pruebas aprobó, incluyendo reutilización/rechazo del informe focal, publicación y reparación del reporte vigente, recuperación remota, 503, renovación del lease, atomicidad B1 y equivalencia funcional de la reconciliación. Se aprovechó la medición registrada en `docs/P0_7_1_INGRESO_MANUAL.md`; no se repitió su diagnóstico inicial.
 - Fuera de alcance: no se instaló ni desplegó nada, no se modificaron datos operacionales y no se intervino el diario remoto 9145.
+
+## Reserva liberada — P0: telemetría integrada de correcciones (2026-12-03)
+
+- Integración aislada desde `d0778a4`: telemetría `84e8535` aplicada como `faecf7e` sin conflictos.
+- Las etapas se emiten de forma efímera por stderr y no participan en decisiones, atomicidad, custodia ni publicación. La rama queda preparada para Desktop integrado y para incorporar RUT de Code, sin incluir sus cambios.
+- Validación: compilación Python y `diff --check` aprobados. No se instaló, desplegó ni modificó producción/CASA/OFICINA.
