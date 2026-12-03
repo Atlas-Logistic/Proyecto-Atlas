@@ -2556,6 +2556,8 @@ def aplicar_decision_obra(*, raiz_atlas: str | Path, decision_id: str, accion: s
                     )
                     else None
                 )
+                from atlas_core.progreso_operacion import emitir as _emitir_progreso
+                _emitir_progreso("ACTUALIZANDO_INFORME")
                 resultado_extra["revalidacion"] = revalidar_y_regenerar_reporte(
                     raiz_atlas=raiz, nombre_carpeta_reporte=nombre_carpeta, reloj=reloj,
                     guias_objetivo=guias_en_alcance(dataset),
@@ -2678,11 +2680,14 @@ def aplicar_decision_obra(*, raiz_atlas: str | Path, decision_id: str, accion: s
                 # próximo ciclo natural de reconciliación converge con el
                 # dataset ya estable.
                 huella_antes_de_reporte = _sha(dataset)
+                from atlas_core.progreso_operacion import emitir as _emitir_progreso
+                _emitir_progreso("ACTUALIZANDO_INFORME")
                 generar_reporte_viajes(
                     dataset, reporte_salida, carpeta_catalogos=catalogos, reloj=lambda: instante,
                     ruta_ledger=ledger_ruta,
                 )
                 if _sha(dataset) == huella_antes_de_reporte:
+                    _emitir_progreso("SINCRONIZANDO_CAMBIOS")
                     ruta_decisiones_operacion = actual / "decisiones_pendientes.json"
                     escribir_estado_operacion(
                         reporte_vigente=reporte_salida, dataset_operacional=dataset,

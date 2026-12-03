@@ -195,6 +195,7 @@ def aplicar_decisiones_multiples(
     estado derivado UNA vez al final -- nunca una vez por decisión (V1,
     conservado tal cual)."""
     raiz = Path(raiz_atlas)
+    from atlas_core.progreso_operacion import emitir
     reloj = reloj or (lambda: datetime.now(timezone.utc))
     vigentes_iniciales = _leer_decisiones_vigentes(raiz)
     resultados: list[ResultadoItemMultiple] = []
@@ -312,6 +313,7 @@ def aplicar_decisiones_multiples(
     from atlas_core.alcance_revalidacion import alcance_guias
     with alcance_guias(raiz/'operacion/actual/analisis_completo_guias.csv',guias_afectadas):
         if planes_diferidos:
+            emitir("ACTUALIZANDO_INFORME")
             comuna_manual_por_guia, guias_excluir_reintento_ruta = _construir_plan_impacto_agrupado(planes_diferidos)
             from atlas_core.revalidacion_documental import revalidar_y_regenerar_reporte
             instante = reloj()
@@ -335,6 +337,7 @@ def aplicar_decisiones_multiples(
         # reconciliación global y volvería a introducir su espera eliminada.
         # En un lote mixto se conserva exactamente un cierre global, al final.
         if algo_aplicado_no_peso:
+            emitir("SINCRONIZANDO_CAMBIOS")
             from atlas_core.reconciliacion_estado_derivado import reconciliar_estado_derivado
             resultado_reconciliacion = reconciliar_estado_derivado(
                 raiz_atlas=raiz, reloj=reloj,

@@ -9,6 +9,7 @@ import sys
 
 from atlas_core.almacenamiento_portable import SesionOcupadaError
 from atlas_core.aplicacion_multiple import aplicar_decisiones_multiples
+from atlas_core.progreso_operacion import emitir
 
 
 def leer_solicitudes(entrada=None) -> list:
@@ -43,6 +44,7 @@ def main():
         }, ensure_ascii=True))
         return
     try:
+        emitir("APLICANDO_CORRECCIONES")
         resultado = aplicar_decisiones_multiples(
             raiz_atlas=args.raiz_atlas, solicitudes=solicitudes, actor=args.actor,
         )
@@ -68,6 +70,7 @@ def main():
     # Salida ASCII JSON: mismo motivo que `aplicar_decision_pendiente.py`
     # (evita que la consola Windows recodifique UTF-8 antes de que Desktop
     # haga JSON.parse).
+    emitir("VERIFICANDO_RESULTADO")
     print(json.dumps(resultado.a_dict(), ensure_ascii=True))
 
 
