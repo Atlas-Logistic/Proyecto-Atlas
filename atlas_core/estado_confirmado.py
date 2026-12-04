@@ -618,7 +618,8 @@ class CustodiaEstado:
         self._cierra: set[str] = set()
         # Resultado esperado de una recuperación en curso (ruta -> huella).
         self._recuperacion: dict[str, str | None] = {}
-        self._cerrojo = threading.Lock()
+        self._reversion_incompleta = False
+        self._cerrojo = threading.RLock()
 
     # --------------------------------------------------------------- rutas
     @property
@@ -1023,6 +1024,7 @@ class CustodiaEstado:
         self.pendientes = set()
         self._cierra = set()
         self._recuperacion = {}
+        self._reversion_incompleta = False
         self.publicables = set()
         _activas.append(self)
 
@@ -1054,6 +1056,8 @@ class CustodiaEstado:
         if not entradas:
             return
         with self._cerrojo:
+            if self._reversion_incompleta:
+                raise EstadoNoVerificado("reversion de recuperacion incompleta; no se escribe")
             lease = self._lease
             # P0.3: el estado local del lease no basta (puede creerse vigente
             # tras una suspensión o un heartbeat atrasado) y el destino, la
@@ -1121,6 +1125,8 @@ class CustodiaEstado:
         if not entradas:
             return []
         with self._cerrojo:
+            if self._reversion_incompleta:
+                raise EstadoNoVerificado("reversion de recuperacion incompleta; no se custodia")
             lease = self._lease
             if lease is None or not getattr(lease, "vigente", False):
                 raise EscritorSustituido("el turno ya no tiene lease vigente; no se escribe")
@@ -1283,6 +1289,16 @@ class CustodiaEstado:
 
     # --------------------------------------------------------- confirmación
     def confirmar(self, lease) -> dict:
+        with self._cerrojo:
+            return self._confirmar_bajo_cerrojo(lease)
+
+    def _confirmar_bajo_cerrojo(self, lease) -> dict:
+        if self._reversion_incompleta:
+            raise EstadoNoVerificado("reversion de recuperacion incompleta; no se confirma")
+        if self._recuperacion:
+            actuales = self._huellas_locales(self._recuperacion)
+            if any(actuales.get(rel) != esperado for rel, esperado in self._recuperacion.items()):
+                raise EstadoNoVerificado("recuperacion incompleta; no se confirma")
         rutas = set(self.modificadas)
         if self.borrado_sin_ruta:
             rutas |= {rel for rel, sha in operacionales(self.manifiesto).items() if sha is not None and not self._abs(rel).exists()}
@@ -1317,6 +1333,10 @@ class CustodiaEstado:
 
     # ------------------------------------------------- recuperación (P0.2)
     def recuperar_turno(self, lease, diario_rel: str, *, aplicar: bool = False) -> dict:
+        with self._cerrojo:
+            return self._recuperar_turno_bajo_cerrojo(lease, diario_rel, aplicar=aplicar)
+
+    def _recuperar_turno_bajo_cerrojo(self, lease, diario_rel: str, *, aplicar: bool = False) -> dict:
         """Recupera, desde este equipo, un turno de otro escritor que nunca
         confirmó, usando sólo lo que está en Cloud: su diario y el contenido
         custodiado de cada ruta. Sin ``aplicar`` sólo informa.
@@ -1391,7 +1411,7 @@ class CustodiaEstado:
                     raise EstadoNoVerificado(f"contenido Cloud de {rel} no coincide con su huella")
                 recuperados[rel] = datos
         if RUTA_DATASET in aplicar_rutas:
-            previo = identidades_dataset(self.cliente.descargar(actuales[RUTA_DATASET])) if actuales.get(RUTA_DATASET) else set()
+            previo = identidades_dataset(self._descargar_verificado(actuales[RUTA_DATASET])) if actuales.get(RUTA_DATASET) else set()
             nuevo = identidades_dataset(recuperados[RUTA_DATASET]) if RUTA_DATASET in recuperados else set()
             if previo - nuevo:
                 return {**resultado, "estado": "BLOQUEADO",
@@ -1414,10 +1434,16 @@ class CustodiaEstado:
         except BaseException:
             # Deshacer: la raíz vuelve a la base confirmada y el turno no
             # cierra el diario ajeno.
+            # No borrar las referencias del diario hasta completar la reversion:
+            # si vuelve a fallar, el proximo turno debe reconocer TODO el lote.
+            try:
+                for rel in escritas:
+                    previo = actuales.get(rel)
+                    self._escribir_desde_nube(rel, self._descargar_verificado(previo) if previo else None)
+            except BaseException:
+                self._reversion_incompleta = True
+                raise
             self._cierra, self._recuperacion = set(), {}
-            for rel in escritas:
-                previo = actuales.get(rel)
-                self._escribir_desde_nube(rel, self.cliente.descargar(previo) if previo else None)
             raise
         registro = {"diario": diario_rel, "sha256_diario": sha_diario, "escritor_id": diario["escritor_id"],
                     "epoca": diario["epoca"], "version_base": diario["version_base"], "version_recuperacion": self.version,
@@ -1503,6 +1529,12 @@ class CustodiaEstado:
         revision = {rel: v for rel, v in revision.items() if self.manifiesto.get(rel)}
         _escribir_json(self._ruta_revision, revision)
         return resultado
+
+    def _descargar_verificado(self, sha: str) -> bytes:
+        datos = self.cliente.descargar(sha)
+        if hashlib.sha256(datos).hexdigest() != sha:
+            raise EstadoNoVerificado("contenido Cloud recuperado no coincide con su huella")
+        return datos
 
     def _escribir_desde_nube(self, rel: str, datos: bytes | None) -> None:
         destino = self._abs(rel)
