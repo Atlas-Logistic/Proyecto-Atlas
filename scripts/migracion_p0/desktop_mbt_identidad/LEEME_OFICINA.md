@@ -1,5 +1,14 @@
 # OFICINA: identidad empresarial MBT (Motor bf8012c + Desktop A47EE184)
 
+> **REEMPLAZADO, NO USAR EN OFICINA (04/12/2026).** Este kit supone que OFICINA
+> no está migrada y sólo admite los `app.asar` BECDFEC4 o A6CE4580. En
+> realidad, OFICINA está migrada al P0 desde el 02/12 (Motor `230b6af`,
+> `app.asar` 04AB6DD7, commit `62176ef`).
+>
+> Usar la actualización acumulada de la rama
+> `kit/oficina-acumulada-mbt-identidad-20261204`
+> (`scripts/migracion_p0/oficina_acumulada/LEEME_OFICINA.md`).
+
 Esto es lo instalado en CASA el 04/12/2026. Va con la autenticación
 obligatoria **desactivada**: el inicio de sesión sólo se exige cuando Javier lo
 activa con `activacion_identidad_mbt.cmd` (ver `docs/ACTIVACION_IDENTIDAD_MBT.md`).
