@@ -1,0 +1,27 @@
+{
+  "descripcion": "Desktop identidad empresarial MBT (acceso exigido por la empresa, inactivo hasta activar): app.asar BECDFEC4 (1c3c613) o A6CE4580 (7294c3a) -> Desktop 73ecef4 (feat/mbt-identidad-20261204; empaquetado de 5a0d8d1)",
+  "desktop_commit_entrada": "1c3c613 (BECDFEC4) o 7294c3a (A6CE4580)",
+  "desktop_commit_salida": "73ecef4eac6aac7ca2be0c8fffd21ec0636205f1",
+  "motor_commit": "bf8012c490d2dafe0c54e251935b7bf6c2529a72",
+  "asar_entrada_sha256_admitidos": [
+    "becdfec4e727081239e5cc4cffde44097d25afbad87d6ff763b40f8fdf526716",
+    "a6ce4580f945fb0752a4dd3181e68f7716ea337c79ccd8fe69d6bc87193b85b8"
+  ],
+  "asar_salida_sha256": "a47ee184cfad6296cf13fc759e2c0824797f2d0be6b2b34fa88e7b57434b0ef1",
+  "archivos": {
+    "main.js": "9b57bb5022d4f37de67581a665ea23267516ae57e61aeb29fc0ff64727854fc0",
+    "src/acceso.html": "423c90782bfdd2108ef3746163ad8464ecf12c120f878376fa0499d443ec5ab6",
+    "src/acceso_desktop.js": "66df17b4b5f047b2623c5dd7d5aca43fa60afdb8121df2fd7c4438abe56538ea",
+    "src/acceso_preload.js": "034a391c096326607b6b9fbf5b125e80518f7be3cc2c94937ac4d55c4001bdd9",
+    "src/acceso_ui.js": "594d9ab283b80e2b74c544a3bb7d53a24d7cd575c79e0b08dc9418e9d2e265ae",
+    "src/acceso_ventana.js": "71323e60aee1df6dd19377bd3e81af1dc050ec1b01e29daaba3916df1c74122d",
+    "src/atlas_viajes.html": "557efdc1dd13beaf2bfd832a303b0796404ff5075011249804372052843bcb11",
+    "src/b1_ficha_consulta.js": "7349e384797b2deff0913e01e600fd3bc847574720d1635e5c61d883f2a83265",
+    "src/empresa_desktop.js": "60857a6164390a9e4a295f8c1fd896ca56735c22bff01c716f60e827ab986837",
+    "src/identidad_desktop.js": "9c32a979a7328f51ee21c4a3dc4230fa1ac7286c452ce8634b44c5536169222c",
+    "src/ingreso_empresa.js": "ea59f58be21a14362e943f1ece1348e6eb75d72332102f24ffd2a5bc229ebf25",
+    "src/operacion_desktop.js": "0a1ea6bc3aabb7ce34545b50263f8aa0a4b13e9e2c410749eadc318f62ec2804",
+    "src/sesion_acceso_main.js": "d84074836beaa66e23dd7f079a72d164e4209ef58b474f6859bcf19ca94f4821"
+  },
+  "contenido_equivalente_a": "app.asar 56FFA2E3 de electron-builder (validado empaquetado 13/13): mismos 3771 archivos byte a byte; consulta_python.py desempaquetado sin cambios"
+}
