@@ -87,7 +87,7 @@ def replicar_drive(desde, hacia) -> None:
 
 
 def secretos_en_disco(raiz: Path) -> list[str]:
-    claves = [c.encode() for c in (CLAVE_PROPIETARIO, CLAVE_ADMIN, CLAVE_ADMIN2)]
+    claves = [c.encode() for c in (CLAVE_PROPIETARIO, CLAVE_ADMIN, CLAVE_ADMIN2, "Prueba-Supervisor-2026", "Prueba-Supervisora-2026")]
     hallados = []
     for p in raiz.rglob("*"):
         if p.is_file() and p.stat().st_size < 50_000_000:
@@ -130,7 +130,7 @@ def main() -> int:
         codigo, r, salida = asistente(casa, "estado", asar=asar_con)
         v.registrar("estado: sin registro, sin propietario, sin exigencia", codigo == 0 and r and not r["registro_existe"]
                     and not r["plataforma_existe"] and r["exigir_identidad"] is False and r["escritor_cloud"]
-                    and r["registro"].lower().startswith(str(casa.L).lower()), r or salida)
+                    and r["registro"].lower().startswith(str(casa.D).lower()), r or salida)
 
         # ------------------------------------------------ 1. preparar en CASA
         codigo, r, salida = asistente(casa, "preparar", entrada=["corta", CLAVE_PROPIETARIO, CLAVE_PROPIETARIO,
@@ -160,8 +160,8 @@ def main() -> int:
         replicar_drive(casa, oficina)
         codigo, r, salida = oficina.pull()
         v.registrar("PULL real de OFICINA (código 0) alinea su raíz de trabajo desde Cloud", codigo == 0, (r or {}).get("resultado") if r else salida)
-        v.registrar("OFICINA: el mismo registro en su raíz de trabajo, sin configurarlo",
-                    vi.sha(oficina.L / REGISTRO) == worker.vigentes().get(REGISTRO), vi.sha(oficina.L / REGISTRO))
+        v.registrar("OFICINA lee el registro confirmado (Drive), sin configurar nada en el equipo",
+                    vi.sha(oficina.D / REGISTRO) == worker.vigentes().get(REGISTRO), vi.sha(oficina.D / REGISTRO))
         codigo, r, _ = asistente(oficina, "verificar", "--usuario", ADMIN, entrada=[CLAVE_ADMIN])
         v.registrar("OFICINA acepta la contraseña de admin.mbt definida en CASA", codigo == 0 and r and r["rol"] == "administrador_empresa", r)
         codigo, r, _ = asistente(oficina, "verificar", "--usuario", ADMIN, entrada=["Otra-Clave-Erronea-1"])
@@ -210,7 +210,7 @@ def main() -> int:
         replicar_drive(casa, oficina)
         codigo, r, salida = oficina.pull()
         v.registrar("PULL real de OFICINA con la exigencia: código 0", codigo == 0, salida[-300:] if codigo else None)
-        reg_oficina = registro(oficina.L)
+        reg_oficina = registro(oficina.D)
         v.registrar("OFICINA recibe la exigencia y el supervisor por la custodia", reg_oficina["exigir_identidad"] is True
                     and any(u["usuario"] == "luis.sup" for u in reg_oficina["usuarios"]), [u["usuario"] for u in reg_oficina["usuarios"]])
         codigo, r, _ = motor(oficina, "b1_consulta_cli.py", "--help")
@@ -221,6 +221,16 @@ def main() -> int:
         sesion_oficina = (r or {}).get("sesion")
         codigo2, _r2, _ = motor(oficina, "b1_consulta_cli.py", "--help", sesion=sesion_oficina)
         v.registrar("OFICINA: admin.mbt ingresa con la misma contraseña y opera", codigo == 0 and codigo2 == 0, (codigo, codigo2))
+        worker.avanzar(11 * 60)  # prioridad del último escritor (CASA) en el lease: 10 min
+        codigo, r, _ = motor(oficina, "usuarios_atlas.py", "crear", "--usuario", "ana.sup", "--nombre", "Ana", "--rol",
+                             "supervisor", sesion=sesion_oficina, entrada="Prueba-Supervisora-2026\n")
+        usuarios_cloud = json.loads(__import__("validar_pull").descargar(worker, worker.vigentes()[REGISTRO]))["usuarios"]
+        v.registrar("OFICINA escribe con su escritor oficial (turno alineado con Cloud): conserva luis.sup y agrega ana.sup",
+                    codigo == 0 and {u["usuario"] for u in usuarios_cloud} >= {ADMIN, "luis.sup", "ana.sup"}, r)
+        replicar_drive(oficina, casa)
+        codigo, r, _ = motor(casa, "usuarios_atlas.py", "iniciar-sesion", "--usuario", "ana.sup", entrada="Prueba-Supervisora-2026\n")
+        v.registrar("CASA reconoce a ana.sup (creada en OFICINA) en cuanto Drive la recibe", codigo == 0 and r and r.get("rol") == "supervisor",
+                    {k: x for k, x in (r or {}).items() if k != "sesion"})
         codigo, r, _ = motor(casa, "usuarios_atlas.py", "cerrar-sesion", sesion=sesion_admin)
         codigo2, r2, _ = motor(casa, "b1_consulta_cli.py", "--help", sesion=sesion_admin)
         v.registrar("Cerrar sesión revoca en el acto (la misma sesión → 77)", codigo == 0 and r.get("cerrada") is True and codigo2 == 77, r2)
@@ -245,9 +255,12 @@ def main() -> int:
         codigo, r, _ = oficina.pull()
         codigo2, _r, _ = motor(oficina, "b1_consulta_cli.py", "--help")
         v.registrar("OFICINA vuelve a operar sin sesión tras recibir la desactivación", codigo == 0 and codigo2 == 0, (codigo, codigo2))
+        sesion_dir = casa.local / "Atlas" / "identidad" / "sesiones"
+        v.registrar("CASA y OFICINA: Drive coherente y registro idéntico al confirmado",
+                    vi.sha(casa.D / REGISTRO) == vi.sha(oficina.D / REGISTRO) == worker.vigentes().get(REGISTRO))
 
         # ------------------------------------------------ 7. secretos
-        hallados = secretos_en_disco(v.MUNDO)
+        hallados = [h for pc in (casa, oficina) for d in ("Drive", "Trabajo", "local") for h in secretos_en_disco(pc.dir / d)]
         v.registrar("Ninguna contraseña en disco (raíces, Drive, LOCALAPPDATA, logs, custodia local)", hallados == [], hallados)
         sesiones = list((casa.local / "Atlas" / "identidad" / "sesiones").glob("*.json"))
         v.registrar("Sesiones en disco sólo como huella sha256 (64 hex)", all(len(p.stem) == 64 for p in sesiones), len(sesiones))

@@ -124,10 +124,10 @@ def contexto() -> ae.ContextoEmpresa:
 
 
 def raiz_operativa(raiz) -> Path:
-    """Raíz en que el Motor lee y escribe (P0.3.1): la de TRABAJO cuando ``raiz``
-    es la publicada (Drive). El registro se escribe con el escritor oficial en la
-    de trabajo, llega a Cloud al confirmar y de ahí a Drive y al otro equipo; la
-    puerta lo lee en la misma raíz en que se escribe. Sin configuración, ``raiz``."""
+    """Raíz en que el Motor ESCRIBE (P0.3.1): la de TRABAJO cuando ``raiz`` es la
+    publicada (Drive). Bajo el escritor oficial está alineada con Cloud; lo
+    escrito se custodia al cerrar el turno y Drive lo recibe confirmado. Sin
+    configuración, ``raiz``."""
     from atlas_core.raiz_publicada import operativa
     return Path(operativa(Path(raiz)))
 
@@ -141,12 +141,31 @@ def _raiz_publicada(raiz) -> Path:
     return Path(raiz)
 
 
+def _rutas_registro(raiz) -> tuple[Path, Path]:
+    """(lectura, escritura) del registro de la raíz ``raiz`` (publicada o de trabajo).
+
+    Se LEE en la publicada: Drive recibe sólo lo confirmado en Cloud y es la misma
+    en CASA y en OFICINA. La de trabajo de un equipo sólo se alinea cuando ese
+    equipo toma el turno, así que leerla dejaría a OFICINA con usuarios o
+    revocaciones atrasados. Si la publicada aún no tiene registro, la de trabajo.
+    Se ESCRIBE en la de trabajo, bajo el escritor oficial (ver ``_con_escritor``)."""
+    trabajo = raiz_operativa(raiz)
+    escritura = trabajo.joinpath(*RUTA_REGISTRO)
+    publicada = _raiz_publicada(trabajo).joinpath(*RUTA_REGISTRO)
+    return (publicada if publicada.is_file() or not escritura.is_file() else escritura), escritura
+
+
 def ruta_registro(ctx: ae.ContextoEmpresa) -> Path:
-    return raiz_operativa(ctx.raiz).joinpath(*RUTA_REGISTRO)
+    return _rutas_registro(ctx.raiz)[0]
+
+
+def _ruta_escritura(ctx: ae.ContextoEmpresa) -> Path:
+    return _rutas_registro(ctx.raiz)[1]
 
 
 def _catalogos(ctx: ae.ContextoEmpresa) -> Path:
-    return raiz_operativa(ctx.raiz) / "catalogos_privados"
+    """Catálogos para LEER cuentas Mobile (mismo criterio que el registro)."""
+    return ruta_registro(ctx).parent
 
 
 def ruta_plataforma(ctx: ae.ContextoEmpresa) -> Path:
@@ -169,9 +188,9 @@ def _vacio(ctx: ae.ContextoEmpresa) -> dict:
     return {"version": 1, "empresa_id": ctx.empresa_id, "exigir_identidad": False, "usuarios": [], "auditoria": []}
 
 
-def leer_registro(ctx: ae.ContextoEmpresa) -> dict:
+def leer_registro(ctx: ae.ContextoEmpresa, ruta: Path | None = None) -> dict:
     """Registro de ESTA empresa. Ilegible o de otra empresa: error (nunca "vacío")."""
-    ruta = ruta_registro(ctx)
+    ruta = ruta or ruta_registro(ctx)
     try:
         registro = json.loads(ruta.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
@@ -398,10 +417,12 @@ def _con_escritor(ctx: ae.ContextoEmpresa, cambio, *, espera: float = 150.0, int
             if not getattr(escritor, "ocupado", False) or time.monotonic() >= limite:
                 raise ErrorIdentidad(getattr(escritor, "motivo", "") or "ESCRITOR_OCUPADO", "no se escribió nada")
             time.sleep(intervalo)
-        nuevo, resultado = cambio(leer_registro(ctx))
+        # Bajo el turno la raíz de trabajo está alineada con Cloud: se relee ahí.
+        destino = _ruta_escritura(ctx)
+        nuevo, resultado = cambio(leer_registro(ctx, destino))
         if not escritor.vigente:
             raise ErrorIdentidad("ESCRITOR_PERDIDO", "no se escribió nada")
-        escribir_json_atomico(ruta_registro(ctx), nuevo)
+        escribir_json_atomico(destino, nuevo)
     return resultado
 
 
@@ -541,7 +562,7 @@ def fijar_chofer_activo(usuario: str, activo: bool, *, sesion: dict | None = Non
     sesion = exigir(GESTIONAR, sesion)
     ctx = contexto()
     from atlas_core.almacenamiento_portable import escribir_json_atomico
-    ruta = _catalogos(ctx) / "usuarios_mobile.json"
+    ruta = _ruta_escritura(ctx).parent / "usuarios_mobile.json"
     escritor = _escritor(raiz_operativa(ctx.raiz))
     if escritor is None:
         raise ErrorIdentidad("SIN_ESCRITOR", "falta la credencial Motor de la empresa")
@@ -636,7 +657,7 @@ def entrar_proceso(ctx: ae.ContextoEmpresa | None = None) -> None:
     global _sesion_proceso
     if ctx is None:  # MBT sin otras empresas: sólo un stat del registro, como hoy la guarda
         from atlas_core.almacenamiento_portable import resolver_raiz_atlas
-        if not raiz_operativa(resolver_raiz_atlas()).joinpath(*RUTA_REGISTRO).is_file():
+        if not any(r.is_file() for r in _rutas_registro(resolver_raiz_atlas())):
             return
     try:
         ctx = ctx or contexto()
