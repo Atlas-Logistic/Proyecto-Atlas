@@ -2286,7 +2286,8 @@ def _plan_documento_corregir_chofer(ctx: _Contexto, p: dict) -> Plan:
         consecuencias=[
             "La identidad se toma exclusivamente del catálogo activo y coincide por nombre y RUT.",
             "La lectura documental previa se conserva en el ledger de auditoría.",
-            "Sólo se revalidan esta guía y las guías de su viaje; no se reconcilia la bandeja global ni se regenera el reporte.",
+            "Sólo se revalidan esta guía y las guías de su viaje; no se reconcilia la bandeja global.",
+            "Se regenera el reporte para que el viaje muestre el chofer y el RUT confirmados.",
         ],
         revalidaciones=["MANTENIMIENTO_FOCAL_GUIAS_DEL_VIAJE"],
         archivos=("dataset", "ledger_decisiones"),
@@ -2325,7 +2326,11 @@ def _aplicar_documento_corregir_chofer(ctx: _Contexto, p: dict, plan: Plan, acto
                 "valor_corregido": cambios[campo]["despues"], "referencia": str(p.get("referencia", "")),
             })
         escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
-    return {"despues": valores, "guias_revalidar": list(plan.datos["guias_viaje"])}
+    # P0 04/12/2026 (transporte 0000373363): sin regenerar el reporte, el viaje
+    # que lee Desktop seguía con el RUT y los motivos anteriores
+    # (CONFLICTO_RUT_CHOFER, documento en revisión) aunque el dataset ya tenía
+    # la identidad confirmada. En un lote de ficha se regenera UNA vez.
+    return {"despues": valores, "guias_revalidar": list(plan.datos["guias_viaje"]), "regenerar_reporte": True}
 
 
 def _plan_documento_destino_operacional(ctx: _Contexto, p: dict) -> Plan:

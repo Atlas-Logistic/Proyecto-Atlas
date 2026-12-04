@@ -185,7 +185,9 @@ def test_corregir_identidad_documental_chofer_activa_es_focal_y_auditable(entorn
     assert (filas["500001.jpeg"]["chofer"], filas["500001.jpeg"]["rut_chofer"]) == ("LUIS REYES", "12.345.678-5")
     assert filas["500002.jpeg"]["chofer"] == "LUIS REYES"  # no fue modificado
     assert forzadas == [{"500001", "500002"}]
-    assert resultado["reconciliacion"] is None and resultado["revalidacion"]["reporte"] is None
+    # Sin reconciliación global; el reporte sí se regenera (P0 04/12/2026:
+    # sin él, el viaje de Desktop seguía con el RUT y los motivos anteriores).
+    assert resultado["reconciliacion"] is None and resultado["revalidacion"]["reporte"]["regenerado"] is True
     assert _sha(entorno["actual"] / "decisiones_pendientes.json") == bandeja_antes
     aplicaciones = json.loads((entorno["actual"] / "decisiones_aplicadas.json").read_text(encoding="utf-8"))["aplicaciones"]
     correcciones = [a for a in aplicaciones if a["accion"] == "CORREGIR_IDENTIDAD_CHOFER"]

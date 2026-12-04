@@ -79,6 +79,21 @@ def _valores_unicos(valores: Iterable[str]) -> list[str]:
     return sorted(unicos.values(), key=_clave_normalizada)
 
 
+def _valores_unicos_rut(valores: Iterable[str]) -> list[str]:
+    """Como `_valores_unicos`, con la misma clave que `_valores_compatibles_rut`:
+    puntos, guion y mayúscula del DV son formato. Sin esto «15454297-3» (OCR)
+    y «15.454.297-3» (catálogo, corrección humana) se publicaban como dos RUT
+    en un viaje sin conflicto (P0 04/12/2026, transporte 0000373363). Entre
+    formas equivalentes se publica la menor por `_clave_normalizada` (la con
+    puntos, la del catálogo), sin depender del orden de las guías."""
+    unicos: dict[str, str] = {}
+    for valor in valores:
+        if _valor_presente(valor):
+            clave, texto = normalizar_rut(valor) or _clave_normalizada(valor), str(valor).strip()
+            unicos[clave] = min(unicos.get(clave, texto), texto, key=_clave_normalizada)
+    return sorted(unicos.values(), key=_clave_normalizada)
+
+
 def _valores_compatibles(valores: Iterable[str]) -> bool:
     return len({_clave_normalizada(v) for v in valores if _valor_presente(v)}) <= 1
 
@@ -512,7 +527,7 @@ class Viaje:
 
     @property
     def ruts_chofer(self) -> list[str]:
-        return _valores_unicos(d.rut_chofer for d in self.documentos)
+        return _valores_unicos_rut(d.rut_chofer for d in self.documentos)
 
     @property
     def patentes_tracto(self) -> list[str]:
