@@ -69,3 +69,11 @@ inventario posterior solo mostro el bucket y la D1 productivos previamente
 existentes. La version desplegada del Worker productivo fue
 818dd464-663a-4c14-94e3-bc9f22a3048d antes y despues. Esta comprobacion es de
 recursos y despliegue; no inspecciona ni modifica el contenido productivo.
+
+La sesion OAuth del perfil aislado se cerro mediante `wrangler logout`, que
+solicito la revocacion del refresh token y elimino el archivo de credenciales.
+No se verifico independientemente el estado remoto del token de acceso despues
+del cierre. La eliminacion recursiva local de `C:/t/ac412` fue bloqueada por
+la politica automatica: esa carpeta con copias y registros privados conserva
+su ACL restringida y requiere eliminacion manual. Los secretos de aplicacion
+quedaron sin Workers activos al eliminar estos recursos de prueba.
