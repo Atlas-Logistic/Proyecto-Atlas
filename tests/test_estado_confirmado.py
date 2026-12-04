@@ -95,7 +95,10 @@ class CloudFalsa:
                 salida[r] = (s, v)
         return salida
 
-    def crudo(self, _cliente, huella, *, method, data=None, lease_token=""):
+    def crudo(self, _cliente, huella, *, method, data=None, lease_token="", comprimido=False):
+        if comprimido:
+            import gzip
+            data = gzip.decompress(data)
         if method == "PUT":
             assert self._vigente(lease_token) and sha(data) == huella
             self.objetos[huella] = bytes(data)
