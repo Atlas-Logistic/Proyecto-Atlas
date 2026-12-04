@@ -85,7 +85,12 @@ _GRUPOS = {
                 "importar_base_local_osm reconciliar_estado_derivado",
     GESTIONAR: "alta_chofer_mobile alta_mobile_lote crear_usuario_mobile migrar_usuario_mobile_cloud",
     SISTEMA: "sincronizar_mobile_cloud sincronizar_mobile servidor_mobile mantener_pendientes_tecnicos registrar_credencial "
-             "alta_empresa atlas_core.alta_empresa atlas_core.estado_confirmado atlas_core.autorizacion_pull usuarios_atlas",
+             "alta_empresa atlas_core.alta_empresa atlas_core.estado_confirmado atlas_core.autorizacion_pull usuarios_atlas "
+             # Lanzados por el arranque y el PULL sin usuario (iniciar_atlas.ps1, pull_pc_nuevo.ps1 ejecuta
+             # atlas_core\autorizacion_pull.py como archivo) y workers OCR hijos de otro proceso del Motor.
+             "actualizar_atlas autorizacion_pull easyocr_worker paddleocr_worker rapidocr_worker "
+             # El asistente decide por acción con las sesiones que abre (como usuarios_atlas).
+             "activacion_identidad_mbt",
 }
 CAPACIDADES: dict[str, str] = {
     (nombre if "." in nombre else nombre + ".py"): permiso
@@ -118,12 +123,37 @@ def contexto() -> ae.ContextoEmpresa:
     return ae.contexto_desde_entorno()
 
 
+def raiz_operativa(raiz) -> Path:
+    """Raíz en que el Motor lee y escribe (P0.3.1): la de TRABAJO cuando ``raiz``
+    es la publicada (Drive). El registro se escribe con el escritor oficial en la
+    de trabajo, llega a Cloud al confirmar y de ahí a Drive y al otro equipo; la
+    puerta lo lee en la misma raíz en que se escribe. Sin configuración, ``raiz``."""
+    from atlas_core.raiz_publicada import operativa
+    return Path(operativa(Path(raiz)))
+
+
+def _raiz_publicada(raiz) -> Path:
+    """Inversa de :func:`raiz_operativa`: la raíz compartida (Drive) de esta."""
+    from atlas_core.raiz_publicada import configuracion, misma_ruta
+    c = configuracion()
+    if c and misma_ruta(c["raiz_trabajo"], raiz):
+        return Path(c["raiz_publicada"])
+    return Path(raiz)
+
+
 def ruta_registro(ctx: ae.ContextoEmpresa) -> Path:
-    return ctx.raiz.joinpath(*RUTA_REGISTRO)
+    return raiz_operativa(ctx.raiz).joinpath(*RUTA_REGISTRO)
+
+
+def _catalogos(ctx: ae.ContextoEmpresa) -> Path:
+    return raiz_operativa(ctx.raiz) / "catalogos_privados"
 
 
 def ruta_plataforma(ctx: ae.ContextoEmpresa) -> Path:
-    return Path(ctx.raiz_mbt).parent / CARPETA_PLATAFORMA / ARCHIVO_PLATAFORMA
+    """Registro del propietario de Atlas, fuera de toda empresa y junto a la raíz
+    COMPARTIDA (Drive): el mismo en CASA y en OFICINA aunque el proceso opere en
+    la raíz de trabajo local (P0.3.1)."""
+    return _raiz_publicada(ctx.raiz_mbt).parent / CARPETA_PLATAFORMA / ARCHIVO_PLATAFORMA
 
 
 def _local_plataforma() -> Path:
@@ -176,7 +206,7 @@ def _cuenta(registro: dict, usuario: str) -> dict | None:
 
 def _cuenta_chofer(ctx: ae.ContextoEmpresa, usuario: str) -> dict | None:
     try:
-        cuentas = json.loads(ctx.catalogos().joinpath("usuarios_mobile.json").read_text(encoding="utf-8-sig")).get("usuarios", {})
+        cuentas = json.loads(_catalogos(ctx).joinpath("usuarios_mobile.json").read_text(encoding="utf-8-sig")).get("usuarios", {})
     except (OSError, ValueError):
         return None
     cuenta = cuentas.get(str(usuario or "").strip())
@@ -359,7 +389,7 @@ def _con_escritor(ctx: ae.ContextoEmpresa, cambio, *, espera: float = 150.0, int
     lease Cloud + custodia (que confirma el registro al cerrar). ``cambio`` recibe el
     registro releído bajo el escritor y devuelve (nuevo, resultado)."""
     from atlas_core.almacenamiento_portable import escribir_json_atomico
-    escritor = _escritor(ctx.raiz)
+    escritor = _escritor(raiz_operativa(ctx.raiz))
     if escritor is None:
         raise ErrorIdentidad("SIN_ESCRITOR", "falta la credencial Motor de la empresa")
     limite = time.monotonic() + espera
@@ -481,7 +511,7 @@ def listar_usuarios(*, sesion: dict | None = None) -> list[dict]:
     if tiene(sesion, GESTIONAR):
         choferes = []
         try:
-            cuentas = json.loads(ctx.catalogos().joinpath("usuarios_mobile.json").read_text(encoding="utf-8-sig")).get("usuarios", {})
+            cuentas = json.loads(_catalogos(ctx).joinpath("usuarios_mobile.json").read_text(encoding="utf-8-sig")).get("usuarios", {})
             choferes = [{"usuario": u, "rol": ROL_CHOFER, "activo": c.get("activo", True) is not False}
                         for u, c in sorted(cuentas.items()) if isinstance(c, dict)]
         except (OSError, ValueError):
@@ -511,8 +541,8 @@ def fijar_chofer_activo(usuario: str, activo: bool, *, sesion: dict | None = Non
     sesion = exigir(GESTIONAR, sesion)
     ctx = contexto()
     from atlas_core.almacenamiento_portable import escribir_json_atomico
-    ruta = ctx.catalogos() / "usuarios_mobile.json"
-    escritor = _escritor(ctx.raiz)
+    ruta = _catalogos(ctx) / "usuarios_mobile.json"
+    escritor = _escritor(raiz_operativa(ctx.raiz))
     if escritor is None:
         raise ErrorIdentidad("SIN_ESCRITOR", "falta la credencial Motor de la empresa")
     with escritor:
@@ -606,7 +636,7 @@ def entrar_proceso(ctx: ae.ContextoEmpresa | None = None) -> None:
     global _sesion_proceso
     if ctx is None:  # MBT sin otras empresas: sólo un stat del registro, como hoy la guarda
         from atlas_core.almacenamiento_portable import resolver_raiz_atlas
-        if not Path(resolver_raiz_atlas()).joinpath(*RUTA_REGISTRO).is_file():
+        if not raiz_operativa(resolver_raiz_atlas()).joinpath(*RUTA_REGISTRO).is_file():
             return
     try:
         ctx = ctx or contexto()

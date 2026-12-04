@@ -20,6 +20,16 @@ def test_todo_punto_de_entrada_del_motor_esta_clasificado():
     assert scripts - set(idn.CAPACIDADES) == set()
 
 
+def test_procesos_desatendidos_lanzados_como_archivo_no_piden_sesion():
+    """Con la exigencia activa, el arranque (actualizar_atlas), el PULL (autorizacion_pull.py como archivo)
+    y los workers OCR hijos deben seguir funcionando sin usuario: si quedaran sin clasificar se negarían (77)."""
+    for nombre in ("actualizar_atlas.py", "autorizacion_pull.py", "easyocr_worker.py", "paddleocr_worker.py",
+                   "rapidocr_worker.py", "sincronizar_mobile_cloud.py"):
+        assert idn.CAPACIDADES.get(nombre) == idn.SISTEMA, nombre
+    lanzados = {p.name for p in (MOTOR / "atlas_core").glob("*_worker.py")}
+    assert lanzados - set(idn.CAPACIDADES) == set()
+
+
 @pytest.mark.parametrize("argv, esperado", [
     (["python", "-B", "b1_consulta_cli.py", "--texto", "x"], "b1_consulta_cli.py"),
     (["python", "-B", "-m", "atlas_core.estado_confirmado", "--sembrar"], "atlas_core.estado_confirmado"),
