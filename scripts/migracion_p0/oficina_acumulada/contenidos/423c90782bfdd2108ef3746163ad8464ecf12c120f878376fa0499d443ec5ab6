@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'">
+  <title>Atlas — Acceso</title>
+  <style>
+    :root { color-scheme: light; --fondo: #f6f4ef; --tinta: #1f2a2e; --suave: #5b6a70; --borde: #cfd6d3; --acento: #1d5c63; --error: #a33a2c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--fondo); color: var(--tinta); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+    main { width: 340px; }
+    h1 { margin: 0 0 4px; font-size: 26px; letter-spacing: .02em; }
+    p.sub { margin: 0 0 24px; color: var(--suave); }
+    label { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 13px; }
+    select, input { width: 100%; padding: 9px 10px; border: 1px solid var(--borde); border-radius: 6px; background: #fff; color: inherit; font: inherit; }
+    select:focus, input:focus { outline: 2px solid var(--acento); outline-offset: 1px; }
+    button { margin-top: 22px; width: 100%; padding: 10px; border: 0; border-radius: 6px; background: var(--acento); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    #mensaje { min-height: 22px; margin-top: 14px; color: var(--error); font-size: 13px; }
+    #mensaje.ok { color: var(--acento); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Atlas</h1>
+    <p class="sub">Ingrese con su usuario de la empresa.</p>
+    <form id="formulario" autocomplete="off">
+      <label for="empresa">Empresa</label>
+      <select id="empresa" required></select>
+      <label for="usuario">Usuario</label>
+      <input id="usuario" required maxlength="40" spellcheck="false" autocapitalize="off">
+      <label for="contrasena">Contraseña</label>
+      <input id="contrasena" type="password" required maxlength="200">
+      <button id="ingresar" type="submit">Ingresar</button>
+      <div id="mensaje" role="alert"></div>
+    </form>
+  </main>
+  <script src="acceso_ui.js"></script>
+</body>
+</html>

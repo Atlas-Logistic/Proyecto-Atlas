@@ -1,0 +1,440 @@
+'use strict';
+// INCIDENCIAS DOCUMENTALES V2 -- vista humana de control de calidad
+// documental. Sólo lectura (el único escritor es Motor). Nunca mezcla
+// problemas de OCR/calidad -- este módulo sólo muestra lo que ya está
+// en `incidencias_documentales.json`, que por contrato
+// (`atlas_core.incidencias_documentales`) nunca contiene un motivo de
+// calidad de imagen (ver `MOTIVOS_NUNCA_INCIDENCIA` en Motor); los dos
+// códigos de esa lista se filtran igual acá, como segunda capa de
+// seguridad, nunca como el único filtro.
+//
+// Caso real que motivó el bloque: la pestaña técnica (timestamps ISO,
+// enums crudos, JSON) no dejaba claro en segundos qué dato venía mal en
+// la guía de WLADIMIR AGUILAR (RUT documental 55.555.555-5) ni qué usó
+// Atlas en su lugar (26.646.499-1, respaldado por histórico).
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.AtlasIncidenciasDocumentales = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  // Nunca es una Incidencia Documental -- mismos códigos que
+  // `atlas_core.incidencias_documentales.MOTIVOS_NUNCA_INCIDENCIA`.
+  const TIPOS_NUNCA_INCIDENCIA = ['PROBLEMA_DE_LECTURA', 'CALIDAD_DOCUMENTAL_O_IMAGEN'];
+
+  // Valores centinela que Motor usa cuando NO pudo corregir el dato --
+  // nunca se inventa un valor; se muestran como "Pendiente de determinar".
+  const VALORES_PENDIENTES = [
+    'RUT canónico no confirmado -- requiere revisión humana',
+    'número de transporte requerido, no impreso en la guía',
+  ];
+
+  // P0 patentes por asignación vigente (17/11/2026): Motor sustituye sola la
+  // patente distinta o ausente de una guía por la asignada y confirmada del
+  // chofer inequívoco. No es un error de emisión confirmado, pero debe verse:
+  // patente leída, patente aplicada y motivo. Una sustitución que dejó de
+  // aplicar (p. ej. por una decisión humana posterior) llega DESCARTADA y no
+  // se muestra.
+  const TIPO_PATENTE_POR_ASIGNACION = 'PATENTE_CORREGIDA_POR_ASIGNACION';
+  const ORIGEN_ASIGNACION = 'Corrección automática por asignación vigente';
+  const MOTIVOS_PATENTE = {
+    PATENTE_AUSENTE: 'La guía no muestra la patente',
+    PATENTE_DISTINTA: 'La guía muestra otra patente',
+    LECTURA_OCR_CERCANA: 'Lectura OCR distinta de la patente asignada',
+    PATENTE_EN_CAMPO_INTERCAMBIADO: 'La patente estaba en el campo equivocado',
+  };
+
+  function esCorreccionPorAsignacion(incidencia) {
+    return String(incidencia.tipo_incidencia || '') === TIPO_PATENTE_POR_ASIGNACION;
+  }
+
+  function motivoCorreccion(incidencia) {
+    const evidencia = (Array.isArray(incidencia.evidencia) ? incidencia.evidencia : []).map(String);
+    const motivo = evidencia.map((e) => /^MOTIVO:(.+)$/.exec(e)).find(Boolean);
+    return motivo ? (MOTIVOS_PATENTE[motivo[1]] || motivo[1].replace(/_/g, ' ').toLowerCase()) : '';
+  }
+
+  function analizar(contenido) {
+    if (!contenido) return [];
+    let datos;
+    try { datos = typeof contenido === 'string' ? JSON.parse(contenido) : contenido; } catch { return []; }
+    const lista = Array.isArray(datos) ? datos : datos && Array.isArray(datos.incidencias) ? datos.incidencias : [];
+    return lista
+      .filter((x) => x && typeof x === 'object')
+      .filter((x) => !TIPOS_NUNCA_INCIDENCIA.includes(String(x.tipo_incidencia || '')))
+      // Esta pestaña no es una bandeja de OCR: sólo expone discrepancias
+      // comprobadas explícitamente sobre el documento original, más las
+      // correcciones automáticas de patente por asignación vigente.
+      .filter((x) => String(x.clasificacion || '') === 'DOCUMENTAL_CONFIRMADA'
+        || (esCorreccionPorAsignacion(x) && String(x.estado || '') !== 'DESCARTADA'));
+  }
+
+  function normalizar(valor) {
+    return String(valor || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  }
+
+  // ---- Sección 5: categorías operacionales -- keyword sobre el campo
+  // real, nunca una taxonomía nueva y cerrada. ----
+  const CATEGORIAS = ['Datos del chofer', 'Cliente', 'Obra/destino', 'Vehículo/patente', 'Dirección', 'Horario/fecha', 'Peso/material', 'Otros'];
+
+  function categoriaDeCampo(campo) {
+    const c = normalizar(campo);
+    if (c.includes('chofer')) return 'Datos del chofer';
+    if (c.includes('cliente') || c.includes('razon social') || c.includes('razon_social')) return 'Cliente';
+    if (c.includes('obra') || c.includes('destino')) return 'Obra/destino';
+    if (c.includes('patente') || c.includes('vehiculo') || c.includes('transportista')) return 'Vehículo/patente';
+    if (c.includes('direccion') || c.includes('comuna')) return 'Dirección';
+    if (c.includes('hora') || c.includes('fecha')) return 'Horario/fecha';
+    if (c.includes('peso') || c.includes('material')) return 'Peso/material';
+    return 'Otros';
+  }
+
+  function origenProblema(incidencia) {
+    if (esCorreccionPorAsignacion(incidencia)) return ORIGEN_ASIGNACION;
+    const clasificacion = String(incidencia.clasificacion || 'NO_VERIFICABLE').trim();
+    if (clasificacion === 'DOCUMENTAL_CONFIRMADA') return 'Error confirmado en emisión';
+    if (clasificacion === 'ATLAS_LECTURA_INCIERTA' || clasificacion === 'ATLAS_EXTRACCION_ERRONEA') {
+      return 'Problema de lectura de Atlas';
+    }
+    return 'No se pudo verificar';
+  }
+
+  // ---- Sección 2: título humano -- patrón general, no hardcodea sólo
+  // Wladimir. Un tipo nuevo que no esté en el mapa igual se traduce,
+  // usando el campo real (nunca muestra el enum crudo). ----
+  const SUBTITULOS_POR_TIPO = {
+    RUT_DOCUMENTAL_INVALIDO: 'RUT del chofer incorrecto',
+    IDENTIDAD_CLIENTE_INCONSISTENTE: 'Identidad del cliente inconsistente',
+    TRANSPORTE_AUSENTE_DOCUMENTAL: 'Número de transporte no impreso en la guía',
+    PATENTE_DOCUMENTAL_INCORRECTA: 'Patente incorrecta',
+    RUT_NO_CORRESPONDE_A_RAZON_SOCIAL: 'RUT no corresponde a la razón social',
+    DIRECCION_NO_CORRESPONDE_A_ENTIDAD: 'Dirección no corresponde a la entidad',
+    OBRA_DOCUMENTAL_INCONSISTENTE: 'Obra inconsistente',
+    COMUNA_DOCUMENTAL_INCORRECTA: 'Comuna incorrecta',
+    TRANSPORTISTA_DOCUMENTAL_INCORRECTO: 'Transportista incorrecto',
+    HORA_DOCUMENTAL_INCONSISTENTE: 'Hora inconsistente',
+    // Patente o RUT impreso por AZA distinto del equipo/chofer vigente.
+    ERROR_DOCUMENTAL_AZA: 'Error documental AZA',
+    PATENTE_CORREGIDA_POR_ASIGNACION: 'Patente reemplazada por la asignada al chofer',
+  };
+  const ENCABEZADOS_POR_ORIGEN = {
+    'Error confirmado en emisión': 'Error confirmado en emisión',
+    'Problema de lectura de Atlas': 'Problema de lectura de Atlas',
+    'No se pudo verificar': 'No se pudo verificar',
+    [ORIGEN_ASIGNACION]: ORIGEN_ASIGNACION,
+  };
+
+  function capitalizar(texto) {
+    const t = String(texto || '').trim();
+    return t ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
+
+  function tituloHumano(incidencia) {
+    const tipo = String(incidencia.tipo_incidencia || '').trim();
+    const encabezado = ENCABEZADOS_POR_ORIGEN[origenProblema(incidencia)];
+    const subtitulo = SUBTITULOS_POR_TIPO[tipo] || `${capitalizar(incidencia.campo)} con un valor documental incorrecto`;
+    return { encabezado, subtitulo };
+  }
+
+  // ---- Sección 7: fuente de corrección -- nunca nombres internos de
+  // funciones. `actor` no vacío es la señal general más fuerte
+  // (confirmación humana), independiente del tipo de incidencia. ----
+  function fuenteHumana(incidencia) {
+    if (String(incidencia.actor || '').trim()) return 'Confirmación humana';
+    const evidencia = (Array.isArray(incidencia.evidencia) ? incidencia.evidencia : []).map(String);
+    if (evidencia.some((e) => e.includes('CORROBORADO_CATALOGO_O_HISTORICO'))) return 'Catálogo confirmado o histórico consistente';
+    if (evidencia.some((e) => e.includes('RUT_EXACTO_COINCIDE'))) return 'Catálogo confirmado';
+    const fuente = String(incidencia.fuente_resolucion || '').trim();
+    if (fuente === 'ASIGNACION_VIGENTE_CONFIRMADA') return 'Asignación vigente confirmada del chofer';
+    if (fuente.startsWith('DETECCION_AUTOMATICA')) return 'Detección automática documental';
+    if (!fuente) return 'Sin fuente registrada';
+    return fuente.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+  }
+
+  // ---- Sección 6: dato usado por Atlas -- nunca inventa; si Motor dejó
+  // un centinela de "no se pudo corregir", se muestra "Pendiente de
+  // determinar". ----
+  function esValorPendiente(valorCanonico) {
+    return VALORES_PENDIENTES.includes(String(valorCanonico || '').trim());
+  }
+
+  function valorMostrado(valorCanonico) {
+    return esValorPendiente(valorCanonico) ? 'Pendiente de determinar' : String(valorCanonico || '—');
+  }
+
+  // ---- Sección 3: entidad afectada -- `contexto` es, por contrato de
+  // Motor, la razón social/cliente del contexto operacional; el nombre
+  // del chofer (cuando corresponde) queda en la evidencia con el
+  // prefijo `CHOFER_IDENTIFICADO_POR_NOMBRE:`. ----
+  function entidadAfectada(incidencia) {
+    const entidades = [];
+    const evidencia = Array.isArray(incidencia.evidencia) ? incidencia.evidencia : [];
+    for (const item of evidencia) {
+      const m = /^CHOFER_IDENTIFICADO_POR_NOMBRE:(.+)$/.exec(String(item || ''));
+      if (m) entidades.push({ etiqueta: 'Chofer', valor: m[1].trim() });
+    }
+    if (String(incidencia.contexto || '').trim()) entidades.push({ etiqueta: 'Cliente', valor: String(incidencia.contexto).trim() });
+    return entidades;
+  }
+
+  // ---- Sección 6/8: fecha limpia -- nunca ISO largo en la vista
+  // principal (el ISO completo queda en "Ver detalles técnicos"). La
+  // tarjeta principal ya no muestra la hora -- no aporta a operación
+  // (Sección 6, Bloque PULIDO OPERACIONAL); `formatearFechaHora` queda
+  // disponible como utilidad general si algún llamador la necesitara. ----
+  const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  function formatearFecha(fechaIso) {
+    if (!fechaIso) return '—';
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return String(fechaIso);
+    return `${fecha.getDate()} ${MESES[fecha.getMonth()]} ${fecha.getFullYear()}`;
+  }
+  function formatearFechaHora(fechaIso) {
+    if (!fechaIso) return '—';
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return String(fechaIso);
+    const hh = String(fecha.getHours()).padStart(2, '0');
+    const mm = String(fecha.getMinutes()).padStart(2, '0');
+    return `${formatearFecha(fechaIso)} · ${hh}:${mm}`;
+  }
+
+  const ESTADOS_HUMANOS = { DETECTADA: 'Detectada', CONFIRMADA: 'Confirmada', DESCARTADA: 'Descartada' };
+  function estadoHumano(estado) { return ESTADOS_HUMANOS[estado] || String(estado || '—'); }
+
+  function camposUnicos(incidencias) {
+    return [...new Set(incidencias.map((i) => String(i.campo || '')).filter(Boolean))].sort();
+  }
+
+  function estadosUnicos(incidencias) {
+    return [...new Set(incidencias.map((i) => String(i.estado || '')).filter(Boolean))].sort();
+  }
+
+  // ---- Sección 10: filtros -- período/categoría/campo/estado/texto
+  // libre, sin buscador paralelo (misma lista, sólo filtrada). ----
+  function mismoDiaLocal(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function dentroDePeriodo(fechaIso, periodo, ahora) {
+    if (!periodo || periodo === 'TODO') return true;
+    const fecha = new Date(fechaIso);
+    if (Number.isNaN(fecha.getTime())) return false;
+    if (periodo === 'HOY') return mismoDiaLocal(fecha, ahora);
+    const dias = periodo === '7D' ? 7 : periodo === '30D' ? 30 : null;
+    if (dias === null) return true;
+    return fecha.getTime() >= ahora.getTime() - dias * 24 * 60 * 60 * 1000;
+  }
+
+  function filtrar(incidencias, { campo = '', estado = '', categoria = '', periodo = '', texto = '', ahora = new Date() } = {}) {
+    const consulta = normalizar(texto);
+    return incidencias.filter((incidencia) => {
+      if (campo && String(incidencia.campo || '') !== campo) return false;
+      if (estado && String(incidencia.estado || '') !== estado) return false;
+      if (categoria && categoriaDeCampo(incidencia.campo) !== categoria) return false;
+      if (!dentroDePeriodo(incidencia.fecha_deteccion, periodo, ahora)) return false;
+      if (!consulta) return true;
+      const haystack = [
+        incidencia.numero_guia, incidencia.numero_transporte, incidencia.contexto,
+        incidencia.valor_documental, incidencia.valor_canonico, incidencia.campo,
+        ...entidadAfectada(incidencia).map((e) => e.valor),
+      ].map(normalizar);
+      return haystack.some((v) => v.includes(consulta));
+    });
+  }
+
+  // ---- Sección 11: resumen superior -- métricas compactas, nunca un
+  // dashboard grande. ----
+  function resumenSuperior(incidencias) {
+    const total = incidencias.length;
+    const erroresEmision = incidencias.filter((i) => origenProblema(i) === 'Error confirmado en emisión').length;
+    const pendientes = incidencias.filter((i) => esValorPendiente(i.valor_canonico)).length;
+    const conteo = new Map();
+    for (const i of incidencias) {
+      const cat = categoriaDeCampo(i.campo);
+      conteo.set(cat, (conteo.get(cat) || 0) + 1);
+    }
+    let categoriaMasFrecuente = null, maximo = 0;
+    for (const [cat, n] of conteo) { if (n > maximo) { maximo = n; categoriaMasFrecuente = cat; } }
+    return { total, erroresEmision, pendientes, categoriaMasFrecuente };
+  }
+
+  function renderizarResumen(contenedor, resumen, doc) {
+    contenedor.replaceChildren();
+    const chips = [
+      ['Incidencias mostradas', resumen.total],
+      ['Errores de emisión', resumen.erroresEmision],
+      ['Pendientes de determinar', resumen.pendientes],
+    ];
+    if (resumen.categoriaMasFrecuente) chips.push(['Categoría más frecuente', resumen.categoriaMasFrecuente]);
+    for (const [etiqueta, valor] of chips) {
+      const chip = doc.createElement('div'); chip.className = 'incidencias-resumen-chip';
+      const numero = doc.createElement('span'); numero.className = 'incidencias-resumen-numero'; numero.textContent = String(valor);
+      const nombre = doc.createElement('span'); nombre.className = 'incidencias-resumen-etiqueta'; nombre.textContent = etiqueta;
+      chip.appendChild(numero); chip.appendChild(nombre);
+      contenedor.appendChild(chip);
+    }
+  }
+
+  // ---- Presentación (Secciones 2-3, 9) -- tarjeta legible primero,
+  // detalles técnicos plegados aparte. ----
+  function nodoTexto(doc, tipo, clase, texto) {
+    const nodo = doc.createElement(tipo); nodo.className = clase; nodo.textContent = String(texto ?? '—'); return nodo;
+  }
+
+  function filaDetalle(doc, etiqueta, valor) {
+    const fila = doc.createElement('div'); fila.className = 'incidencia-detalle-fila';
+    fila.appendChild(nodoTexto(doc, 'span', 'incidencia-detalle-etiqueta', etiqueta));
+    fila.appendChild(nodoTexto(doc, 'span', 'incidencia-detalle-valor', valor));
+    return fila;
+  }
+
+  // ---- Sección 4: agrupación visual por viaje -- varias guías del
+  // MISMO transporte con exactamente el mismo error (tipo + campo +
+  // entidad afectada + valor documental + valor canónico) se muestran
+  // como UNA sola tarjeta (caso real: transporte 0000354443, guías
+  // 472238/472239, mismo RUT documental inválido de WLADIMIR AGUILAR).
+  // Nunca borra trazabilidad -- cada incidencia individual se conserva
+  // íntegra dentro del grupo, sólo cambia la presentación. Si falta un
+  // transporte confiable, esa incidencia nunca se agrupa con otra (se
+  // agrupa "sola", con clave `null`) -- nunca se agrupa agresivamente.
+  function claveAgrupacion(incidencia) {
+    const transporte = String(incidencia.numero_transporte || '').trim();
+    if (!transporte || transporte === 'No encontrado') return null;
+    const entidad = entidadAfectada(incidencia).map((e) => `${e.etiqueta}:${e.valor}`).join('|');
+    return [
+      transporte, incidencia.tipo_incidencia, incidencia.campo,
+      entidad, incidencia.valor_documental, incidencia.valor_canonico,
+    ].join('§');
+  }
+
+  function agruparPorViaje(incidencias) {
+    const grupos = [];
+    const porClave = new Map();
+    for (const incidencia of incidencias) {
+      const clave = claveAgrupacion(incidencia);
+      if (clave === null) {
+        grupos.push([incidencia]);
+        continue;
+      }
+      if (porClave.has(clave)) {
+        porClave.get(clave).push(incidencia);
+      } else {
+        const grupo = [incidencia];
+        porClave.set(clave, grupo);
+        grupos.push(grupo);
+      }
+    }
+    return grupos;
+  }
+
+  // "Guía: X" para un caso individual; "N guías afectadas ▾" plegable
+  // (con la lista completa) cuando el grupo tiene más de una.
+  function metaGuias(doc, guias) {
+    if (guias.length <= 1) {
+      return nodoTexto(doc, 'span', 'incidencia-meta-item', `Guía: ${guias[0] || '—'}`);
+    }
+    const detalle = doc.createElement('details'); detalle.className = 'incidencia-meta-guias';
+    detalle.appendChild(nodoTexto(doc, 'summary', '', `${guias.length} guías afectadas`));
+    const lista = doc.createElement('ul');
+    for (const guia of guias) {
+      const li = doc.createElement('li'); li.textContent = guia || '—';
+      lista.appendChild(li);
+    }
+    detalle.appendChild(lista);
+    return detalle;
+  }
+
+  function bloqueDetalleIncidencia(doc, incidencia) {
+    const bloque = doc.createElement('div'); bloque.className = 'incidencia-detalle-guia-bloque';
+    bloque.appendChild(nodoTexto(doc, 'p', 'incidencia-detalle-guia-titulo', `Guía ${incidencia.numero_guia || '—'}`));
+    bloque.appendChild(filaDetalle(doc, 'ID incidencia', incidencia.incidencia_id));
+    bloque.appendChild(filaDetalle(doc, 'Tipo interno', incidencia.tipo_incidencia));
+    bloque.appendChild(filaDetalle(doc, 'N.º transporte', incidencia.numero_transporte));
+    bloque.appendChild(filaDetalle(doc, 'Campo (interno)', incidencia.campo));
+    bloque.appendChild(filaDetalle(doc, 'Estado (interno)', incidencia.estado));
+    bloque.appendChild(filaDetalle(doc, 'Fecha de detección (completa)', incidencia.fecha_deteccion));
+    bloque.appendChild(filaDetalle(doc, 'Fuente de resolución (interna)', incidencia.fuente_resolucion));
+    bloque.appendChild(filaDetalle(doc, 'Actor', incidencia.actor));
+    bloque.appendChild(filaDetalle(doc, 'Decisión asociada', incidencia.decision_id));
+    bloque.appendChild(filaDetalle(doc, 'Evidencia', (Array.isArray(incidencia.evidencia) ? incidencia.evidencia : []).join(' · ') || '—'));
+    return bloque;
+  }
+
+  // `grupo` es siempre un array de 1+ incidencias que comparten
+  // exactamente el mismo error (ver `claveAgrupacion`) -- título,
+  // categoría, origen, contraste de valores y fuente son idénticos
+  // entre todos sus miembros, así que el primero es representativo.
+  function renderizarTarjeta(doc, grupo) {
+    const representante = grupo[0];
+    const { encabezado, subtitulo } = tituloHumano(representante);
+    const categoria = categoriaDeCampo(representante.campo);
+    const origen = origenProblema(representante);
+    const fechaMasTemprana = grupo.map((i) => i.fecha_deteccion).sort()[0];
+
+    const tarjeta = doc.createElement('article'); tarjeta.className = 'incidencia-tarjeta';
+
+    const cabecera = doc.createElement('div'); cabecera.className = 'incidencia-cabecera';
+    cabecera.appendChild(nodoTexto(doc, 'p', 'incidencia-encabezado', encabezado));
+    cabecera.appendChild(nodoTexto(doc, 'h3', 'incidencia-subtitulo', subtitulo));
+    tarjeta.appendChild(cabecera);
+
+    const meta = doc.createElement('div'); meta.className = 'incidencia-meta';
+    meta.appendChild(metaGuias(doc, grupo.map((i) => i.numero_guia)));
+    for (const entidad of entidadAfectada(representante)) {
+      meta.appendChild(nodoTexto(doc, 'span', 'incidencia-meta-item', `${entidad.etiqueta}: ${entidad.valor}`));
+    }
+    tarjeta.appendChild(meta);
+
+    const automatica = esCorreccionPorAsignacion(representante);
+    const contraste = doc.createElement('div'); contraste.className = 'incidencia-contraste';
+    const emitido = doc.createElement('div'); emitido.className = 'incidencia-dato';
+    emitido.appendChild(nodoTexto(doc, 'span', 'incidencia-dato-etiqueta', automatica ? 'Patente leída' : 'Dato emitido'));
+    emitido.appendChild(nodoTexto(doc, 'span', 'incidencia-dato-valor', representante.valor_documental));
+    const usado = doc.createElement('div'); usado.className = 'incidencia-dato incidencia-dato-atlas';
+    usado.appendChild(nodoTexto(doc, 'span', 'incidencia-dato-etiqueta', automatica ? 'Patente aplicada' : 'Dato usado por Atlas'));
+    usado.appendChild(nodoTexto(doc, 'span', 'incidencia-dato-valor', valorMostrado(representante.valor_canonico)));
+    contraste.appendChild(emitido); contraste.appendChild(usado);
+    tarjeta.appendChild(contraste);
+    const motivo = automatica ? motivoCorreccion(representante) : '';
+    if (motivo) tarjeta.appendChild(nodoTexto(doc, 'p', 'incidencia-motivo', `Motivo: ${motivo}`));
+
+    const pie = doc.createElement('div'); pie.className = 'incidencia-pie';
+    pie.appendChild(nodoTexto(doc, 'span', 'incidencia-pie-item', `Categoría: ${categoria}`));
+    pie.appendChild(nodoTexto(doc, 'span', 'incidencia-pie-item', `Origen: ${origen}`));
+    pie.appendChild(nodoTexto(doc, 'span', 'incidencia-pie-item', `Corroborado por: ${fuenteHumana(representante)}`));
+    pie.appendChild(nodoTexto(doc, 'span', 'incidencia-pie-item', `Detectado: ${formatearFecha(fechaMasTemprana)}`));
+    pie.appendChild(nodoTexto(doc, 'span', 'incidencia-estado-badge', estadoHumano(representante.estado)));
+    tarjeta.appendChild(pie);
+
+    const detalles = doc.createElement('details'); detalles.className = 'incidencia-detalles-tecnicos';
+    detalles.appendChild(nodoTexto(doc, 'summary', '', 'Ver detalles técnicos'));
+    const cuerpo = doc.createElement('div'); cuerpo.className = 'incidencia-detalles-cuerpo';
+    for (const incidencia of grupo) cuerpo.appendChild(bloqueDetalleIncidencia(doc, incidencia));
+    detalles.appendChild(cuerpo);
+    tarjeta.appendChild(detalles);
+
+    return tarjeta;
+  }
+
+  function renderizar(contenedor, incidencias, doc, opciones = {}) {
+    contenedor.replaceChildren();
+    if (!incidencias.length) {
+      contenedor.appendChild(nodoTexto(doc, 'p', 'incidencias-vacio', 'Todavía no hay ninguna Incidencia Documental registrada.'));
+      return 0;
+    }
+    const lista = filtrar(incidencias, opciones);
+    if (!lista.length) {
+      contenedor.appendChild(nodoTexto(doc, 'p', 'incidencias-sin-coincidencias', 'Ningún registro coincide con los filtros.'));
+      return 0;
+    }
+    for (const grupo of agruparPorViaje(lista)) contenedor.appendChild(renderizarTarjeta(doc, grupo));
+    return lista.length;
+  }
+
+  return {
+    analizar, filtrar, camposUnicos, estadosUnicos, renderizar,
+    CATEGORIAS, categoriaDeCampo, origenProblema, tituloHumano, fuenteHumana,
+    esValorPendiente, valorMostrado, entidadAfectada, formatearFecha, formatearFechaHora, estadoHumano,
+    resumenSuperior, renderizarResumen, dentroDePeriodo, claveAgrupacion, agruparPorViaje,
+    esCorreccionPorAsignacion, motivoCorreccion, renderizarTarjeta,
+  };
+});

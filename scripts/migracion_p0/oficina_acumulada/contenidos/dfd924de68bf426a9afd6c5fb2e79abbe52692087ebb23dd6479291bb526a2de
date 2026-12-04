@@ -1,0 +1,12 @@
+﻿'use strict';
+const fs = require('fs');
+const path = require('path');
+function descarteActivo(raiz, envio) {
+  const id = String(envio.envio_id || '');
+  if (!/^[A-Za-z0-9_-]{1,100}$/.test(id)) return false;
+  try {
+    const r = JSON.parse(fs.readFileSync(path.join(raiz, 'operacion', 'actual', 'revision_mobile', id + '.json'), 'utf8'));
+    return r.version === 1 && r.envio_id === id && r.imagen_sha256 === envio.imagen_sha256 && Array.isArray(r.eventos) && r.eventos.length > 0 && r.eventos.at(-1).accion === 'DESCARTAR';
+  } catch (_) { return false; }
+}
+module.exports = { descarteActivo };

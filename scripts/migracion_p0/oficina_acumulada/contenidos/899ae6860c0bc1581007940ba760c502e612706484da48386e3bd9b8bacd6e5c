@@ -1,0 +1,44 @@
+/* Estado visible para confirmaciones de corrección. No decide ni modifica datos. */
+(function () {
+  class ProcesamientoCorreccion {
+    constructor(documento) { this.documento = documento; this.activo = false; this.inicio = 0; this.reloj = null; this.etapaActual = ''; this.inicioEtapa = 0; this.duraciones = {}; }
+    montar() {
+      const estilo = this.documento.createElement('style');
+      estilo.textContent = '#procesamiento-correccion{position:fixed;right:24px;bottom:24px;z-index:9999;max-width:360px;padding:14px 16px;border-radius:8px;background:#17324d;color:#fff;box-shadow:0 8px 28px rgba(0,0,0,.25);font:14px system-ui,sans-serif}#procesamiento-correccion strong{display:block}#procesamiento-correccion span{display:block;margin-top:4px;color:#d9e6ef;font-size:12px}';
+      this.documento.head.appendChild(estilo);
+      const caja = this.documento.createElement('section');
+      caja.id = 'procesamiento-correccion'; caja.hidden = true; caja.setAttribute('role', 'status');
+      caja.innerHTML = '<strong id="procesamiento-correccion-etapa"></strong><span id="procesamiento-correccion-tiempo"></span>';
+      this.documento.body.appendChild(caja); this.caja = caja;
+    }
+    textoTiempo() { const s = Math.floor((Date.now() - this.inicio) / 1000); return s ? ` · ${s}s transcurridos` : ' · recién iniciado'; }
+    mostrar(etapa) {
+      if (!this.caja) this.montar(); this.caja.hidden = false;
+      if (this.etapaActual && this.etapaActual !== etapa) this.duraciones[this.etapaActual] = Date.now() - this.inicioEtapa;
+      if (this.etapaActual !== etapa) { this.etapaActual = etapa; this.inicioEtapa = Date.now(); }
+      this.documento.getElementById('procesamiento-correccion-etapa').textContent = etapa;
+      this.documento.getElementById('procesamiento-correccion-tiempo').textContent = this.textoTiempo();
+    }
+    iniciar() {
+      if (this.activo) return false;
+      this.activo = true; this.inicio = Date.now(); this.mostrar('Aplicando cambios');
+      this.reloj = setInterval(() => this.mostrar(this.documento.getElementById('procesamiento-correccion-etapa').textContent), 250);
+      return true;
+    }
+    verificando() { if (this.activo) this.mostrar('Verificando el resultado'); }
+    etapa(codigo) {
+      const nombres = { ESPERANDO_TURNO: 'Esperando turno', APLICANDO_CORRECCIONES: 'Aplicando cambios',
+        ACTUALIZANDO_INFORME: 'Actualizando informe', SINCRONIZANDO_CAMBIOS: 'Sincronizando cambios', VERIFICANDO_RESULTADO: 'Verificando el resultado' };
+      if (this.activo && nombres[codigo]) this.mostrar(nombres[codigo]);
+    }
+    terminar({ ok, pendiente = false, error = '' }) {
+      if (!this.activo) return;
+      clearInterval(this.reloj); this.reloj = null; this.activo = false;
+      if (this.etapaActual) this.duraciones[this.etapaActual] = Date.now() - this.inicioEtapa;
+      try { window.sessionStorage.setItem('atlas.correccion.duraciones', JSON.stringify(this.duraciones)); } catch (_) { /* sólo diagnóstico local */ }
+      this.mostrar(pendiente ? 'Resultado pendiente de verificación' : ok ? 'Cambios confirmados' : (error || 'No se pudieron confirmar los cambios'));
+    }
+  }
+  window.AtlasProcesamientoCorrecciones = new ProcesamientoCorreccion(document);
+  if (window.atlasAPI && window.atlasAPI.onCorreccionProgreso) window.atlasAPI.onCorreccionProgreso((dato) => window.AtlasProcesamientoCorrecciones.etapa(dato && dato.etapa));
+}());

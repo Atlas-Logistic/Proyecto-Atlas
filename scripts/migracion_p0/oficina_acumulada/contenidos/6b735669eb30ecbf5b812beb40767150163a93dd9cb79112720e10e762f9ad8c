@@ -1,0 +1,53 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { estaDentroDeRaiz } = require('./atlas_data_dir');
+
+function sinOperacion(codigo, mensaje) { return { ok: false, codigo, mensaje }; }
+
+function resolverRutaRelativa(raiz, valor) {
+  if (typeof valor !== 'string' || !valor.trim() || path.isAbsolute(valor)) return null;
+  const resuelta = path.resolve(raiz, valor.replaceAll('/', path.sep));
+  return estaDentroDeRaiz(resuelta, raiz) ? resuelta : null;
+}
+
+// Una corrección B1 publica dataset, ledger, bandeja y reporte en pasos: la
+// bandeja cambia antes que el puntero del reporte. Mientras tanto se muestra la
+// bandeja respaldada por esa misma publicación, coherente con el reporte aún
+// vigente. Sólo lectura: sin marca, o ante cualquier duda, la ruta de siempre.
+function bandejaCoherente(raizAtlas, datos, decisionesPendientes) {
+  if (!decisionesPendientes) return { ruta: decisionesPendientes, enCurso: false };
+  let previews;
+  try {
+    previews = JSON.parse(fs.readFileSync(path.join(raizAtlas, 'operacion', 'actual', 'acciones_operacionales.json'), 'utf8')).previews;
+  } catch { return { ruta: decisionesPendientes, enCurso: false }; }
+  if (!previews || typeof previews !== 'object') return { ruta: decisionesPendientes, enCurso: false };
+  const marca = Object.values(previews).map((p) => p && (p.publicacion_iniciada || p.confirmacion_recuperable)).find((m) => m && typeof m === 'object');
+  if (!marca) return { ruta: decisionesPendientes, enCurso: false };
+  if (marca.reporte_intento && marca.reporte_intento.reporte === datos.reporte_vigente) return { ruta: decisionesPendientes, enCurso: true };
+  const carpeta = typeof marca.respaldo === 'string' ? resolverRutaRelativa(raizAtlas, marca.respaldo) : null;
+  const permitida = path.join(raizAtlas, 'respaldos', 'acciones_operacionales');
+  const copia = carpeta && estaDentroDeRaiz(carpeta, permitida) ? path.join(carpeta, path.basename(decisionesPendientes)) : null;
+  return { ruta: copia && fs.existsSync(copia) ? copia : decisionesPendientes, enCurso: true };
+}
+
+function leerEstadoOperacion(raizAtlas) {
+  if (!raizAtlas) return sinOperacion('RAIZ_NO_CONFIGURADA', 'No hay una raíz de datos Atlas disponible.');
+  const manifiesto = path.join(raizAtlas, 'operacion', 'actual', 'estado_operacion.json');
+  if (!fs.existsSync(manifiesto)) return sinOperacion('SIN_OPERACION_ACTIVA', 'Todavía no hay una operación activa publicada.');
+  let datos;
+  try { datos = JSON.parse(fs.readFileSync(manifiesto, 'utf8')); }
+  catch { return sinOperacion('MANIFIESTO_INVALIDO', 'El estado de operación no se puede leer.'); }
+  if (datos.schema_version !== 1) return sinOperacion('SCHEMA_NO_SOPORTADO', 'La versión del estado de operación no es compatible.');
+  const reporteVigente = resolverRutaRelativa(raizAtlas, datos.reporte_vigente);
+  if (!reporteVigente) return sinOperacion('RUTA_FUERA_DE_RAIZ', 'El reporte vigente no tiene una ruta segura dentro de Atlas.');
+  const datasetOperacional = datos.dataset_operacional == null ? null : resolverRutaRelativa(raizAtlas, datos.dataset_operacional);
+  if (datos.dataset_operacional != null && !datasetOperacional) return sinOperacion('RUTA_FUERA_DE_RAIZ', 'El dataset operacional no tiene una ruta segura dentro de Atlas.');
+  const decisionesPendientes = datos.decisiones_pendientes == null ? null : resolverRutaRelativa(raizAtlas, datos.decisiones_pendientes);
+  if (datos.decisiones_pendientes != null && !decisionesPendientes) return sinOperacion('RUTA_FUERA_DE_RAIZ', 'Las decisiones pendientes no tienen una ruta segura dentro de Atlas.');
+  const bandeja = bandejaCoherente(raizAtlas, datos, decisionesPendientes);
+  return { ok: true, codigo: 'OPERACION_ACTIVA', mensaje: 'Operación activa disponible.', manifiesto, reporteVigente, datasetOperacional, decisionesPendientes: bandeja.ruta, publicacionEnCurso: bandeja.enCurso, datos };
+}
+
+module.exports = { leerEstadoOperacion, resolverRutaRelativa };

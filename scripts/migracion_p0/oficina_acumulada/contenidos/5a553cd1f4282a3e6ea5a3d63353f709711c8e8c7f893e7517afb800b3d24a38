@@ -1,0 +1,1886 @@
+// Expediente digital dentro de la ficha de chofer o vehículo, y alertas de
+// vencimiento de la empresa en Catálogos. Sólo presenta lo que calcula el
+// Motor; las alertas se ven aquí y nunca generan notificaciones.
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.AtlasExpedienteDigital = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const GRUPOS = Object.freeze([
+    ['VENCIDO', 'Vencidos', 'alerta'],
+    ['POR_VENCER', 'Próximos a vencer', 'rev'],
+    ['VIGENTE', 'Vigentes', 'ok'],
+    ['SIN_VENCIMIENTO', 'Sin vencimiento', 'info'],
+    ['PENDIENTE_REVISION', 'Pendientes de revisión', 'rev'],
+    ['FECHA_INVALIDA', 'Con fecha no válida', 'alerta'],
+  ]);
+  const NOMBRES_TIPO = Object.freeze({
+    LICENCIA_CONDUCIR: 'Licencia de conducir', SOAP: 'SOAP', REVISION_TECNICA: 'Revisión técnica',
+    PERMISO_CIRCULACION: 'Permiso de circulación', SEGURO_CARGA: 'Seguro de carga',
+    CERTIFICADO_EMISION_GASES: 'Certificado de emisiones', POLIZA_RESPONSABILIDAD_CIVIL: 'Póliza de responsabilidad civil',
+    POLIZA_ROBO: 'Seguro contra robo',
+    DOCUMENTO_VEHICULO_PENDIENTE: 'Documento por identificar',
+  });
+  const TIPO_PENDIENTE = 'DOCUMENTO_VEHICULO_PENDIENTE';
+  const TIPOS_OCR_VEHICULO = new Set(['SOAP', 'REVISION_TECNICA', 'PERMISO_CIRCULACION',
+    'CERTIFICADO_EMISION_GASES', 'POLIZA_RESPONSABILIDAD_CIVIL', 'POLIZA_ROBO']);
+  const OPERACIONES = Object.freeze({
+    EXPEDIENTE_CREADO: 'Expediente creado', EXPEDIENTE_REFERENCIA_VINCULADA: 'Identidad vinculada',
+    DOCUMENTO_REGISTRADO: 'Documento registrado', DOCUMENTO_ACTUALIZADO: 'Documento corregido', DOCUMENTO_ANULADO: 'Documento anulado',
+    DOCUMENTO_EXTRACCION_OCR: 'Lectura automática del original', TIPO_CONFIGURADO: 'Tipo de documento configurado',
+    DOCUMENTO_REEMPLAZO_PROGRAMADO_APLICADO: 'Reemplazo programado aplicado',
+    DOCUMENTO_REVISION_CONFIRMADA: 'Confirmado en revisión', DOCUMENTO_RECHAZADO_EN_REVISION: 'Rechazado en revisión',
+    FECHAS_DOCUMENTO_CORREGIDAS: 'Fechas corregidas',
+  });
+  // Corrección manual de fechas: de dónde viene cada fecha registrada (lo informa el Motor).
+  const ORIGENES_FECHA = Object.freeze({
+    OCR_AUTOMATICO: 'Leída por OCR, sin confirmar', CORRECCION_MANUAL: 'Corregida por una persona',
+    REGISTRADO: 'Registrada', SIN_DATO: 'Sin fecha registrada',
+  });
+  const CAMPOS_FECHA = Object.freeze([['fecha_emision', 'Emisión'], ['fecha_vencimiento', 'Vencimiento']]);
+  const VIGENCIAS = Object.freeze({
+    VIGENTE: ['Vigente', 'ok'], POR_VENCER: ['Próximo a vencer', 'rev'], VENCIDO: ['Vencido', 'alerta'],
+    SIN_VENCIMIENTO: ['Sin vencimiento', 'info'], FECHA_INVALIDA: ['Fecha no válida', 'alerta'],
+  });
+  const FUENTES_CORREGIBLES = new Set(['EXPEDIENTE', 'FICHA_CHOFER', 'FICHA_VEHICULO']);
+  // Último resultado por identidad, visible unos minutos aunque la ficha se redibuje.
+  const AVISOS_RECIENTES = new Map();
+  const DURACION_AVISO_MS = 3 * 60 * 1000;
+  const ACTORES = Object.freeze({ DESKTOP: 'Desktop', MOTOR_OCR: 'Lectura automática', MOTOR: 'Atlas' });
+  const ESTADOS_HISTORICO = Object.freeze({ REEMPLAZADO: 'Reemplazado', ANULADO: 'Anulado' });
+  const TIPOS_POLIZA = new Set(['POLIZA_RESPONSABILIDAD_CIVIL', 'POLIZA_ROBO']);
+  // Motivos que entrega el Motor (lectura, regla de renovación y validación de la revisión).
+  const MOTIVOS = Object.freeze({
+    LECTURA_FALLIDA: 'La lectura automática del original no se completó.',
+    TIPO_NO_IDENTIFICADO: 'El original no permitió identificar el tipo de documento.',
+    TIPO_DISTINTO_DEL_INFORMADO: 'El tipo leído en el original es distinto del elegido al adjuntarlo.',
+    PATENTE_NO_LEIDA: 'No se leyó la patente en el original.',
+    PATENTE_DE_OTRO_VEHICULO: 'La patente leída en el original corresponde a otro vehículo.',
+    VENCIMIENTO_NO_LEIDO: 'No se leyó la fecha de vencimiento.',
+    EMISION_INCONSISTENTE: 'La fecha de emisión leída no es coherente con el vencimiento.',
+    INICIO_AMBIGUO: 'El original muestra más de una fecha de inicio de vigencia.',
+    COBERTURAS_NO_LEIDAS: 'No se leyeron las coberturas de la póliza en el original.',
+    TIPO_LEIDO_CON_VIGENTE: 'El tipo leído es distinto del elegido y el vehículo ya tiene un documento vigente de ese tipo.',
+    VARIOS_ANTERIORES: 'Hay más de un documento anterior que podría ser reemplazado.',
+    VENCIMIENTO_NO_POSTERIOR: 'Su vencimiento no es posterior al del documento anterior.',
+    COBERTURAS_REDUCIDAS: 'Cubre menos que el documento anterior: se perdería una cobertura.',
+    COBERTURAS_ANTERIORES_NO_ACREDITADAS: 'No se conocen las coberturas de la póliza anterior.',
+    VINCULO_NO_VERIFICABLE: 'El documento elegido como reemplazado no corresponde a este documento.',
+    FECHAS_CONTRADICTORIAS: 'El inicio de vigencia no es anterior al vencimiento.',
+    VIGENCIA_FUTURA: 'Su vigencia comienza en una fecha futura.',
+    TIPO_FALTANTE: 'Indique el tipo de documento.',
+    TIPO_NO_ADMITIDO: 'Ese tipo no corresponde a un documento del vehículo.',
+    PATENTE_FALTANTE: 'Indique la patente que aparece en el original.',
+    PATENTE_NO_CORRESPONDE: 'La patente indicada no corresponde a este vehículo.',
+    VENCIMIENTO_FALTANTE: 'Indique la fecha de vencimiento que aparece en el original.',
+    INICIO_NO_OBSERVADO: 'El inicio de vigencia debe ser una de las fechas que muestra el original.',
+    COBERTURAS_SIN_EVIDENCIA: 'Marque las coberturas que aparecen en el original de la póliza.',
+    COBERTURA_DEL_TIPO_AUSENTE: 'Entre las coberturas marcadas debe estar la del tipo de póliza indicado.',
+    COBERTURA_NO_ADMITIDA: 'Esa cobertura no se puede acreditar con una póliza del vehículo.',
+    COBERTURAS_NO_APLICAN: 'Sólo una póliza acredita coberturas: desmárquelas o indique el tipo de póliza.',
+    RENOVACION_ENTRE_ALMACENES: 'El documento anterior está en otro almacén; el reemplazo aún no se puede realizar de forma segura.',
+    TRANSICION_HUMANA_NO_DISPONIBLE: 'La transición programada aún no está disponible para esta revisión.',
+  });
+  const CAMPOS_REVISION = Object.freeze([
+    ['tipo', 'Tipo de documento'], ['patente', 'Patente'], ['fecha_emision', 'Emisión'],
+    ['fecha_vencimiento', 'Vencimiento'], ['inicio_vigencia', 'Vigente desde'],
+  ]);
+  const NOMBRES_CAMPO = Object.freeze({ ...Object.fromEntries(CAMPOS_REVISION), coberturas: 'Coberturas' });
+
+  function textoMotivo(codigo, detalle) {
+    if (MOTIVOS[codigo]) return MOTIVOS[codigo];
+    const libre = String(detalle || '').trim();
+    if (!libre) return 'Requiere revisión.';
+    return `${libre.charAt(0).toUpperCase()}${libre.slice(1)}${libre.endsWith('.') ? '' : '.'}`;
+  }
+
+  function fechaVisible(iso) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '';
+  }
+
+  function textoVencimiento(documento) {
+    const fecha = fechaVisible(documento.fecha_vencimiento);
+    if (!fecha) return documento.fecha_vencimiento ? `${documento.fecha_vencimiento} (no válida)` : '—';
+    const d = documento.dias_para_vencer;
+    if (d === null || d === undefined) return fecha;
+    if (d < 0) return `${fecha} · venció hace ${-d} día${d === -1 ? '' : 's'}`;
+    if (d === 0) return `${fecha} · vence hoy`;
+    return `${fecha} · vence en ${d} día${d === 1 ? '' : 's'}`;
+  }
+
+  function nombreTipo(tipo, tipos) {
+    const propio = (tipos || []).find((t) => t.tipo === tipo);
+    return (propio && propio.nombre) || NOMBRES_TIPO[tipo] || tipo;
+  }
+
+  // El tipo lo acredita el OCR; mientras no haya evidencia se muestra lo informado al cargar.
+  // Tipo leído distinto del informado con un vigente del mismo tipo: Motor conserva el vigente.
+  function nombreDocumento(documento, tipos) {
+    let nombre = nombreTipo(documento.tipo, tipos);
+    if (documento.tipo_informado && documento.tipo_informado !== documento.tipo) {
+      nombre += ` (informado: ${nombreTipo(documento.tipo_informado, tipos)})`;
+    }
+    const posible = documento.posible_reemplazo;
+    if (posible && Array.isArray(posible.documentos)) {
+      nombre += ' · posible reemplazo del anterior, pendiente de resolver';
+    } else if (documento.transicion_programada && fechaVisible(documento.transicion_programada.fecha)) {
+      nombre += ` · reemplazo programado desde el ${fechaVisible(documento.transicion_programada.fecha)}`;
+    }
+    return nombre;
+  }
+
+  // Vista operacional: sólo lo que importa a quien opera (lectura sin confirmar, corrección humana).
+  // El almacén de origen (`fuente`: expediente, ficha del chofer o del vehículo) es un dato técnico:
+  // queda en el registro y decide qué se puede revisar o corregir, pero no se muestra.
+  function textoOrigen(documento) {
+    const partes = [];
+    if (documento.confirmado_por_humano === false && documento.fecha_vencimiento) partes.push('OCR automático');
+    const correccion = documento.correccion_fechas;
+    if (correccion && correccion.autor) {
+      const fecha = fechaVisible(correccion.fecha);
+      partes.push(`fechas corregidas por ${correccion.autor}${fecha ? ` el ${fecha}` : ''}`);
+    }
+    return partes.join(' · ');
+  }
+
+  // Sólo documentos vigentes en la ficha; los pendientes se completan en su propia revisión.
+  // El Motor vuelve a comprobarlo todo antes de mostrar o guardar.
+  function corregibleFechas(documento) {
+    return Boolean(documento && documento.documento_id && FUENTES_CORREGIBLES.has(documento.fuente)
+      && ['CHOFER', 'VEHICULO'].includes(documento.entidad) && documento.tipo !== TIPO_PENDIENTE
+      && documento.estado_vencimiento !== 'PENDIENTE_REVISION' && !documento.pendiente_revision
+      && !documento.transicion_programada && !documento.posible_reemplazo);
+  }
+
+  function botonCorregir(doc, documento, alCorregir) {
+    const b = nodo(doc, 'button', 'ficha-documento-cargar expediente-corregir-fechas', 'Corregir fechas');
+    b.type = 'button';
+    b.addEventListener('click', () => alCorregir(documento));
+    return b;
+  }
+
+  // El mensaje útil es la última línea del error que entrega IPC/Motor.
+  function mensajeError(error) {
+    const lineas = String((error && error.message) || error || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const ultima = (lineas[lineas.length - 1] || '').replace(/^Error invoking remote method '[^']*':\s*/, '')
+      .replace(/^(?:[A-Za-z_.]*(?:Error|Exception)[A-Za-z]*):\s*/, '');
+    return ultima || 'Error desconocido.';
+  }
+
+  function nodo(doc, etiqueta, clase, contenido) {
+    const n = doc.createElement(etiqueta);
+    if (clase) n.className = clase;
+    if (contenido !== undefined) n.textContent = contenido;
+    return n;
+  }
+
+  function fila(doc, celdas, etiqueta = 'td') {
+    const tr = doc.createElement('tr');
+    for (const c of celdas) {
+      const td = doc.createElement(etiqueta);
+      if (c && c.nodeType) td.appendChild(c);
+      else td.textContent = (c === null || c === undefined || c === '') ? '—' : String(c);
+      tr.appendChild(td);
+    }
+    return tr;
+  }
+
+  function tabla(doc, columnas, filas) {
+    const t = nodo(doc, 'table', 'ficha-tabla');
+    const thead = doc.createElement('thead');
+    thead.appendChild(fila(doc, columnas, 'th'));
+    const tbody = doc.createElement('tbody');
+    for (const f of filas) tbody.appendChild(f);
+    t.append(thead, tbody);
+    return t;
+  }
+
+  function botonAbrir(doc, documento, alAbrir) {
+    if (!documento.archivo) return '—';
+    if (!alAbrir) return 'Registrado';
+    const b = nodo(doc, 'button', 'ficha-documento-cargar', 'Ver original');
+    b.type = 'button';
+    b.addEventListener('click', () => alAbrir(documento.archivo));
+    return b;
+  }
+
+  // Las fichas sólo son revisables si el almacén confirma origen y estado.
+  function revisable(documento) {
+    return (documento.fuente === 'EXPEDIENTE' || (documento.fuente === 'FICHA_VEHICULO' && documento.revision_mobile_permitida)) && documento.entidad === 'VEHICULO' && documento.pendiente_revision === true &&
+      !documento.transicion_programada && documento.estado_vencimiento === 'PENDIENTE_REVISION';
+  }
+
+  // Montaje para la lista general: s?lo el Motor decide si la propuesta se
+  // puede confirmar. El due?o del contenedor controla su vigencia y cierre.
+  async function montarRevisionPendiente(doc, contenedor, documento, api, { vigente, alCerrar } = {}) {
+    const estado = { propuesta: {}, autor: '', motivo: '', vista: null };
+    const conectado = typeof vigente === 'function' ? vigente : () => contenedor.isConnected;
+    const solicitud = (propuesta) => ({ referencia: 'SIN_CLASIFICAR', documentoId: documento.documento_id, propuesta });
+    async function mostrar(propuesta) {
+      const vista = await api.revisarDocumentoExpediente(solicitud(propuesta));
+      if (!conectado()) return;
+      if (vista.contrato_aceptacion === 2) {
+        Object.assign(estado, { vista, valores: {}, confirmo: false, rechazando: false });
+        renderizarAceptacion(doc, contenedor, estado, {
+          alAbrir: api.abrirOriginalExpediente ? (archivo) => api.abrirOriginalExpediente(archivo) : null,
+          alCerrar,
+          alAceptar: async ({ propuesta: datos, confirmoOriginal }) => {
+            const previa = await api.revisarDocumentoExpediente(solicitud(datos));
+            if (!conectado()) return;
+            if (previa.documento.sha256 !== vista.documento.sha256) throw new Error('El original cambió. Vuelva a revisarlo.');
+            if (!previa.puede_confirmar) throw new Error(textoNoAceptable(previa, datos));
+            const resultado = await api.resolverDocumentoExpediente({ ...solicitud(datos), decision: 'CONFIRMAR',
+              clave: previa.consecuencia.clave, sha256: previa.documento.sha256, revisorNoDeclarado: true, confirmoOriginal });
+            if (resultado && resultado.ok === true && conectado() && alCerrar) await alCerrar();
+          },
+          alRechazar: async ({ motivo }) => {
+            const resultado = await api.resolverDocumentoExpediente({ ...solicitud({}), decision: 'RECHAZAR',
+              sha256: vista.documento.sha256, revisorNoDeclarado: true, motivo });
+            if (resultado && resultado.ok === true && conectado() && alCerrar) await alCerrar();
+          },
+        });
+        return;
+      }
+      Object.assign(estado, { vista, propuesta });
+      renderizarRevision(doc, contenedor, estado, {
+        alAbrir: api.abrirOriginalExpediente ? (archivo) => api.abrirOriginalExpediente(archivo) : null,
+        alPrevisualizar: mostrar,
+        alCerrar,
+        alResolver: async (datos) => {
+          const resultado = await api.resolverDocumentoExpediente({ ...solicitud(datos.propuesta), ...datos });
+          if (resultado && resultado.ok === true && conectado() && alCerrar) await alCerrar();
+        },
+      });
+    }
+    await mostrar({});
+  }
+
+  function celdaArchivo(doc, documento, alAbrir, alRevisar, alCorregir = null) {
+    const abrir = botonAbrir(doc, documento, alAbrir);
+    const revisar = alRevisar && revisable(documento);
+    const corregir = alCorregir && corregibleFechas(documento);
+    if (!revisar && !corregir) return abrir;
+    const caja = nodo(doc, 'span', 'expediente-acciones');
+    caja.appendChild(abrir && abrir.nodeType ? abrir : doc.createTextNode(String(abrir)));
+    if (revisar) {
+      const boton = nodo(doc, 'button', 'ficha-documento-cargar expediente-revisar', 'Revisar');
+      boton.type = 'button';
+      boton.addEventListener('click', () => alRevisar(documento));
+      caja.append(doc.createTextNode(' '), boton);
+    }
+    if (corregir) caja.append(doc.createTextNode(' '), botonCorregir(doc, documento, alCorregir));
+    return caja;
+  }
+
+  function resumenAlertas(vista) {
+    const cuenta = (estado) => vista.documentos.filter((d) => d.estado_vencimiento === estado).length;
+    return { vencidos: cuenta('VENCIDO'), proximos: cuenta('POR_VENCER'), ausentes: vista.ausentes.length };
+  }
+
+  function bloqueAlertas(doc, vista) {
+    if (!vista.alertas.length) return null;
+    const caja = nodo(doc, 'div', 'expediente-alertas');
+    for (const a of vista.alertas) {
+      const documento = vista.documentos.find((d) => d.documento_id === a.documento_id);
+      const clase = a.nivel === 'POR_VENCER' ? 'rev' : 'alerta';
+      const p = nodo(doc, 'p', 'expediente-alerta');
+      p.append(nodo(doc, 'span', `badge ${clase}`, a.nivel === 'POR_VENCER' ? 'Próximo a vencer' : a.nivel === 'VENCIDO' ? 'Vencido' : 'Fecha no válida'),
+        doc.createTextNode(` ${nombreTipo(a.tipo, vista.tipos_registrables)}: ${documento ? textoVencimiento(documento) : ''}`));
+      caja.appendChild(p);
+    }
+    return caja;
+  }
+
+  function bloqueAusentes(doc, vista) {
+    if (!vista.ausentes.length) return null;
+    const caja = doc.createElement('div');
+    caja.append(nodo(doc, 'h4', '', 'Obligatorios ausentes'), nodo(doc, 'p', 'expediente-ausentes', vista.ausentes
+      .map((a) => (a.pendiente_revision ? `${a.nombre} (recibido, pendiente de revisión)` : a.nombre)).join(' · ')));
+    return caja;
+  }
+
+  function bloquesDocumentos(doc, vista, alAbrir, alRevisar, alCorregir = null) {
+    const bloques = [];
+    for (const [estado, titulo, clase] of GRUPOS) {
+      const documentos = vista.documentos.filter((d) => d.estado_vencimiento === estado);
+      if (!documentos.length) continue;
+      const caja = doc.createElement('div');
+      caja.dataset.grupo = estado;
+      const h = nodo(doc, 'h4', '', `${titulo} `);
+      h.appendChild(nodo(doc, 'span', `badge ${clase}`, String(documentos.length)));
+      caja.append(h, tabla(doc, ['Documento', 'Emisión', 'Vencimiento', 'Origen', 'Archivo'], documentos.map((d) => fila(doc, [
+        nombreDocumento(d, vista.tipos_registrables), fechaVisible(d.fecha_emision), textoVencimiento(d), textoOrigen(d),
+        celdaArchivo(doc, d, alAbrir, alRevisar, alCorregir),
+      ]))));
+      bloques.push(caja);
+    }
+    return bloques;
+  }
+
+  function bloqueTrazabilidad(doc, vista, alAbrir) {
+    if (!vista.historico.length && !vista.trazabilidad.length) return null;
+    const detalle = nodo(doc, 'details', 'expediente-historial');
+    detalle.appendChild(nodo(doc, 'summary', '', 'Historial y documentos anteriores'));
+    if (vista.historico.length) {
+      detalle.appendChild(tabla(doc, ['Documento', 'Estado', 'Vencimiento', 'Archivo'], vista.historico.map((d) => fila(doc, [
+        nombreDocumento(d, vista.tipos_registrables), estadoHistorico(d), fechaVisible(d.fecha_vencimiento), botonAbrir(doc, d, alAbrir),
+      ]))));
+    }
+    if (vista.trazabilidad.length) {
+      detalle.appendChild(tabla(doc, ['Fecha', 'Operación', 'Autor', 'Detalle'], [...vista.trazabilidad].reverse().map((e) => fila(doc, [
+        fechaVisible(e.en), OPERACIONES[e.operacion] || 'Cambio en el expediente', autorEvento(e), detalleEvento(e, vista),
+      ]))));
+    }
+    return detalle;
+  }
+
+  function estadoHistorico(documento) {
+    if (documento.rechazo && documento.rechazo.autor) return `Rechazado en revisión por ${documento.rechazo.autor}`;
+    if (documento.rechazo) return 'Rechazado en revisión';
+    return ESTADOS_HISTORICO[documento.estado] || 'Fuera de vigencia';
+  }
+
+  function autorEvento(evento) {
+    const actor = ACTORES[evento.actor] || evento.actor;
+    if (evento.autor) return `${evento.autor} (${actor})`;
+    // Aceptación sin nombre de revisor (contrato 2): se dice tal cual, sin atribuirla a nadie.
+    return evento.persona === 'NO_DECLARADA' ? `Persona no declarada (${actor})` : actor;
+  }
+
+  // Sólo texto para personas: los códigos de la regla se traducen y nunca se muestran crudos.
+  function detalleEvento(evento, vista) {
+    const tipo = evento.tipo ? nombreTipo(evento.tipo, vista.tipos_registrables) : '';
+    if (evento.operacion === 'DOCUMENTO_REVISION_CONFIRMADA') {
+      const efecto = evento.renovacion === 'REEMPLAZAR' ? 'reemplazó al anterior'
+        : evento.renovacion === 'PROGRAMAR' ? `reemplazo programado desde el ${fechaVisible(evento.programado_desde)}` : 'quedó vigente';
+      return `${tipo}: ${efecto}`;
+    }
+    if (evento.operacion === 'DOCUMENTO_RECHAZADO_EN_REVISION') return evento.motivo || '';
+    if (evento.operacion === 'FECHAS_DOCUMENTO_CORREGIDAS') {
+      const texto = [tipo, textoCambiosFechas(evento.cambios)].filter(Boolean).join(': ');
+      return evento.motivo ? `${texto} · ${evento.motivo}` : texto;
+    }
+    if (evento.operacion === 'DOCUMENTO_EXTRACCION_OCR') {
+      if (evento.renovacion === 'PENDIENTE') return `Pendiente: ${textoMotivo(evento.motivo)}`;
+      if (evento.renovacion === 'PROGRAMAR') return 'Reemplazo programado por vigencia futura';
+      if (evento.renovacion === 'REEMPLAZAR') return 'Reemplazó al anterior';
+      return evento.pendiente_revision ? 'Quedó pendiente de revisión' : 'Quedó vigente';
+    }
+    if (evento.motivo && !/^[A-Z][A-Z0-9_]+$/.test(evento.motivo)) return evento.motivo;
+    return MOTIVOS[evento.motivo] || tipo;
+  }
+
+  // `plegado`: oculto hasta «Adjuntar»/«Reemplazar» (ficha del chofer, un formulario por vehículo).
+  // `alEdicion(true|false)`: avisa mientras hay algo elegido o escrito, para que un refresco automático no
+  // redibuje la ficha y lo pierda; se libera al cancelar o al guardar.
+  function formulario(doc, vista, alRegistrar, { plegado = false, alEdicion = null } = {}) {
+    const caja = nodo(doc, 'div', 'ficha-licencia expediente-formulario');
+    if (!vista.puede_registrar) {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio', 'Esta instalación está en modo consulta: no se pueden registrar documentos.'));
+      return caja;
+    }
+    if (!vista.tipos_registrables.length) return null;
+    const campos = nodo(doc, 'div', 'ficha-licencia-formulario');
+    const tipo = nodo(doc, 'select', 'expediente-tipo');
+    for (const t of vista.tipos_registrables) {
+      const opcion = nodo(doc, 'option', '', t.nombre);
+      opcion.value = t.tipo;
+      tipo.appendChild(opcion);
+    }
+    const fecha = (clase) => { const i = nodo(doc, 'input', clase); i.type = 'date'; return i; };
+    const etiquetada = (texto, control) => { const l = nodo(doc, 'label', '', `${texto} `); l.appendChild(control); return l; };
+    const emision = fecha('expediente-emision');
+    const vencimiento = fecha('expediente-vencimiento');
+    const boton = nodo(doc, 'button', 'ficha-documento-cargar expediente-guardar', 'Elegir archivo y guardar');
+    boton.type = 'button';
+    const mensaje = nodo(doc, 'p', 'ficha-licencia-mensaje expediente-mensaje');
+    const avisarError = (texto) => {
+      mensaje.className = 'ficha-licencia-mensaje expediente-mensaje error';
+      mensaje.textContent = texto;
+    };
+    boton.addEventListener('click', async () => {
+      const definicion = vista.tipos_registrables.find((t) => t.tipo === tipo.value);
+      // Una fecha a medio escribir llega vacía: sin esto se guardaría sin ella.
+      if (emision.validity.badInput) { avisarError('La fecha de emisión está incompleta.'); return; }
+      if (vencimiento.validity.badInput) { avisarError('La fecha de vencimiento está incompleta.'); return; }
+      if (definicion.requiere_vencimiento && !vencimiento.value &&
+          !(vista.entidad === 'VEHICULO' && TIPOS_OCR_VEHICULO.has(tipo.value))) {
+        avisarError('Indique la fecha de vencimiento.'); return;
+      }
+      boton.disabled = true;
+      mensaje.className = 'ficha-licencia-mensaje expediente-mensaje';
+      mensaje.textContent = '';
+      try {
+        await alRegistrar({ tipo: tipo.value, fechaEmision: emision.value, fechaVencimiento: vencimiento.value });
+        editando(false);
+      } catch (error) {
+        avisarError(`No se pudo guardar: ${mensajeError(error)}`);
+      } finally {
+        boton.disabled = false;
+      }
+    });
+    let enEdicion = false;
+    const editando = (valor) => {
+      if (enEdicion === valor) return;
+      enEdicion = valor;
+      if (caja.dataset) caja.dataset.editando = valor ? '1' : '';
+      if (alEdicion) alEdicion(valor);
+    };
+    for (const control of [tipo, emision, vencimiento]) {
+      control.addEventListener('input', () => editando(true));
+      control.addEventListener('change', () => editando(true));
+    }
+    const cancelar = nodo(doc, 'button', 'expediente-cancelar', 'Cancelar');
+    cancelar.type = 'button';
+    cancelar.addEventListener('click', () => {
+      emision.value = '';
+      vencimiento.value = '';
+      mensaje.className = 'ficha-licencia-mensaje expediente-mensaje';
+      mensaje.textContent = '';
+      if (plegado) caja.hidden = true;
+      editando(false);
+    });
+    campos.append(etiquetada('Documento', tipo), etiquetada('Emisión', emision), etiquetada('Vencimiento', vencimiento), boton, doc.createTextNode(' '), cancelar);
+    caja.append(nodo(doc, 'h4', '', 'Adjuntar documento'), campos, mensaje);
+    if (plegado) caja.hidden = true;
+    // «Adjuntar» / «Reemplazar» de un requisito: deja elegido su tipo y lleva al formulario existente.
+    caja.tipoSelect = tipo;
+    caja.preparar = (valor) => {
+      if (!vista.tipos_registrables.some((t) => t.tipo === valor)) return;
+      caja.hidden = false;
+      editando(true);
+      tipo.value = valor;
+      mensaje.className = 'ficha-licencia-mensaje expediente-mensaje';
+      mensaje.textContent = `Elija el archivo para: ${nombreTipo(valor, vista.tipos_registrables)}.`;
+      if (typeof caja.scrollIntoView === 'function') caja.scrollIntoView({ block: 'nearest' });
+      if (typeof boton.focus === 'function') boton.focus();
+    };
+    // «Adjuntar otro documento» (opcionales, como robo): el formulario sin tipo preelegido.
+    caja.mostrar = () => {
+      caja.hidden = false;
+      editando(true);
+      mensaje.className = 'ficha-licencia-mensaje expediente-mensaje';
+      mensaje.textContent = 'Elija el tipo de documento y el archivo.';
+      if (typeof caja.scrollIntoView === 'function') caja.scrollIntoView({ block: 'nearest' });
+    };
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- revisión de un pendiente vehicular
+
+  const NOMBRES_COBERTURA = Object.freeze({ POLIZA_RESPONSABILIDAD_CIVIL: 'responsabilidad civil', SEGURO_CARGA: 'seguro de carga', POLIZA_ROBO: 'robo' });
+
+  function nombreCoberturas(coberturas) {
+    const nombres = (coberturas || []).map((c) => NOMBRES_COBERTURA[c] || '').filter(Boolean);
+    if (!nombres.length) return '';
+    const texto = nombres.join(' y ');
+    return texto.charAt(0).toUpperCase() + texto.slice(1);
+  }
+
+  function describirAnterior(anterior) {
+    const cobertura = TIPOS_POLIZA.has(anterior.tipo) && anterior.coberturas.length ? ` (${nombreCoberturas(anterior.coberturas).toLowerCase()})` : '';
+    const vence = fechaVisible(anterior.fecha_vencimiento);
+    return `${nombreTipo(anterior.tipo)}${cobertura}${vence ? ` que vence el ${vence}` : ''}`;
+  }
+
+  function textoConsecuencia(vista, propuesta) {
+    const c = vista.consecuencia;
+    const afectados = c.documentos.map((id) => vista.anteriores.find((a) => a.documento_id === id)).filter(Boolean).map(describirAnterior);
+    const vence = fechaVisible(propuesta.fecha_vencimiento || vista.leido.fecha_vencimiento);
+    if (c.accion === 'ACTIVAR') {
+      return ['ok', 'Se activará', `Quedará vigente${vence ? ` hasta el ${vence}` : ''}. No reemplaza a ningún documento.`];
+    }
+    if (c.accion === 'REEMPLAZAR') {
+      return ['ok', 'Reemplazará al anterior', `Quedará vigente${vence ? ` hasta el ${vence}` : ''} y reemplazará a: ${afectados.join('; ')}. ` +
+        'El anterior pasa al historial con su original.'];
+    }
+    if (c.accion === 'PROGRAMAR') {
+      const desde = fechaVisible(c.fecha);
+      return ['rev', 'Transición programada', afectados.length
+        ? `Desde el ${desde} reemplazará a: ${afectados.join('; ')}. Hasta esa fecha rige el anterior.`
+        : `Se activará automáticamente el ${desde}.`];
+    }
+    if (c.accion === 'PENDIENTE') {
+      return ['alerta', 'Permanece pendiente', `${textoMotivo(c.motivo)} Por seguridad no se puede confirmar: puede dejarlo pendiente o rechazarlo.`];
+    }
+    const motivo = c.motivo === 'CONTRADICE_LECTURA'
+      ? `${NOMBRES_CAMPO[c.campo] || 'Ese dato'} fue leído del original y no se puede cambiar. Si la lectura es incorrecta, rechace el documento y adjunte un original legible.`
+      : textoMotivo(c.motivo, c.detalle);
+    return ['alerta', 'No se puede confirmar', motivo];
+  }
+
+  function controlCampo(doc, campo, vista, valor) {
+    if (campo === 'tipo') {
+      const select = nodo(doc, 'select', 'expediente-revision-tipo');
+      const vacia = nodo(doc, 'option', '', 'Elegir…');
+      vacia.value = '';
+      select.appendChild(vacia);
+      for (const t of vista.tipos) {
+        const opcion = nodo(doc, 'option', '', t.nombre);
+        opcion.value = t.tipo;
+        select.appendChild(opcion);
+      }
+      select.value = valor || '';
+      return select;
+    }
+    if (campo === 'inicio_vigencia' && vista.inicios_observados.length) {
+      const select = nodo(doc, 'select', 'expediente-revision-inicio');
+      const vacia = nodo(doc, 'option', '', 'Sin indicar');
+      vacia.value = '';
+      select.appendChild(vacia);
+      for (const fecha of vista.inicios_observados) {
+        const opcion = nodo(doc, 'option', '', fechaVisible(fecha));
+        opcion.value = fecha;
+        select.appendChild(opcion);
+      }
+      select.value = valor || '';
+      return select;
+    }
+    const input = nodo(doc, 'input', `expediente-revision-${campo.replace(/_/g, '-')}`);
+    input.type = campo === 'patente' ? 'text' : 'date';
+    input.value = valor || '';
+    return input;
+  }
+
+  function valorLeido(campo, vista) {
+    const valor = vista.leido[campo];
+    if (campo === 'patente' && vista.motivos.includes('PATENTE_DE_OTRO_VEHICULO')) return 'Corresponde a otro vehículo';
+    if (!valor) return campo === 'inicio_vigencia' ? 'No indicado' : 'No leído';
+    if (campo === 'tipo') return nombreTipo(valor, vista.tipos);
+    return campo === 'patente' ? valor : fechaVisible(valor);
+  }
+
+  // `estado`: { vista, propuesta (la usada en la vista previa), autor, motivo }. La confirmación
+  // usa exactamente la propuesta y la huella de consecuencia de la última vista previa.
+  function renderizarRevision(doc, contenedor, estado, { alAbrir, alPrevisualizar, alResolver, alCerrar } = {}) {
+    const { vista } = estado;
+    const documento = vista.documento;
+    const controles = {};
+    let vigente = true;
+    const caja = nodo(doc, 'div', 'ficha-licencia expediente-revision');
+    const titulo = documento.tipo === TIPO_PENDIENTE ? `Documento por identificar (informado: ${nombreTipo(documento.tipo_informado, vista.tipos)})`
+      : nombreTipo(documento.tipo, vista.tipos);
+    caja.appendChild(nodo(doc, 'h4', '', `Revisión de documento pendiente: ${titulo}`));
+    const recibido = nodo(doc, 'p', 'expediente-revision-recibido', `Recibido el ${fechaVisible(documento.registrado_en)}. `);
+    if (alAbrir && documento.archivo) {
+      const ver = nodo(doc, 'button', 'ficha-documento-cargar expediente-revision-original', 'Ver original');
+      ver.type = 'button';
+      ver.addEventListener('click', () => alAbrir(documento.archivo));
+      recibido.appendChild(ver);
+    }
+    caja.appendChild(recibido);
+
+    if (vista.motivos.length) {
+      caja.appendChild(nodo(doc, 'p', '', 'Por qué quedó pendiente:'));
+      const lista = nodo(doc, 'ul', 'expediente-revision-motivos');
+      for (const m of vista.motivos) lista.appendChild(nodo(doc, 'li', '', textoMotivo(m)));
+      caja.appendChild(lista);
+    }
+
+    const marcarCambio = () => {
+      if (!vigente) return;
+      vigente = false;
+      confirmar.disabled = true;
+      mensaje.className = 'ficha-licencia-mensaje expediente-revision-mensaje';
+      mensaje.textContent = 'Los datos cambiaron: vuelva a ver las consecuencias antes de confirmar.';
+    };
+    const esPoliza = TIPOS_POLIZA.has(vista.leido.tipo) || TIPOS_POLIZA.has(estado.propuesta.tipo) || vista.leido.coberturas.length > 0;
+    const filas = CAMPOS_REVISION.map(([campo, etiqueta]) => {
+      let valor;
+      if (vista.editables.includes(campo)) {
+        valor = controlCampo(doc, campo, vista, estado.propuesta[campo]);
+        valor.addEventListener('change', marcarCambio);
+        valor.addEventListener('input', marcarCambio);
+        controles[campo] = valor;
+      } else {
+        valor = `${valorLeido(campo, vista)}${vista.leido[campo] ? ' · leído del original' : ''}`;
+      }
+      const nota = campo === 'tipo' && documento.tipo_informado ? `Elegido al adjuntar: ${nombreTipo(documento.tipo_informado, vista.tipos)}`
+        : campo === 'fecha_vencimiento' && (documento.datos_informados || {}).fecha_vencimiento
+          ? `Informado al adjuntar: ${fechaVisible(documento.datos_informados.fecha_vencimiento)}` : '';
+      return fila(doc, [etiqueta, valor, nota]);
+    });
+    if (esPoliza) {
+      filas.push(fila(doc, ['Coberturas', vista.leido.coberturas.length
+        ? `${nombreCoberturas(vista.leido.coberturas)} · leído del original` : 'No leídas (no se pueden indicar a mano)', '']));
+    }
+    caja.appendChild(tabla(doc, ['Dato', 'Valor', 'Referencia'], filas));
+
+    if (vista.anteriores.length) {
+      caja.appendChild(nodo(doc, 'p', '', 'Documentos vigentes del vehículo que podrían verse afectados:'));
+      const elegir = vista.motivos.includes('VARIOS_ANTERIORES') && vista.anteriores.length > 1;
+      const radios = [];
+      const filasAnteriores = vista.anteriores.map((a) => {
+        const celdas = [describirAnterior(a), fechaVisible(a.registrado_en), botonAbrir(doc, a, alAbrir)];
+        if (elegir) {
+          const radio = nodo(doc, 'input', 'expediente-revision-reemplaza');
+          radio.type = 'radio';
+          radio.name = `reemplaza-${documento.sha256.slice(0, 12)}`;
+          radio.value = a.documento_id;
+          radio.checked = estado.propuesta.reemplaza === a.documento_id;
+          radio.addEventListener('change', marcarCambio);
+          radios.push(radio);
+          celdas.unshift(radio);
+        }
+        return fila(doc, celdas);
+      });
+      caja.appendChild(tabla(doc, elegir ? ['Reemplaza', 'Documento', 'Recibido', 'Original'] : ['Documento', 'Recibido', 'Original'], filasAnteriores));
+      if (elegir) controles.reemplaza = { radios };
+    }
+
+    const propuestaActual = () => {
+      const propuesta = {};
+      for (const [campo, control] of Object.entries(controles)) {
+        if (campo === 'reemplaza') {
+          const elegido = control.radios.find((r) => r.checked);
+          if (elegido) propuesta.reemplaza = elegido.value;
+        } else if (control.validity && control.validity.badInput) {
+          throw new Error(`La fecha de ${NOMBRES_CAMPO[campo].toLowerCase()} está incompleta.`);
+        } else if (String(control.value || '').trim()) {
+          propuesta[campo] = String(control.value).trim();
+        }
+      }
+      return propuesta;
+    };
+
+    const [clase, rotulo, texto] = textoConsecuencia(vista, estado.propuesta);
+    const consecuencia = nodo(doc, 'div', 'expediente-revision-consecuencia');
+    const parrafo = nodo(doc, 'p', '');
+    parrafo.append(nodo(doc, 'span', `badge ${clase}`, rotulo), doc.createTextNode(` ${texto}`));
+    consecuencia.append(nodo(doc, 'h4', '', 'Consecuencias de confirmar'), parrafo);
+    caja.appendChild(consecuencia);
+
+    const mensaje = nodo(doc, 'p', 'ficha-licencia-mensaje expediente-revision-mensaje');
+    const avisar = (textoMensaje, error = true) => {
+      mensaje.className = `ficha-licencia-mensaje expediente-revision-mensaje${error ? ' error' : ''}`;
+      mensaje.textContent = textoMensaje;
+    };
+    const previsualizar = nodo(doc, 'button', 'ficha-documento-cargar expediente-revision-previa', 'Ver consecuencias');
+    previsualizar.type = 'button';
+    const confirmar = nodo(doc, 'button', 'ficha-documento-cargar expediente-revision-confirmar', 'Confirmar documento');
+    confirmar.type = 'button';
+    confirmar.disabled = !vista.puede_confirmar || !vista.puede_resolver;
+    const cerrar = nodo(doc, 'button', 'ficha-documento-cargar expediente-revision-cerrar', 'Volver al expediente');
+    cerrar.type = 'button';
+    const autor = nodo(doc, 'input', 'expediente-revision-autor');
+    autor.type = 'text';
+    autor.value = estado.autor || '';
+    autor.addEventListener('input', () => { estado.autor = autor.value; });
+    const motivoRechazo = nodo(doc, 'input', 'expediente-revision-motivo');
+    motivoRechazo.type = 'text';
+    motivoRechazo.value = estado.motivo || '';
+    motivoRechazo.addEventListener('input', () => { estado.motivo = motivoRechazo.value; });
+    const rechazar = nodo(doc, 'button', 'ficha-documento-cargar expediente-revision-rechazar', 'Rechazar documento');
+    rechazar.type = 'button';
+    const etiquetada = (textoEtiqueta, control) => { const l = nodo(doc, 'label', '', `${textoEtiqueta} `); l.appendChild(control); return l; };
+
+    const ocupado = async (accion) => {
+      for (const b of [previsualizar, confirmar, rechazar, cerrar]) b.disabled = true;
+      try { await accion(); } catch (error) {
+        avisar(mensajeError(error));
+        for (const b of [previsualizar, rechazar, cerrar]) b.disabled = false;
+        confirmar.disabled = !vigente || !vista.puede_confirmar || !vista.puede_resolver;
+      }
+    };
+    previsualizar.addEventListener('click', () => ocupado(async () => {
+      const propuesta = propuestaActual();
+      await alPrevisualizar(propuesta);
+    }));
+    confirmar.addEventListener('click', () => ocupado(async () => {
+      if (!vigente) throw new Error('Los datos cambiaron: vuelva a ver las consecuencias antes de confirmar.');
+      if (!String(autor.value || '').trim()) throw new Error('Indique quién revisó el documento.');
+      await alResolver({ decision: 'CONFIRMAR', propuesta: estado.propuesta, clave: vista.consecuencia.clave,
+        sha256: documento.sha256, autor: autor.value.trim() });
+    }));
+    rechazar.addEventListener('click', () => ocupado(async () => {
+      if (!String(autor.value || '').trim()) throw new Error('Indique quién revisó el documento.');
+      if (!String(motivoRechazo.value || '').trim()) throw new Error('Indique el motivo del rechazo.');
+      await alResolver({ decision: 'RECHAZAR', propuesta: {}, sha256: documento.sha256, autor: autor.value.trim(),
+        motivo: motivoRechazo.value.trim() });
+    }));
+    cerrar.addEventListener('click', () => { if (alCerrar) alCerrar(); });
+
+    const acciones = nodo(doc, 'div', 'ficha-licencia-formulario');
+    if (vista.puede_resolver) {
+      acciones.append(etiquetada('Revisado por', autor), previsualizar, confirmar);
+      const rechazo = nodo(doc, 'div', 'ficha-licencia-formulario');
+      rechazo.append(etiquetada('Motivo del rechazo', motivoRechazo), rechazar, cerrar);
+      caja.append(acciones, rechazo, mensaje);
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio',
+        'Rechazar conserva el original y el historial; el documento deja de estar pendiente y no acredita nada.'));
+    } else {
+      acciones.append(previsualizar, cerrar);
+      caja.append(acciones, mensaje, nodo(doc, 'p', 'catalogo-vacio',
+        'Esta instalación está en modo consulta: puede revisar el documento, pero no confirmarlo ni rechazarlo.'));
+    }
+    contenedor.replaceChildren(caja);
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- corrección manual de fechas
+  // La persona compara con el original y escribe sólo las fechas que cambian. «Revisar cambios» pide
+  // al Motor la vista previa (valores registrados, propuestos y vigencia resultante); «Guardar fechas»
+  // envía exactamente esa propuesta con la clave de la vista previa. Cambiar una fecha después de
+  // revisar obliga a revisar de nuevo.
+
+  function textoCambiosFechas(cambios) {
+    return CAMPOS_FECHA.filter(([campo]) => cambios && cambios[campo])
+      .map(([campo, etiqueta]) => `${etiqueta} ${fechaVisible(cambios[campo].antes) || 'sin fecha'} → ${fechaVisible(cambios[campo].despues)}`)
+      .join('; ');
+  }
+
+  function insigniaVigencia(doc, vigencia) {
+    const [texto, clase] = VIGENCIAS[vigencia && vigencia.estado] || ['Sin vencimiento', 'info'];
+    const d = vigencia ? vigencia.dias_para_vencer : null;
+    const dias = d === null || d === undefined ? '' : d < 0 ? ` (venció hace ${-d} día${d === -1 ? '' : 's'})`
+      : d === 0 ? ' (vence hoy)' : ` (vence en ${d} día${d === 1 ? '' : 's'})`;
+    const caja = nodo(doc, 'span', 'expediente-fechas-vigencia');
+    caja.append(nodo(doc, 'span', `badge ${clase}`, texto), doc.createTextNode(dias));
+    return caja;
+  }
+
+  function textoResultadoFechas(resultado) {
+    const [vigencia] = VIGENCIAS[resultado.vigencia && resultado.vigencia.estado] || [''];
+    return `Fechas guardadas: ${textoCambiosFechas(resultado.cambios)}.${vigencia ? ` Estado: ${vigencia.toLowerCase()}.` : ''}`
+      + ' El original y el historial se conservan.';
+  }
+
+  // `estado`: { vista, propuesta (la de la última vista previa), revisada, autor, motivo, confirmado }.
+  function renderizarCorreccionFechas(doc, contenedor, estado, { alAbrir, alPrevisualizar, alGuardar, alCerrar } = {}) {
+    const { vista } = estado;
+    const documento = vista.documento;
+    let vigente = Boolean(estado.revisada);
+    const caja = nodo(doc, 'div', 'ficha-licencia expediente-fechas');
+    caja.appendChild(nodo(doc, 'h4', '', `Corregir fechas: ${documento.nombre || nombreTipo(documento.tipo)}`));
+    const ayuda = nodo(doc, 'p', 'expediente-fechas-ayuda',
+      'Compare con el original y escriba sólo las fechas que deben cambiar. El original no se modifica. ');
+    if (alAbrir && documento.archivo) {
+      const ver = nodo(doc, 'button', 'ficha-documento-cargar expediente-fechas-original', 'Ver original');
+      ver.type = 'button';
+      ver.addEventListener('click', () => alAbrir(documento.archivo));
+      ayuda.appendChild(ver);
+    }
+    caja.appendChild(ayuda);
+
+    const mensaje = nodo(doc, 'p', 'ficha-licencia-mensaje expediente-fechas-mensaje');
+    const avisar = (texto, clase = 'error') => {
+      mensaje.className = `ficha-licencia-mensaje expediente-fechas-mensaje${clase ? ` ${clase}` : ''}`;
+      mensaje.textContent = texto;
+    };
+    const guardar = nodo(doc, 'button', 'ficha-documento-cargar expediente-fechas-guardar', 'Guardar fechas');
+    guardar.type = 'button';
+    const habilitarGuardar = () => {
+      guardar.disabled = !vigente || !vista.puede_guardar || !vista.puede_corregir;
+    };
+    const marcarCambio = () => {
+      if (!vigente) return;
+      vigente = false;
+      habilitarGuardar();
+      avisar('Las fechas cambiaron: vuelva a revisar los cambios antes de guardar.', '');
+    };
+    const entradas = {};
+    const filas = CAMPOS_FECHA.map(([campo, etiqueta]) => {
+      const actual = vista.actuales[campo];
+      const entrada = nodo(doc, 'input', `expediente-fechas-${campo.replace('fecha_', '')}`);
+      entrada.type = 'date';
+      entrada.value = estado.propuesta[campo] || '';
+      entrada.addEventListener('input', marcarCambio);
+      entrada.addEventListener('change', marcarCambio);
+      entradas[campo] = entrada;
+      const leido = vista.leido_ocr && vista.leido_ocr[campo] ? `Leída por OCR: ${fechaVisible(vista.leido_ocr[campo])}` : '';
+      return fila(doc, [etiqueta, actual ? fechaVisible(actual) : '—', ORIGENES_FECHA[vista.origen[campo]] || '', entrada, leido]);
+    });
+    caja.appendChild(tabla(doc, ['Fecha', 'Registrada', 'Origen', 'Nueva fecha', 'Referencia'], filas));
+    if (vista.correcciones_anteriores) {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio', `Este documento ya tiene ${vista.correcciones_anteriores} corrección`
+        + `${vista.correcciones_anteriores === 1 ? '' : 'es'} de fechas; quedan en su historial.`));
+    }
+
+    if (estado.revisada) {
+      const resumen = nodo(doc, 'div', 'expediente-fechas-resumen');
+      resumen.appendChild(nodo(doc, 'h4', '', 'Cambios a guardar'));
+      if (Object.keys(vista.cambios).length) {
+        resumen.appendChild(nodo(doc, 'p', 'expediente-fechas-cambios', textoCambiosFechas(vista.cambios)));
+        const vigencia = nodo(doc, 'p', 'expediente-fechas-consecuencia', 'Vigencia: ');
+        vigencia.append(insigniaVigencia(doc, vista.vigencia.antes), doc.createTextNode(' → '), insigniaVigencia(doc, vista.vigencia.despues));
+        resumen.appendChild(vigencia);
+      }
+      caja.appendChild(resumen);
+    }
+
+    const autor = nodo(doc, 'input', 'expediente-fechas-autor');
+    autor.type = 'text';
+    autor.maxLength = 80;
+    autor.value = estado.autor || '';
+    autor.addEventListener('input', () => { estado.autor = autor.value; });
+    const motivo = nodo(doc, 'input', 'expediente-fechas-motivo');
+    motivo.type = 'text';
+    motivo.maxLength = 300;
+    motivo.placeholder = 'Opcional, por ejemplo: el OCR leyó otro año';
+    motivo.value = estado.motivo || '';
+    motivo.addEventListener('input', () => { estado.motivo = motivo.value; });
+    const confirmo = nodo(doc, 'input', 'expediente-fechas-confirmacion');
+    confirmo.type = 'checkbox';
+    confirmo.checked = Boolean(estado.confirmado);
+    confirmo.addEventListener('change', () => { estado.confirmado = confirmo.checked; });
+    const etiquetada = (textoEtiqueta, control) => { const l = nodo(doc, 'label', '', `${textoEtiqueta} `); l.appendChild(control); return l; };
+    const revisar = nodo(doc, 'button', 'ficha-documento-cargar expediente-fechas-previa', 'Revisar cambios');
+    revisar.type = 'button';
+    const cerrar = nodo(doc, 'button', 'ficha-documento-cargar expediente-fechas-cerrar', 'Volver al expediente');
+    cerrar.type = 'button';
+
+    const propuestaActual = () => {
+      const propuesta = {};
+      for (const [campo, etiqueta] of CAMPOS_FECHA) {
+        const entrada = entradas[campo];
+        if (entrada.validity && entrada.validity.badInput) throw new Error(`La fecha de ${etiqueta.toLowerCase()} está incompleta.`);
+        if (String(entrada.value || '').trim()) propuesta[campo] = String(entrada.value).trim();
+      }
+      return propuesta;
+    };
+    const ocupado = async (accion) => {
+      for (const b of [revisar, guardar, cerrar]) b.disabled = true;
+      try { await accion(); } catch (error) {
+        avisar(mensajeError(error));
+        revisar.disabled = cerrar.disabled = false;
+        habilitarGuardar();
+      }
+    };
+    revisar.addEventListener('click', () => ocupado(async () => {
+      const propuesta = propuestaActual();
+      if (!Object.keys(propuesta).length) throw new Error('Escriba al menos una fecha nueva.');
+      await alPrevisualizar(propuesta);
+    }));
+    guardar.addEventListener('click', () => ocupado(async () => {
+      if (!vigente) throw new Error('Las fechas cambiaron: vuelva a revisar los cambios antes de guardar.');
+      if (String(autor.value || '').trim().length < 2) throw new Error('Indique quién revisó el documento.');
+      if (!confirmo.checked) throw new Error('Confirme que revisó el original.');
+      avisar('Guardando fechas…', '');
+      await alGuardar({ propuesta: estado.propuesta, clave: vista.clave, sha256: documento.sha256 || '',
+        autor: autor.value.trim(), motivo: motivo.value.trim(), confirmacionHumana: true });
+    }));
+    cerrar.addEventListener('click', () => { if (alCerrar) alCerrar(); });
+
+    habilitarGuardar();
+    if (estado.revisada && vista.error) avisar(vista.error.endsWith('.') ? vista.error : `${vista.error}.`);
+    else if (!vista.puede_corregir) {
+      avisar('Esta instalación está en modo consulta: puede revisar las fechas, pero no guardarlas.', '');
+    }
+    const acciones = nodo(doc, 'div', 'ficha-licencia-formulario');
+    if (vista.puede_corregir) {
+      acciones.append(revisar, etiquetada('Revisado por', autor), etiquetada('Motivo', motivo));
+      const confirmacion = nodo(doc, 'label', 'expediente-fechas-confirmo');
+      confirmacion.append(confirmo, doc.createTextNode(' Revisé el original y estas fechas corresponden al documento'));
+      const botones = nodo(doc, 'div', 'ficha-licencia-formulario');
+      botones.append(guardar, cerrar);
+      caja.append(acciones, confirmacion, botones, mensaje);
+    } else {
+      acciones.append(revisar, cerrar);
+      caja.append(acciones, mensaje);
+    }
+    contenedor.replaceChildren(caja);
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- requisitos documentales del vehículo
+  // Qué se exige lo decide el Motor por tipo de vehículo (`requisitos_aplicables`, `ausentes`,
+  // `tipo_vehiculo_estado`); Desktop no tiene una lista propia de obligatorios. Aquí sólo se ordena
+  // para mostrar y se toma la vigencia de cada documento (`estado_vencimiento`).
+
+  // Sólo orden de presentación: un tipo que no figure aquí se muestra al final, nunca se omite.
+  const ORDEN_REQUISITOS = Object.freeze(['LICENCIA_CONDUCIR', 'PERMISO_CIRCULACION', 'SOAP', 'REVISION_TECNICA',
+    'CERTIFICADO_EMISION_GASES', 'POLIZA_RESPONSABILIDAD_CIVIL', 'SEGURO_CARGA', 'POLIZA_ROBO']);
+  const NOMBRES_TIPO_VEHICULO = Object.freeze({ TRACTO: 'Tracto', CARRO: 'Rampla', CAMION_RIGIDO: 'Camión rígido' });
+  const ROLES = Object.freeze({ tracto: 'Tracto', rampla: 'Rampla', camion_rigido: 'Camión rígido' });
+  // Orden de los requisitos de un vehículo: primero los propios del vehículo y luego sus coberturas, con la
+  // que corresponde a su tipo primero (rampla: seguro de carga; tracto o rígido: responsabilidad civil).
+  // Sólo ordena: los requisitos los declara el Motor y ninguno se omite.
+  const ORDEN_VEHICULO = Object.freeze({
+    CARRO: Object.freeze(['SOAP', 'PERMISO_CIRCULACION', 'REVISION_TECNICA', 'CERTIFICADO_EMISION_GASES',
+      'SEGURO_CARGA', 'POLIZA_RESPONSABILIDAD_CIVIL', 'POLIZA_ROBO']),
+    OTRO: Object.freeze(['SOAP', 'PERMISO_CIRCULACION', 'REVISION_TECNICA', 'CERTIFICADO_EMISION_GASES',
+      'POLIZA_RESPONSABILIDAD_CIVIL', 'SEGURO_CARGA', 'POLIZA_ROBO']),
+  });
+  const COBERTURAS = new Set(['POLIZA_RESPONSABILIDAD_CIVIL', 'SEGURO_CARGA']);
+  const posicion = (lista, tipo) => { const i = lista.indexOf(tipo); return i < 0 ? lista.length : i; };
+  const ordenRequisito = (tipo) => posicion(ORDEN_REQUISITOS, tipo);
+  const porOrden = (a, b) => ordenRequisito(a) - ordenRequisito(b) || String(a).localeCompare(String(b));
+  const porOrdenVehiculo = (tipoVehiculo) => {
+    const lista = ORDEN_VEHICULO[tipoVehiculo === 'CARRO' ? 'CARRO' : 'OTRO'];
+    return (a, b) => posicion(lista, a) - posicion(lista, b) || String(a).localeCompare(String(b));
+  };
+
+  // Tipo de vehículo incierto: el Motor no calcula requisitos y Desktop no inventa faltantes.
+  function tipoIncierto(vista) {
+    return vista.tipo_vehiculo_estado === 'INCIERTO';
+  }
+
+  // Requisitos que el Motor declara aplicables. Un Motor anterior al contrato no los informa:
+  // se muestran sólo los que él mismo da por ausentes, sin agregar ninguno por cuenta propia.
+  function requisitosAplicables(vista) {
+    if (tipoIncierto(vista)) return [];
+    const tipos = Array.isArray(vista.requisitos_aplicables) ? vista.requisitos_aplicables : vista.ausentes.map((a) => a.tipo);
+    return [...new Set(tipos)].sort(porOrdenVehiculo(vista.tipo_vehiculo));
+  }
+
+  const ACREDITAN = Object.freeze({ VIGENTE: 0, POR_VENCER: 1, SIN_VENCIMIENTO: 2, VENCIDO: 3, FECHA_INVALIDA: 4 });
+  const ESTADOS_REQUISITO = Object.freeze({
+    VIGENTE: ['Vigente', 'ok'], POR_VENCER: ['Próximo a vencer', 'rev'], VENCIDO: ['Vencido', 'alerta'],
+    SIN_VENCIMIENTO: ['Sin vencimiento', 'info'], FECHA_INVALIDA: ['Fecha no válida', 'alerta'],
+    PENDIENTE: ['Pendiente', 'rev'], FALTANTE: ['Faltante', 'alerta'],
+  });
+
+  // Un documento acredita un requisito si está en un estado operativo y es de ese tipo, o si es una
+  // póliza cuyas coberturas leídas (o confirmadas) incluyen ese requisito.
+  // Una misma póliza puede acreditar varios requisitos (responsabilidad civil y seguro de carga) sin duplicarse.
+  function acreditaRequisito(documento, tipo) {
+    if (!(documento.estado_vencimiento in ACREDITAN)) return false;
+    if (tipo in NOMBRES_COBERTURA && TIPOS_POLIZA.has(documento.tipo) && Array.isArray(documento.tipos_cubiertos)) {
+      return documento.tipos_cubiertos.includes(tipo);
+    }
+    return documento.tipo === tipo;
+  }
+
+  function pendienteDeRequisito(documento, tipo) {
+    if (documento.estado_vencimiento !== 'PENDIENTE_REVISION') return false;
+    return documento.tipo === tipo || (documento.tipo === TIPO_PENDIENTE && documento.tipo_informado === tipo);
+  }
+
+  function requisitosVehiculo(vista) {
+    const usados = new Set();
+    const filas = requisitosAplicables(vista).map((tipo) => {
+      const acreditan = vista.documentos.filter((d) => acreditaRequisito(d, tipo))
+        .sort((a, b) => (ACREDITAN[a.estado_vencimiento] - ACREDITAN[b.estado_vencimiento])
+          || ((b.dias_para_vencer ?? -Infinity) - (a.dias_para_vencer ?? -Infinity)));
+      const pendientes = vista.documentos.filter((d) => pendienteDeRequisito(d, tipo));
+      const actual = acreditan[0] || null;
+      if (actual) usados.add(actual.documento_id);
+      for (const p of pendientes) usados.add(p.documento_id);
+      const ausente = vista.ausentes.find((a) => a.tipo === tipo);
+      const estado = actual ? actual.estado_vencimiento : (pendientes.length || (ausente && ausente.pendiente_revision)) ? 'PENDIENTE' : 'FALTANTE';
+      return { tipo, actual, pendientes, estado, polizaPorConfirmar: !actual && !pendientes.length && Boolean(ausente && ausente.pendiente_revision) };
+    });
+    const otros = vista.documentos.filter((d) => !usados.has(d.documento_id) && !filas.some((f) => f.actual === d));
+    return { filas, otros };
+  }
+
+  // Por qué un documento recibido todavía no acredita su requisito.
+  function motivoPendiente(documento) {
+    if (documento.transicion_programada && fechaVisible(documento.transicion_programada.fecha)) {
+      return 'Hasta esa fecha rige el anterior.';
+    }
+    if (documento.posible_reemplazo) {
+      return `${textoMotivo(documento.posible_reemplazo.motivo)} Se conserva el anterior hasta resolverlo.`;
+    }
+    if (documento.tipo === TIPO_PENDIENTE) return MOTIVOS.TIPO_NO_IDENTIFICADO;
+    if (TIPOS_POLIZA.has(documento.tipo) && documento.fecha_vencimiento) return MOTIVOS.COBERTURAS_NO_LEIDAS;
+    if (!documento.fecha_vencimiento) return MOTIVOS.VENCIMIENTO_NO_LEIDO;
+    return 'Requiere revisión.';
+  }
+
+  // Qué se puede hacer con el pendiente por este canal. Nunca se ofrece una revisión que Desktop no realiza.
+  function accionPendiente(documento) {
+    if (documento.transicion_programada) return 'Se aplicará automáticamente en esa fecha.';
+    if (revisable(documento)) return '';
+    if (documento.fuente === 'FICHA_VEHICULO') {
+      return 'Este documento no está disponible para revisión en su estado actual.';
+    }
+    return '';
+  }
+
+  // Nombre del documento recibido (tipo informado, posible reemplazo, reemplazo programado) seguido del texto.
+  function detalleConDocumento(doc, nombre, texto) {
+    const caja = nodo(doc, 'span', 'expediente-requisito-detalle');
+    if (nombre) caja.appendChild(nodo(doc, 'strong', '', nombre));
+    if (texto) caja.appendChild(doc.createTextNode(`${nombre ? ' · ' : ''}${texto}`));
+    return caja;
+  }
+
+  function textoPendiente(documento) {
+    return [motivoPendiente(documento), accionPendiente(documento)].filter(Boolean).join(' ');
+  }
+
+  // De dónde viene cada cobertura de una póliza: leída por OCR o confirmada por una persona en el original.
+  // Sin coberturas confirmadas por una persona no se agrega nada (lo leído ya es lo habitual).
+  function textoProcedenciaCoberturas(documento) {
+    if (!TIPOS_POLIZA.has(documento.tipo) || !Array.isArray(documento.tipos_cubiertos)) return '';
+    const procedencia = documento.procedencia_coberturas || {};
+    const humanas = documento.tipos_cubiertos.filter((c) => procedencia[c] === 'HUMANO');
+    if (!humanas.length) return '';
+    const leidas = documento.tipos_cubiertos.filter((c) => procedencia[c] !== 'HUMANO');
+    return [leidas.length ? `${nombreCoberturas(leidas)}: leída del original` : '',
+      `${nombreCoberturas(humanas)}: confirmada por persona en el original`].filter(Boolean).join(' · ');
+  }
+
+  function textoDocumentoAcreditado(fila, vista) {
+    const d = fila.actual;
+    const partes = [];
+    if (d.tipo !== fila.tipo) partes.push(`Acreditado por ${nombreTipo(d.tipo, vista.tipos_registrables).toLowerCase()}`);
+    else if (TIPOS_POLIZA.has(d.tipo) && Array.isArray(d.tipos_cubiertos) && d.tipos_cubiertos.length > 1) {
+      partes.push(`Cubre ${nombreCoberturas(d.tipos_cubiertos).toLowerCase()}`);
+    }
+    partes.push(textoProcedenciaCoberturas(d));
+    if (fechaVisible(d.fecha_emision)) partes.push(`Emitido el ${fechaVisible(d.fecha_emision)}`);
+    partes.push(textoOrigen(d));
+    return partes.filter(Boolean).join(' · ');
+  }
+
+  function accionesRequisito(doc, documento, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir, tipo, reemplazar }) {
+    const caja = nodo(doc, 'span', 'expediente-acciones');
+    let cantidad = 0;
+    const agregar = (n) => { if (cantidad++) caja.appendChild(doc.createTextNode(' ')); caja.appendChild(n); };
+    if (documento && documento.archivo && alAbrir) {
+      const ver = nodo(doc, 'button', 'ficha-documento-cargar expediente-ver-original', 'Ver original');
+      ver.type = 'button';
+      ver.addEventListener('click', () => alAbrir(documento.archivo));
+      agregar(ver);
+    }
+    // Descarga una copia del original (el original del almacén no se mueve ni se modifica).
+    if (documento && documento.archivo && alDescargar) {
+      const bajar = nodo(doc, 'button', 'ficha-documento-cargar expediente-descargar', 'Descargar');
+      bajar.type = 'button';
+      bajar.addEventListener('click', () => alDescargar(documento));
+      agregar(bajar);
+    }
+    if (documento && alRevisar && revisable(documento)) {
+      const revisar = nodo(doc, 'button', 'ficha-documento-cargar expediente-revisar', 'Revisar');
+      revisar.type = 'button';
+      revisar.addEventListener('click', () => alRevisar(documento));
+      agregar(revisar);
+    }
+    if (documento && alCorregir && corregibleFechas(documento)) agregar(botonCorregir(doc, documento, alCorregir));
+    if (tipo && alPreparar) {
+      const cargar = nodo(doc, 'button', 'ficha-documento-cargar expediente-adjuntar', reemplazar ? 'Reemplazar' : 'Adjuntar');
+      cargar.type = 'button';
+      cargar.addEventListener('click', () => alPreparar(tipo));
+      agregar(cargar);
+    }
+    return cantidad ? caja : '—';
+  }
+
+  // Cobertura (responsabilidad civil, seguro de carga): sólo la acredita una póliza adjunta a ESTE vehículo.
+  // Una póliza de la empresa o de otro vehículo nunca se atribuye por cuenta propia; si la hay, se adjunta aquí.
+  const SIN_COBERTURA_PROPIA = 'Sin póliza adjunta a este vehículo. Una póliza de la empresa o de otro vehículo no se atribuye automáticamente.';
+
+  function bloqueRequisitos(doc, vista, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir } = {}) {
+    const { filas, otros } = requisitosVehiculo(vista);
+    const filasTabla = [];
+    // Un mismo original que acredita varios requisitos (p. ej. una póliza con varias coberturas) se muestra
+    // con sus acciones una sola vez; las demás filas remiten a ella.
+    const mostrados = new Map();
+    for (const f of filas) {
+      const [texto, clase] = ESTADOS_REQUISITO[f.estado];
+      const primero = !f.actual ? f.pendientes[0] : null;
+      const cobertura = COBERTURAS.has(f.tipo);
+      const conNombre = (d) => (d.tipo === TIPO_PENDIENTE || (d.tipo_informado && d.tipo_informado !== d.tipo) || d.posible_reemplazo || d.transicion_programada
+        ? nombreDocumento(d, vista.tipos_registrables) : '');
+      const repetido = f.actual && mostrados.get(f.actual.documento_id);
+      const detalle = repetido ? detalleConDocumento(doc, '', `Mismo documento que ${repetido}: ${textoDocumentoAcreditado(f, vista)}`)
+        : f.actual ? detalleConDocumento(doc, conNombre(f.actual), textoDocumentoAcreditado(f, vista))
+          : primero ? detalleConDocumento(doc, conNombre(primero), textoPendiente(primero))
+            : f.polizaPorConfirmar ? 'Hay una póliza recibida cuyas coberturas aún no se confirman en el original.'
+              : cobertura ? SIN_COBERTURA_PROPIA : 'Sin documento recibido.';
+      const acciones = repetido
+        ? accionesRequisito(doc, null, { alPreparar, tipo: f.tipo, reemplazar: true })
+        : accionesRequisito(doc, f.actual || primero, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir, tipo: f.tipo, reemplazar: Boolean(f.actual) });
+      if (f.actual && !repetido) mostrados.set(f.actual.documento_id, nombreTipo(f.tipo, vista.tipos_registrables).toLowerCase());
+      const tr = fila(doc, [
+        nombreTipo(f.tipo, vista.tipos_registrables), nodo(doc, 'span', `badge ${clase}`, texto),
+        f.actual ? textoVencimiento(f.actual) : '—', detalle, acciones,
+      ]);
+      tr.className = 'expediente-requisito';
+      if (tr.dataset) Object.assign(tr.dataset, { requisito: f.tipo, estado: f.estado, ...(cobertura ? { cobertura: 'VEHICULO' } : {}) });
+      filasTabla.push(tr);
+      for (const p of f.actual ? f.pendientes : f.pendientes.slice(1)) {
+        const sub = fila(doc, [
+          nombreDocumento(p, vista.tipos_registrables), nodo(doc, 'span', 'badge rev', 'Pendiente'), '—',
+          textoPendiente(p),
+          accionesRequisito(doc, p, { alAbrir, alDescargar, alRevisar }),
+        ]);
+        sub.className = 'expediente-requisito-pendiente';
+        if (sub.dataset) sub.dataset.requisito = f.tipo;
+        filasTabla.push(sub);
+      }
+    }
+    const caja = nodo(doc, 'div', 'expediente-requisitos');
+    const tipoVehiculo = NOMBRES_TIPO_VEHICULO[vista.tipo_vehiculo];
+    caja.appendChild(nodo(doc, 'h4', '', tipoVehiculo ? `Requisitos documentales · ${tipoVehiculo}` : 'Requisitos documentales'));
+    if (tipoIncierto(vista)) {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio expediente-tipo-incierto',
+        'El tipo de este vehículo no está confirmado en el catálogo: Atlas no calcula sus requisitos ni marca faltantes hasta confirmarlo.'));
+    } else {
+      caja.appendChild(tabla(doc, ['Requisito', 'Estado', 'Vencimiento', 'Detalle', 'Acciones'], filasTabla));
+    }
+    if (otros.length) {
+      caja.append(nodo(doc, 'h4', '', filas.length ? 'Otros documentos recibidos' : 'Documentos recibidos'), tabla(doc, ['Documento', 'Estado', 'Detalle', 'Acciones'], otros.map((d) => fila(doc, [
+        nombreDocumento(d, vista.tipos_registrables), d.estado_vencimiento === 'PENDIENTE_REVISION' ? nodo(doc, 'span', 'badge rev', 'Pendiente') : textoVencimiento(d),
+        d.estado_vencimiento === 'PENDIENTE_REVISION' ? textoPendiente(d) : textoOrigen(d),
+        accionesRequisito(doc, d, { alAbrir, alDescargar, alRevisar, alCorregir }),
+      ]))));
+    }
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- requisitos en la ficha del chofer
+  // `requisitos_documentales` (Motor) trae los siete requisitos con el estado de cada vehículo asignado
+  // y confirmado. `PRESENTE` sólo dice que hay documento: la vigencia se toma de `estado_vencimiento`
+  // del documento (la licencia, del expediente del chofer; los del vehículo, de su propio expediente).
+  const ESTADOS_CHOFER = Object.freeze({
+    FALTANTE: ['Faltante', 'alerta'], PENDIENTE_REVISION: ['Pendiente', 'rev'], NO_APLICA: ['No aplica', 'neutro'],
+    TIPO_INCIERTO: ['Tipo sin confirmar', 'rev'], PRESENTE: ['Registrado', 'info'], SIN_ASIGNACION: ['Sin vehículo asignado', 'neutro'],
+  });
+  const normalizarPatente = (p) => String(p || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+
+  function mejorDocumento(documentos, tipo) {
+    return documentos.filter((d) => acreditaRequisito(d, tipo))
+      .sort((a, b) => (ACREDITAN[a.estado_vencimiento] - ACREDITAN[b.estado_vencimiento])
+        || ((b.dias_para_vencer ?? -Infinity) - (a.dias_para_vencer ?? -Infinity)))[0] || null;
+  }
+
+  // Estado visible de un requisito: el del Motor, salvo PRESENTE, que se muestra con la vigencia real.
+  function situacion(doc, estadoMotor, documento) {
+    const vigencia = estadoMotor === 'PRESENTE' && documento ? documento.estado_vencimiento : null;
+    const [texto, clase] = (vigencia && ESTADOS_REQUISITO[vigencia]) || ESTADOS_CHOFER[estadoMotor] || [estadoMotor, 'neutro'];
+    const caja = nodo(doc, 'span', 'expediente-situacion');
+    caja.appendChild(nodo(doc, 'span', `badge ${clase}`, texto));
+    if (vigencia && documento.fecha_vencimiento) caja.appendChild(doc.createTextNode(` ${textoVencimiento(documento)}`));
+    if (caja.dataset) Object.assign(caja.dataset, { estado: estadoMotor, vigencia: vigencia || '' });
+    return caja;
+  }
+
+  function bloqueRequisitosChofer(doc, vista) {
+    const vehiculos = vista.vehiculos_expediente || {};
+    const filas = [...vista.requisitos_documentales].sort((a, b) => porOrden(a.tipo, b.tipo)).map((r) => {
+      let celda;
+      if (r.ambito === 'CHOFER') {
+        celda = situacion(doc, r.estado, r.estado === 'PRESENTE' ? mejorDocumento(vista.documentos, r.tipo) : null);
+      } else if (r.estado === 'SIN_ASIGNACION' || !r.vehiculos.length) {
+        celda = situacion(doc, 'SIN_ASIGNACION', null);
+      } else {
+        celda = nodo(doc, 'div', 'expediente-requisito-vehiculos');
+        for (const v of r.vehiculos) {
+          const propio = vehiculos[normalizarPatente(v.patente)];
+          const linea = nodo(doc, 'div', 'expediente-requisito-vehiculo');
+          linea.appendChild(nodo(doc, 'span', 'expediente-requisito-patente', `${v.patente} · ${ROLES[v.rol] || NOMBRES_TIPO_VEHICULO[v.tipo_vehiculo] || 'Vehículo'}: `));
+          linea.appendChild(situacion(doc, v.estado, v.estado === 'PRESENTE' && propio ? mejorDocumento(propio.documentos, r.tipo) : null));
+          if (linea.dataset) Object.assign(linea.dataset, { patente: v.patente, estado: v.estado });
+          celda.appendChild(linea);
+        }
+      }
+      const tr = fila(doc, [nombreTipo(r.tipo, vista.tipos_registrables) || r.nombre, celda]);
+      tr.className = 'expediente-requisito-chofer';
+      if (tr.dataset) Object.assign(tr.dataset, { requisito: r.tipo, ambito: r.ambito, estado: r.estado });
+      return tr;
+    });
+    const caja = nodo(doc, 'div', 'expediente-requisitos expediente-requisitos-chofer');
+    caja.append(nodo(doc, 'h4', '', 'Requisitos documentales'), tabla(doc, ['Requisito', 'Situación'], filas),
+      nodo(doc, 'p', 'catalogo-vacio', 'Los documentos de cada vehículo se adjuntan, revisan y corrigen en la ficha del vehículo.'));
+    return caja;
+  }
+
+  // Resumen de un vehículo dentro de la ficha del chofer: sin tablas ni formularios (viven en su ficha).
+  function resumenVehiculo(doc, vista) {
+    const caja = nodo(doc, 'div', 'ficha-vehiculo-resumen');
+    if (!vista) {
+      caja.appendChild(nodo(doc, 'span', 'catalogo-vacio', 'Resumen no disponible. Abra la ficha del vehículo para ver sus documentos.'));
+      return caja;
+    }
+    const tipo = NOMBRES_TIPO_VEHICULO[vista.tipo_vehiculo];
+    if (tipoIncierto(vista)) {
+      caja.appendChild(nodo(doc, 'span', 'catalogo-vacio', 'Tipo sin confirmar en el catálogo: no se calculan sus requisitos.'));
+      if (caja.dataset) caja.dataset.tipo = 'INCIERTO';
+      return caja;
+    }
+    const { filas } = requisitosVehiculo(vista);
+    const cuenta = (...estados) => filas.filter((f) => estados.includes(f.estado)).length;
+    const conteos = [
+      [cuenta('VENCIDO', 'FECHA_INVALIDA'), 'vencido', 'vencidos', 'alerta'], [cuenta('FALTANTE'), 'faltante', 'faltantes', 'alerta'],
+      [cuenta('POR_VENCER'), 'próximo a vencer', 'próximos a vencer', 'rev'], [cuenta('PENDIENTE'), 'pendiente', 'pendientes', 'rev'],
+      [cuenta('VIGENTE', 'SIN_VENCIMIENTO'), 'vigente', 'vigentes', 'ok'],
+    ];
+    caja.appendChild(doc.createTextNode(`${tipo ? `${tipo} · ` : ''}${filas.length} requisito${filas.length === 1 ? '' : 's'}:`));
+    for (const [n, uno, varios, clase] of conteos) {
+      if (n) caja.append(doc.createTextNode(' '), nodo(doc, 'span', `badge ${clase}`, `${n} ${n === 1 ? uno : varios}`));
+    }
+    if (caja.dataset) Object.assign(caja.dataset, { tipo: vista.tipo_vehiculo || '', faltantes: String(cuenta('FALTANTE')), vencidos: String(cuenta('VENCIDO', 'FECHA_INVALIDA')) });
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- lista compacta (ficha del chofer)
+  // Una fila por documento: nombre, estado, vencimiento y UNA acción principal (Faltante: Adjuntar;
+  // Pendiente: Revisar; con documento: Ver). Descargar, Reemplazar, Corregir fechas y Ver original quedan
+  // en «Más». Mismos documentos, estados y canales que la tabla de la ficha del vehículo.
+
+  function boton(doc, texto, clase, accion) {
+    const b = nodo(doc, 'button', `ficha-documento-cargar ${clase}`, texto);
+    b.type = 'button';
+    b.addEventListener('click', accion);
+    return b;
+  }
+
+  function accionesCompactas(doc, documento, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir, tipo, reemplazar, repetido = false }) {
+    const caja = nodo(doc, 'span', 'expediente-acciones expediente-acciones-compactas');
+    const secundarias = [];
+    const conArchivo = Boolean(documento && documento.archivo);
+    let principal = null;
+    if (repetido) {
+      principal = null;
+    } else if (documento && alRevisar && revisable(documento)) {
+      principal = boton(doc, 'Revisar', 'expediente-revisar expediente-accion-principal', () => alRevisar(documento));
+      if (conArchivo && alAbrir) secundarias.push(boton(doc, 'Ver original', 'expediente-ver-original', () => alAbrir(documento.archivo)));
+    } else if (conArchivo && alAbrir) {
+      principal = boton(doc, 'Ver', 'expediente-ver-original expediente-accion-principal', () => alAbrir(documento.archivo));
+    } else if (!documento && tipo && alPreparar) {
+      principal = boton(doc, 'Adjuntar', 'expediente-adjuntar expediente-accion-principal', () => alPreparar(tipo));
+    }
+    if (!repetido && conArchivo && alDescargar) secundarias.push(boton(doc, 'Descargar', 'expediente-descargar', () => alDescargar(documento)));
+    if (!repetido && documento && alCorregir && corregibleFechas(documento)) secundarias.push(botonCorregir(doc, documento, alCorregir));
+    if (documento && tipo && alPreparar) {
+      secundarias.push(boton(doc, reemplazar ? 'Reemplazar' : 'Adjuntar otro', 'expediente-adjuntar', () => alPreparar(tipo)));
+    }
+    if (principal) caja.appendChild(principal);
+    if (secundarias.length) {
+      const mas = nodo(doc, 'details', 'expediente-mas');
+      mas.appendChild(nodo(doc, 'summary', '', 'Más'));
+      const lista = nodo(doc, 'span', 'expediente-mas-lista');
+      for (const b of secundarias) lista.appendChild(b);
+      mas.appendChild(lista);
+      if (principal) caja.appendChild(doc.createTextNode(' '));
+      caja.appendChild(mas);
+    }
+    return principal || secundarias.length ? caja : '—';
+  }
+
+  function bloqueCompacto(doc, vista, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir, alAdjuntarOtro } = {}) {
+    const caja = nodo(doc, 'div', 'expediente-requisitos expediente-compacto');
+    if (tipoIncierto(vista)) {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio expediente-tipo-incierto',
+        'Tipo de vehículo sin confirmar en el catálogo: Atlas no calcula sus requisitos.'));
+    }
+    const { filas, otros } = requisitosVehiculo(vista);
+    const mostrados = new Map();
+    const filasTabla = [];
+    const acciones = { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir };
+    for (const f of filas) {
+      const [texto, clase] = ESTADOS_REQUISITO[f.estado];
+      const primero = !f.actual ? f.pendientes[0] || null : null;
+      const repetido = Boolean(f.actual && mostrados.get(f.actual.documento_id));
+      if (f.actual && !repetido) mostrados.set(f.actual.documento_id, nombreTipo(f.tipo, vista.tipos_registrables));
+      const nombre = nodo(doc, 'span', 'expediente-compacto-nombre', nombreTipo(f.tipo, vista.tipos_registrables));
+      if (repetido) nombre.appendChild(nodo(doc, 'span', 'expediente-compacto-nota', ` (mismo documento que ${mostrados.get(f.actual.documento_id).toLowerCase()})`));
+      if (f.actual && (f.actual.procedencia_coberturas || {})[f.tipo] === 'HUMANO') {
+        nombre.appendChild(nodo(doc, 'span', 'expediente-compacto-nota expediente-cobertura-humana', ' · cobertura confirmada por persona'));
+      }
+      const tr = fila(doc, [nombre, nodo(doc, 'span', `badge ${clase}`, texto), f.actual ? fechaVisible(f.actual.fecha_vencimiento) || '—' : '—',
+        accionesCompactas(doc, f.actual || primero, { ...acciones, tipo: f.tipo, reemplazar: Boolean(f.actual), repetido })]);
+      tr.className = 'expediente-requisito';
+      if (tr.dataset) Object.assign(tr.dataset, { requisito: f.tipo, estado: f.estado, ...(COBERTURAS.has(f.tipo) ? { cobertura: 'VEHICULO' } : {}) });
+      filasTabla.push(tr);
+      // Renovación recibida de un documento ya vigente: su propia fila, para revisarla.
+      for (const p of f.actual ? f.pendientes : f.pendientes.slice(1)) {
+        const sub = fila(doc, [nodo(doc, 'span', 'expediente-compacto-nombre', `${nombreTipo(f.tipo, vista.tipos_registrables)} (nuevo recibido)`),
+          nodo(doc, 'span', 'badge rev', 'Pendiente'), '—', accionesCompactas(doc, p, acciones)]);
+        sub.className = 'expediente-requisito-pendiente';
+        if (sub.dataset) sub.dataset.requisito = f.tipo;
+        filasTabla.push(sub);
+      }
+    }
+    if (filasTabla.length) {
+      const t = tabla(doc, ['Documento', 'Estado', 'Vence', 'Acción'], filasTabla);
+      t.className = `${t.className || ''} expediente-tabla-compacta`.trim();
+      caja.appendChild(t);
+    }
+    // Opcionales y otros recibidos (robo, documentos que no son requisito): plegados, con sus acciones.
+    if (otros.length) {
+      const extra = nodo(doc, 'details', 'expediente-otros');
+      extra.appendChild(nodo(doc, 'summary', '', `Otros documentos (${otros.length})`));
+      extra.appendChild(tabla(doc, ['Documento', 'Estado', 'Vence', 'Acción'], otros.map((d) => {
+        const pendiente = d.estado_vencimiento === 'PENDIENTE_REVISION';
+        return fila(doc, [nombreDocumento(d, vista.tipos_registrables), nodo(doc, 'span', `badge ${pendiente ? 'rev' : 'info'}`, pendiente ? 'Pendiente' : 'Recibido'),
+          fechaVisible(d.fecha_vencimiento) || '—', accionesCompactas(doc, d, acciones)]);
+      })));
+      caja.appendChild(extra);
+    }
+    if (alAdjuntarOtro) caja.appendChild(boton(doc, 'Adjuntar otro documento', 'expediente-adjuntar-otro', alAdjuntarOtro));
+    return caja;
+  }
+
+  // ---------------------------------------------------------------- aceptación en un clic (contrato 2)
+  // Lo que se ve: documento y patente, «Ver original», emisión y vencimiento (precargados con lo que el
+  // OCR leyó con evidencia, corregibles), «Guardar y aceptar» y, aparte, «Rechazar». Sólo si faltan datos
+  // que el OCR no leyó (tipo, patente, inicio de vigencia, documento reemplazado) se piden, sin rellenarlos,
+  // con una única casilla de confirmación del original. En una póliza, las coberturas que el OCR no leyó se
+  // marcan a mano (las leídas quedan fijas) con la misma casilla. Vista previa y clave las hace Desktop al aceptar.
+
+  const CONFIRMAR_ORIGINAL = 'Confirmo que estos datos aparecen en el original';
+  const MENSAJE_CONSECUENCIA_CAMBIO = 'El documento o sus anteriores cambiaron mientras lo revisaba. Revise los datos y vuelva a pulsar «Guardar y aceptar».';
+
+  function camposFaltantes(vista) {
+    const faltan = [];
+    if (vista.editables.includes('tipo')) faltan.push('tipo');
+    if (vista.editables.includes('patente')) faltan.push('patente');
+    if (vista.inicios_observados.length > 1 || vista.motivos.includes('INICIO_AMBIGUO')) faltan.push('inicio_vigencia');
+    if (vista.motivos.includes('VARIOS_ANTERIORES') && vista.anteriores.length > 1) faltan.push('reemplaza');
+    return faltan;
+  }
+
+  function textoAceptado(vista, propuesta) {
+    const c = vista.consecuencia;
+    const vence = fechaVisible(propuesta.fecha_vencimiento || vista.precarga.fecha_vencimiento || vista.leido.fecha_vencimiento);
+    const afectados = c.documentos.map((id) => vista.anteriores.find((a) => a.documento_id === id)).filter(Boolean).map(describirAnterior);
+    if (c.accion === 'REEMPLAZAR') return `Documento aceptado${vence ? `, vigente hasta el ${vence}` : ''}. Reemplazó a: ${afectados.join('; ')}; el anterior quedó en el historial.`;
+    if (c.accion === 'PROGRAMAR') return `Documento aceptado. Desde el ${fechaVisible(c.fecha)} reemplazará a: ${afectados.join('; ')}; hasta entonces rige el anterior.`;
+    return `Documento aceptado${vence ? `, vigente hasta el ${vence}` : ''}.`;
+  }
+
+  // Por qué no se puede aceptar con lo indicado (texto para personas, a partir de la vista previa).
+  function textoNoAceptable(vista, propuesta) {
+    const [, rotulo, texto] = textoConsecuencia(vista, propuesta);
+    return `${rotulo}: ${texto}`;
+  }
+
+  function renderizarAceptacion(doc, contenedor, estado, { alAbrir, alAceptar, alRechazar, alCerrar, patente = '' } = {}) {
+    const { vista } = estado;
+    const documento = vista.documento;
+    const valores = estado.valores;
+    const caja = nodo(doc, 'div', 'ficha-licencia expediente-aceptacion');
+    const titulo = documento.tipo === TIPO_PENDIENTE ? `Documento por identificar (informado: ${nombreTipo(documento.tipo_informado, vista.tipos)})`
+      : nombreTipo(documento.tipo, vista.tipos);
+    caja.appendChild(nodo(doc, 'h4', '', patente ? `${titulo} · ${patente}` : titulo));
+    const recibido = nodo(doc, 'p', 'expediente-revision-recibido', `Recibido el ${fechaVisible(documento.registrado_en) || '—'}. `);
+    if (alAbrir && documento.archivo) recibido.appendChild(boton(doc, 'Ver original', 'expediente-revision-original', () => alAbrir(documento.archivo)));
+    caja.appendChild(recibido);
+
+    const campoFecha = (clase, campo) => {
+      const input = nodo(doc, 'input', clase);
+      input.type = 'date';
+      input.value = valores[campo] ?? (vista.precarga[campo] || '');
+      input.addEventListener('input', () => { valores[campo] = input.value; });
+      input.addEventListener('change', () => { valores[campo] = input.value; });
+      return input;
+    };
+    const emision = campoFecha('expediente-aceptacion-emision', 'fecha_emision');
+    const vencimiento = campoFecha('expediente-aceptacion-vencimiento', 'fecha_vencimiento');
+    const etiquetada = (texto, control) => { const l = nodo(doc, 'label', '', `${texto} `); l.appendChild(control); return l; };
+    const fechas = nodo(doc, 'div', 'ficha-licencia-formulario expediente-aceptacion-fechas');
+    fechas.append(etiquetada('Emisión', emision), etiquetada('Vencimiento', vencimiento));
+    caja.appendChild(fechas);
+    if (vista.precarga.fecha_emision || vista.precarga.fecha_vencimiento) {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio', 'Fechas leídas del original: corríjalas si no coinciden.'));
+    }
+
+    // Datos que el OCR no leyó: vacíos hasta que la persona los indique; nunca se completan solos.
+    const faltan = camposFaltantes(vista);
+    const controles = {};
+    const confirmo = nodo(doc, 'input', 'expediente-aceptacion-confirmo');
+    confirmo.type = 'checkbox';
+    confirmo.checked = estado.confirmo === true;
+    const confirmacion = nodo(doc, 'label', 'expediente-aceptacion-confirmacion');
+    confirmacion.append(confirmo, doc.createTextNode(` ${CONFIRMAR_ORIGINAL}`));
+    const completados = () => faltan.filter((c) => String(valores[c] || '').trim());
+    // Coberturas de una póliza (sólo si el Motor las admite): las leídas del original quedan marcadas y fijas;
+    // las demás las marca la persona sólo si aparecen en el original. Nunca se marcan solas.
+    const confirmables = Array.isArray(vista.coberturas_confirmables) ? vista.coberturas_confirmables : [];
+    const leidas = new Set(vista.leido.coberturas || []);
+    const marcadas = new Set(Array.isArray(valores.coberturas) ? valores.coberturas : []);
+    const tipoEfectivo = () => String(valores.tipo || vista.leido.tipo
+      || (documento.tipo !== TIPO_PENDIENTE ? documento.tipo : documento.tipo_informado) || '');
+    const esPoliza = () => confirmables.length > 0 && TIPOS_POLIZA.has(tipoEfectivo());
+    const coberturasAgregadas = () => (esPoliza() ? [...marcadas].filter((c) => !leidas.has(c)) : []);
+    let bloqueCoberturas = null;
+    const actualizarCasilla = () => {
+      if (bloqueCoberturas) bloqueCoberturas.hidden = !esPoliza();
+      confirmacion.hidden = completados().length === 0 && coberturasAgregadas().length === 0;
+    };
+    confirmo.addEventListener('change', () => { estado.confirmo = confirmo.checked; });
+    if (faltan.length) {
+      const bloque = nodo(doc, 'div', 'expediente-aceptacion-faltantes');
+      bloque.appendChild(nodo(doc, 'p', '', 'Atlas no pudo leer estos datos del original. Indíquelos sólo si aparecen en él:'));
+      const enlazar = (campo, control) => {
+        const guardar = () => { valores[campo] = control.value; actualizarCasilla(); };
+        control.addEventListener('input', guardar);
+        control.addEventListener('change', guardar);
+        controles[campo] = control;
+      };
+      const lista = nodo(doc, 'div', 'ficha-licencia-formulario');
+      if (faltan.includes('tipo')) {
+        const select = controlCampo(doc, 'tipo', vista, valores.tipo || '');
+        enlazar('tipo', select);
+        lista.appendChild(etiquetada('Tipo', select));
+      }
+      if (faltan.includes('patente')) {
+        const input = controlCampo(doc, 'patente', vista, valores.patente || '');
+        enlazar('patente', input);
+        lista.appendChild(etiquetada('Patente', input));
+      }
+      if (faltan.includes('inicio_vigencia')) {
+        const select = controlCampo(doc, 'inicio_vigencia', vista, valores.inicio_vigencia || '');
+        enlazar('inicio_vigencia', select);
+        lista.appendChild(etiquetada('Vigente desde', select));
+      }
+      if (faltan.includes('reemplaza')) {
+        const select = nodo(doc, 'select', 'expediente-aceptacion-reemplaza');
+        const vacia = nodo(doc, 'option', '', 'Elegir…'); vacia.value = ''; select.appendChild(vacia);
+        for (const a of vista.anteriores) { const o = nodo(doc, 'option', '', describirAnterior(a)); o.value = a.documento_id; select.appendChild(o); }
+        select.value = valores.reemplaza || '';
+        enlazar('reemplaza', select);
+        lista.appendChild(etiquetada('Reemplaza a', select));
+      }
+      bloque.appendChild(lista);
+      caja.appendChild(bloque);
+    }
+    if (confirmables.length) {
+      bloqueCoberturas = nodo(doc, 'div', 'expediente-aceptacion-coberturas');
+      bloqueCoberturas.appendChild(nodo(doc, 'p', '', 'Coberturas de la póliza. Marque sólo las que aparecen en el original:'));
+      const lista = nodo(doc, 'div', 'ficha-licencia-formulario');
+      for (const c of confirmables) {
+        const casilla = nodo(doc, 'input', 'expediente-aceptacion-cobertura');
+        casilla.type = 'checkbox';
+        casilla.value = c;
+        if (casilla.dataset) casilla.dataset.cobertura = c;
+        casilla.checked = leidas.has(c) || marcadas.has(c);
+        casilla.disabled = leidas.has(c);
+        casilla.addEventListener('change', () => {
+          if (casilla.checked) marcadas.add(c); else marcadas.delete(c);
+          valores.coberturas = [...marcadas];
+          actualizarCasilla();
+        });
+        const nombre = NOMBRES_COBERTURA[c] || c;
+        const opcion = nodo(doc, 'label', 'expediente-aceptacion-cobertura-opcion');
+        opcion.append(casilla, doc.createTextNode(` ${nombre.charAt(0).toUpperCase()}${nombre.slice(1)}${leidas.has(c) ? ' (leída del original)' : ''}`));
+        lista.appendChild(opcion);
+      }
+      bloqueCoberturas.appendChild(lista);
+      caja.appendChild(bloqueCoberturas);
+    }
+    actualizarCasilla();
+    caja.appendChild(confirmacion);
+
+    const mensaje = nodo(doc, 'p', 'ficha-licencia-mensaje expediente-revision-mensaje');
+    if (estado.mensaje) { mensaje.className += ` ${estado.mensaje.clase}`; mensaje.textContent = estado.mensaje.texto; }
+    const avisar = (texto, clase = 'error') => {
+      mensaje.className = `ficha-licencia-mensaje expediente-revision-mensaje ${clase}`;
+      mensaje.textContent = texto ? texto.charAt(0).toUpperCase() + texto.slice(1) : '';
+    };
+    const guardar = boton(doc, 'Confirmar', 'expediente-aceptacion-guardar', () => {});
+    const cerrar = boton(doc, 'Volver', 'expediente-revision-cerrar', () => { if (alCerrar) alCerrar(); });
+    const rechazar = boton(doc, 'Rechazar', 'expediente-aceptacion-rechazar', () => {});
+    const motivo = nodo(doc, 'input', 'expediente-revision-motivo');
+    motivo.type = 'text';
+    motivo.value = estado.motivo || '';
+    motivo.addEventListener('input', () => { estado.motivo = motivo.value; });
+    const confirmarRechazo = boton(doc, 'Confirmar rechazo', 'expediente-revision-rechazar', () => {});
+    const rechazo = nodo(doc, 'div', 'ficha-licencia-formulario expediente-aceptacion-rechazo');
+    rechazo.append(etiquetada('Motivo del rechazo', motivo), confirmarRechazo);
+    rechazo.hidden = !estado.rechazando;
+    const botones = [guardar, cerrar, rechazar, confirmarRechazo];
+    const ocupado = async (accion) => {
+      for (const b of botones) b.disabled = true;
+      try { await accion(); } catch (error) {
+        avisar(mensajeError(error));
+        for (const b of botones) b.disabled = false;
+        guardar.disabled = !vista.puede_resolver;
+      }
+    };
+    guardar.addEventListener('click', () => ocupado(async () => {
+      const propuesta = {};
+      for (const [campo, control, nombre] of [['fecha_emision', emision, 'emisión'], ['fecha_vencimiento', vencimiento, 'vencimiento']]) {
+        if (control.validity && control.validity.badInput) throw new Error(`La fecha de ${nombre} está incompleta.`);
+        const valor = String(control.value || '').trim();
+        // Sólo lo que la persona cambió respecto de lo leído viaja como corrección; lo leído se acepta tal cual.
+        if (valor && valor !== (vista.precarga[campo] || '')) propuesta[campo] = valor;
+      }
+      if (!String(vencimiento.value || '').trim()) throw new Error('Indique la fecha de vencimiento que aparece en el original.');
+      const indicados = completados();
+      for (const campo of indicados) propuesta[campo] = String(valores[campo]).trim();
+      const agregadas = coberturasAgregadas();
+      if (esPoliza()) {
+        const todas = [...new Set([...leidas, ...marcadas])];
+        if (!todas.length) throw new Error('Marque las coberturas que aparecen en el original de la póliza.');
+        // Sólo si la persona agrega coberturas viajan todas (las leídas no se pueden quitar); si no, rige lo leído.
+        if (agregadas.length) propuesta.coberturas = todas;
+      }
+      const confirmoOriginal = indicados.length > 0 || agregadas.length > 0;
+      if (confirmoOriginal && !confirmo.checked) throw new Error(`Marque «${CONFIRMAR_ORIGINAL}» para aceptar los datos indicados.`);
+      await alAceptar({ propuesta, confirmoOriginal });
+    }));
+    rechazar.addEventListener('click', () => { estado.rechazando = true; rechazo.hidden = false; });
+    confirmarRechazo.addEventListener('click', () => ocupado(async () => {
+      if (!String(motivo.value || '').trim()) throw new Error('Indique el motivo del rechazo.');
+      await alRechazar({ motivo: motivo.value.trim() });
+    }));
+    guardar.disabled = !vista.puede_resolver;
+    const accionesCaja = nodo(doc, 'div', 'ficha-licencia-formulario expediente-aceptacion-acciones');
+    accionesCaja.append(guardar, doc.createTextNode(' '), cerrar);
+    caja.append(accionesCaja, mensaje);
+    if (vista.puede_resolver) {
+      caja.append(rechazar, rechazo);
+    } else {
+      caja.appendChild(nodo(doc, 'p', 'catalogo-vacio', 'Esta instalación está en modo consulta: puede ver el documento, pero no aceptarlo ni rechazarlo.'));
+    }
+    contenedor.replaceChildren(caja);
+    return caja;
+  }
+
+  // `embebido`: el vehículo dentro de «Documentos de vehículos» de la ficha del chofer: lista compacta (una
+  // acción principal por documento, el resto en «Más»), formulario plegado e historial plegado. La ficha del
+  // vehículo conserva su tabla completa.
+  function renderizarExpediente(doc, cuerpo, vista, { alAbrir, alDescargar = null, alRegistrar, alRevisar, alCorregir = null, aviso, embebido = false, alEdicion = null } = {}) {
+    const hijos = [];
+    if (aviso) hijos.push(nodo(doc, 'p', 'ficha-licencia-mensaje ok', aviso));
+    if (vista.entidad === 'VEHICULO') {
+      const form = formulario(doc, vista, alRegistrar, { plegado: embebido, alEdicion });
+      const alPreparar = form && form.tipoSelect ? (tipo) => form.preparar(tipo) : null;
+      if (embebido) {
+        hijos.push(bloqueCompacto(doc, vista, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir,
+          alAdjuntarOtro: form && form.mostrar ? () => form.mostrar() : null }), form, bloqueTrazabilidad(doc, vista, alAbrir));
+      } else {
+        const requisitos = bloqueRequisitos(doc, vista, { alAbrir, alDescargar, alRevisar, alPreparar, alCorregir });
+        hijos.push(bloqueAlertas(doc, vista), requisitos, form, bloqueTrazabilidad(doc, vista, alAbrir));
+      }
+      cuerpo.replaceChildren(...hijos.filter(Boolean));
+      return;
+    }
+    const conRequisitos = vista.entidad === 'CHOFER' && Array.isArray(vista.requisitos_documentales);
+    hijos.push(bloqueAlertas(doc, vista), conRequisitos ? bloqueRequisitosChofer(doc, vista) : bloqueAusentes(doc, vista),
+      ...bloquesDocumentos(doc, vista, alAbrir, alRevisar, alCorregir));
+    if (!conRequisitos && !vista.documentos.length && !vista.ausentes.length) hijos.push(nodo(doc, 'p', 'catalogo-vacio', 'Sin documentos registrados.'));
+    if (vista.entidad === 'CHOFER') {
+      hijos.push(nodo(doc, 'p', 'catalogo-vacio', 'La licencia de conducir se adjunta y confirma en la sección Documentos.'));
+    }
+    hijos.push(formulario(doc, vista, alRegistrar), bloqueTrazabilidad(doc, vista, alAbrir));
+    cuerpo.replaceChildren(...hijos.filter(Boolean));
+  }
+
+  function encabezado(doc, resumen, vista) {
+    resumen.replaceChildren(doc.createTextNode('Expediente digital'));
+    const { vencidos, proximos, ausentes } = resumenAlertas(vista);
+    for (const [cantidad, texto, clase] of [[vencidos, 'vencidos', 'alerta'], [proximos, 'por vencer', 'rev'], [ausentes, 'ausentes', 'info']]) {
+      if (!cantidad) continue;
+      resumen.append(doc.createTextNode(' '), nodo(doc, 'span', `badge ${clase}`, `${cantidad} ${texto}`));
+    }
+  }
+
+  // Consulta y dibuja el expediente de una identidad dentro de `cuerpo`, con revisión y registro por los
+  // canales existentes. `vigente()` descarta respuestas que llegan a una sección ya retirada.
+  // Nombre sugerido al descargar: tipo, patente o referencia y extensión del original («soap-DD2494.pdf»).
+  function nombreDescarga(documento, referencia) {
+    const extension = (String(documento.archivo || '').match(/\.[A-Za-z0-9]{1,5}$/) || [''])[0].toLowerCase();
+    const base = `${nombreTipo(documento.tipo) || 'documento'}-${referencia}`.normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return `${base || 'documento'}${extension}`;
+  }
+
+  function montarExpediente(doc, { cuerpo, resumen, vigente, entidad, referencia, api, alCambiar, alCargado, esMobileRevisable, historialMobile, alEstadoRevision, vehiculosDeChofer, embebido = false }) {
+    const alAbrir = api.abrirOriginalExpediente
+      ? (archivo) => api.abrirOriginalExpediente(archivo).catch((error) => { cuerpo.prepend(nodo(doc, 'p', 'ficha-licencia-mensaje error', `No se pudo abrir: ${mensajeError(error)}`)); })
+      : null;
+    // Mismo canal que «Descargar» de la ficha: copia el original donde se elija, sin tocar el almacén.
+    const alDescargar = api.descargarArchivoFichaDocumental
+      ? (documento) => api.descargarArchivoFichaDocumental({ archivo: documento.archivo, nombre: nombreDescarga(documento, referencia) })
+        .catch((error) => { cuerpo.prepend(nodo(doc, 'p', 'ficha-licencia-mensaje error', `No se pudo descargar: ${mensajeError(error)}`)); })
+      : null;
+
+    const claveAviso = `${entidad}:${referencia}`;
+    async function cargar(avisoNuevo) {
+      // El resultado de una corrección sobrevive al redibujo de la ficha que provoca la recarga.
+      if (avisoNuevo) AVISOS_RECIENTES.set(claveAviso, { texto: avisoNuevo, hasta: Date.now() + DURACION_AVISO_MS });
+      const reciente = AVISOS_RECIENTES.get(claveAviso);
+      if (reciente && reciente.hasta < Date.now()) AVISOS_RECIENTES.delete(claveAviso);
+      const aviso = avisoNuevo || (reciente && reciente.hasta >= Date.now() ? reciente.texto : undefined);
+      let vista;
+      try {
+        vista = await api.consultarExpedienteDigital({ entidad, referencia });
+      } catch (error) {
+        if (vigente()) cuerpo.replaceChildren(nodo(doc, 'p', 'catalogo-vacio', `Expediente no disponible: ${mensajeError(error)}`));
+        return null;
+      }
+      if (!vigente()) return null;
+      if (entidad === 'CHOFER' && vehiculosDeChofer) {
+        vista.vehiculos_expediente = await vehiculosDeChofer(vista);
+        if (!vigente()) return null;
+      }
+      if (entidad === 'VEHICULO' && historialMobile) vista.historico = [...vista.historico, ...historialMobile(referencia)];
+      if (esMobileRevisable) vista.documentos = vista.documentos.map((d) => d.fuente === 'FICHA_VEHICULO'
+        ? { ...d, revision_mobile_permitida: esMobileRevisable(d.documento_id) } : d);
+      if (resumen) encabezado(doc, resumen, vista);
+      renderizarExpediente(doc, cuerpo, vista, {
+        alAbrir, alDescargar, aviso, alRegistrar: registrar, embebido, alEdicion: alEstadoRevision,
+        alRevisar: api.revisarDocumentoExpediente && api.resolverDocumentoExpediente ? abrirRevision : null,
+        alCorregir: api.previsualizarFechasDocumento && api.corregirFechasDocumento ? abrirCorreccion : null,
+      });
+      if (alCargado) alCargado(vista);
+      return vista;
+    }
+
+    // La revisión reemplaza el cuerpo de la sección hasta confirmar, rechazar o volver.
+    async function abrirRevision(documento) {
+      if (alEstadoRevision) alEstadoRevision(true);
+      const estado = { propuesta: {}, autor: '', motivo: '', vista: null };
+      const solicitud = (propuesta) => ({ referencia, documentoId: documento.documento_id, propuesta });
+      const terminar = async (aviso) => {
+        await cargar(aviso);
+        if (alCambiar) await alCambiar();
+        if (alEstadoRevision) alEstadoRevision(false);
+      };
+      // Contrato de aceptación 2: un clic hace la vista previa con lo indicado y, si el Motor la admite,
+      // confirma con su clave. Si la consecuencia cambia entre ambas, no se reintenta: se avisa y se
+      // vuelve a mostrar el documento para una nueva decisión.
+      function mostrarAceptacion(vista, mensaje = null) {
+        Object.assign(estado, { vista, mensaje });
+        renderizarAceptacion(doc, cuerpo, estado, {
+          alAbrir, patente: entidad === 'VEHICULO' ? referencia : '',
+          alCerrar: async () => { await cargar(); if (alEstadoRevision) alEstadoRevision(false); },
+          alAceptar: async ({ propuesta, confirmoOriginal }) => {
+            const previa = await api.revisarDocumentoExpediente(solicitud(propuesta));
+            if (!vigente()) return;
+            if (previa.documento.sha256 !== vista.documento.sha256) {
+              mostrarAceptacion(previa, { clase: 'error', texto: 'El original cambió desde que se abrió. Revíselo de nuevo.' });
+              return;
+            }
+            if (!previa.puede_confirmar) throw new Error(textoNoAceptable(previa, propuesta));
+            try {
+              await api.resolverDocumentoExpediente({ ...solicitud(propuesta), decision: 'CONFIRMAR', clave: previa.consecuencia.clave,
+                sha256: previa.documento.sha256, revisorNoDeclarado: true, confirmoOriginal });
+            } catch (error) {
+              if (!/consecuencia cambi|cambió desde/i.test(mensajeError(error))) throw error;
+              const nueva = await api.revisarDocumentoExpediente(solicitud({}));
+              if (vigente()) mostrarAceptacion(nueva, { clase: 'error', texto: MENSAJE_CONSECUENCIA_CAMBIO });
+              return;
+            }
+            await terminar(textoAceptado(previa, propuesta));
+          },
+          alRechazar: async ({ motivo }) => {
+            await api.resolverDocumentoExpediente({ ...solicitud({}), decision: 'RECHAZAR', motivo, sha256: vista.documento.sha256,
+              revisorNoDeclarado: true });
+            await terminar('Documento rechazado. El original y el historial se conservan.');
+          },
+        });
+      }
+      async function mostrar(propuesta) {
+        const vista = await api.revisarDocumentoExpediente(solicitud(propuesta));
+        if (!vigente()) return;
+        if (vista.contrato_aceptacion === 2) {
+          Object.assign(estado, { valores: {}, confirmo: false, rechazando: false });
+          mostrarAceptacion(vista);
+          return;
+        }
+        Object.assign(estado, { vista, propuesta });
+        renderizarRevision(doc, cuerpo, estado, {
+          alAbrir,
+          alPrevisualizar: mostrar,
+          alCerrar: async () => { await cargar(); if (alEstadoRevision) alEstadoRevision(false); },
+          alResolver: async (datos) => {
+            const resultado = await api.resolverDocumentoExpediente({ ...solicitud(datos.propuesta), ...datos });
+            if (resultado && resultado.ok === true) {
+              await cargar(datos.decision === 'CONFIRMAR'
+                ? 'Documento confirmado. La decisión quedó registrada en el historial.'
+                : 'Documento rechazado. El original y el historial se conservan.');
+              if (alCambiar) await alCambiar();
+              if (alEstadoRevision) alEstadoRevision(false);
+            }
+          },
+        });
+      }
+      try {
+        await mostrar({});
+      } catch (error) {
+        if (alEstadoRevision) alEstadoRevision(false);
+        if (vigente()) cuerpo.prepend(nodo(doc, 'p', 'ficha-licencia-mensaje error', `No se pudo abrir la revisión: ${mensajeError(error)}`));
+      }
+    }
+
+    // Corrección de fechas: como la revisión, reemplaza el cuerpo de la sección hasta guardar o volver,
+    // y avisa (`alEstadoRevision`) para que un refresco automático no la redibuje mientras se escribe.
+    async function abrirCorreccion(documento) {
+      if (alEstadoRevision) alEstadoRevision(true);
+      const estado = { propuesta: {}, revisada: false, autor: '', motivo: '', confirmado: false, vista: null };
+      const solicitud = (propuesta) => ({ entidad, referencia, documentoId: documento.documento_id, propuesta });
+      const terminar = async (aviso) => { await cargar(aviso); if (alEstadoRevision) alEstadoRevision(false); };
+      async function mostrar(propuesta) {
+        const vista = await api.previsualizarFechasDocumento(solicitud(propuesta));
+        if (!vigente()) return;
+        Object.assign(estado, { vista, propuesta, revisada: Object.keys(propuesta).length > 0 });
+        renderizarCorreccionFechas(doc, cuerpo, estado, {
+          alAbrir,
+          alPrevisualizar: mostrar,
+          alCerrar: () => terminar(),
+          alGuardar: async (datos) => {
+            const resultado = await api.corregirFechasDocumento({ ...solicitud(datos.propuesta), ...datos });
+            if (!resultado || resultado.ok !== true) throw new Error('El Motor no confirmó el guardado.');
+            await cargar(textoResultadoFechas(resultado));
+            if (alCambiar) await alCambiar();
+            if (alEstadoRevision) alEstadoRevision(false);
+          },
+        });
+      }
+      try {
+        await mostrar({});
+      } catch (error) {
+        if (alEstadoRevision) alEstadoRevision(false);
+        if (vigente()) cuerpo.prepend(nodo(doc, 'p', 'ficha-licencia-mensaje error', `No se pudo abrir la corrección: ${mensajeError(error)}`));
+      }
+    }
+
+    async function registrar(datos) {
+      const resultado = await api.registrarDocumentoExpediente({ ...datos, entidad, referencia });
+      if (resultado && resultado.ok === true) {
+        await cargar('Documento guardado. El original quedó en el expediente.');
+        if (alCambiar) alCambiar();
+      }
+    }
+
+    return cargar();
+  }
+
+  // Inserta la sección tras `despues`. La ficha se vuelve a dibujar a menudo:
+  // una respuesta que llega a una sección ya retirada se descarta.
+  // - Vehículo: el expediente presenta los requisitos que el Motor declara para su tipo; la tabla de
+  //   «Documentos» de la ficha (misma información, sólo de la ficha) se oculta cuando respondió.
+  // - Chofer: su expediente muestra los siete requisitos del Motor con el estado de cada vehículo
+  //   asignado. Cada vehículo de «Documentos de vehículos» (`despues.vehiculosRequisitos`) recibe sólo
+  //   un resumen; sus tablas, formularios y acciones están en la ficha del vehículo, nunca duplicados.
+  function montarEnFicha(doc, despues, ficha, api, { alCambiar, esMobileRevisable, historialMobile, alEstadoRevision } = {}) {
+    if (!api || !api.consultarExpedienteDigital || !ficha || !['CHOFER', 'VEHICULO'].includes(ficha.tipo)) return null;
+    const detalle = nodo(doc, 'details', 'ficha-seccion ficha-expediente');
+    const resumen = nodo(doc, 'summary', '', 'Expediente digital');
+    const cuerpo = nodo(doc, 'div', 'ficha-seccion-cuerpo');
+    cuerpo.appendChild(nodo(doc, 'p', 'catalogo-vacio', 'Cargando…'));
+    detalle.append(resumen, cuerpo);
+    despues.after(detalle);
+    const duplicada = ficha.tipo === 'VEHICULO' && /(^|\s)ficha-documentos(\s|$)/.test(String(despues.className || '')) ? despues : null;
+    const vehiculos = ficha.tipo === 'CHOFER' ? (despues.vehiculosRequisitos || []) : [];
+    // Expedientes de los vehículos del chofer: los asignados y confirmados según el Motor, más los que
+    // muestra la ficha. Sólo se leen (vigencia y resumen); un error deja ese vehículo sin resumen.
+    const vehiculosDeChofer = ficha.tipo === 'CHOFER' ? async (vista) => {
+      const patentes = new Set(vehiculos.map((v) => normalizarPatente(v.patente)));
+      for (const a of Object.values(vista.asignaciones_requisitos || {})) {
+        if (a && a.estado === 'CONFIRMADO' && a.patente) patentes.add(normalizarPatente(a.patente));
+      }
+      const leidos = await Promise.all([...patentes].filter(Boolean).map((p) => api.consultarExpedienteDigital({ entidad: 'VEHICULO', referencia: p })
+        .then((v) => [p, v], () => [p, null])));
+      return Object.fromEntries(leidos);
+    } : null;
+    detalle.listo = montarExpediente(doc, {
+      cuerpo, resumen, vigente: () => detalle.isConnected, entidad: ficha.tipo, referencia: ficha.identificador, api, alCambiar, esMobileRevisable, historialMobile, alEstadoRevision,
+      vehiculosDeChofer,
+      alCargado: (vista) => {
+        if (duplicada) duplicada.hidden = true;
+        for (const v of vehiculos) {
+          if (v.contenedor.isConnected) v.contenedor.replaceChildren(resumenVehiculo(doc, (vista.vehiculos_expediente || {})[normalizarPatente(v.patente)] || null));
+        }
+      },
+    });
+    return detalle;
+  }
+
+  // Ficha del chofer, «Documentos de vehículos»: cada vehículo asignado y confirmado muestra directamente
+  // los requisitos que el Motor declara para su tipo, con las mismas acciones que su ficha (ver, descargar,
+  // adjuntar, reemplazar, revisar, corregir fechas) y por los mismos canales. Revisión y corrección ocupan
+  // sólo el bloque de ese vehículo. `alEstadoRevision(patente, abierta)` protege de los refrescos.
+  function montarVehiculosEnChofer(doc, vehiculos, api, { alCambiar, esMobileRevisable, historialMobile, alEstadoRevision } = {}) {
+    if (!api || !api.consultarExpedienteDigital) return [];
+    return (vehiculos || []).map((v) => {
+      v.contenedor.replaceChildren(nodo(doc, 'p', 'catalogo-vacio', 'Cargando…'));
+      return montarExpediente(doc, {
+        cuerpo: v.contenedor, resumen: null, vigente: () => v.contenedor.isConnected, entidad: 'VEHICULO',
+        referencia: normalizarPatente(v.patente), api, alCambiar, esMobileRevisable, historialMobile, embebido: true,
+        alEstadoRevision: alEstadoRevision ? (abierta) => alEstadoRevision(normalizarPatente(v.patente), abierta) : null,
+      });
+    });
+  }
+
+  // «Corregir fechas» de la licencia desde la sección Documentos del chofer. Consulta el expediente (el Motor
+  // decide si ese documento es corregible) y usa la misma corrección que los demás documentos; ocupa
+  // `contenedor` hasta guardar o volver.
+  async function montarCorreccionFechas(doc, contenedor, { entidad, referencia, documentoId }, api, { alTerminar, alGuardado, alEstadoRevision } = {}) {
+    const vigente = () => contenedor.isConnected;
+    const avisar = (texto) => { if (vigente()) contenedor.prepend(nodo(doc, 'p', 'ficha-licencia-mensaje error', texto)); };
+    if (!api || !api.consultarExpedienteDigital || !api.previsualizarFechasDocumento || !api.corregirFechasDocumento) {
+      avisar('La corrección de fechas no está disponible en esta instalación.');
+      return false;
+    }
+    let documento;
+    try {
+      const vista = await api.consultarExpedienteDigital({ entidad, referencia });
+      documento = (vista.documentos || []).find((d) => d.documento_id === documentoId);
+    } catch (error) {
+      avisar(`No se pudo abrir la corrección: ${mensajeError(error)}`);
+      return false;
+    }
+    if (!corregibleFechas(documento)) {
+      avisar('Las fechas de este documento no se pueden corregir aquí: está pendiente de revisión o no está vigente.');
+      return false;
+    }
+    const alAbrir = api.abrirOriginalExpediente
+      ? (archivo) => api.abrirOriginalExpediente(archivo).catch((error) => avisar(`No se pudo abrir: ${mensajeError(error)}`)) : null;
+    if (alEstadoRevision) alEstadoRevision(true);
+    const estado = { propuesta: {}, revisada: false, autor: '', motivo: '', confirmado: false, vista: null };
+    const solicitud = (propuesta) => ({ entidad, referencia, documentoId, propuesta });
+    const terminar = async () => { if (alEstadoRevision) alEstadoRevision(false); if (alTerminar) await alTerminar(); };
+    async function mostrar(propuesta) {
+      const vista = await api.previsualizarFechasDocumento(solicitud(propuesta));
+      if (!vigente()) return;
+      Object.assign(estado, { vista, propuesta, revisada: Object.keys(propuesta).length > 0 });
+      renderizarCorreccionFechas(doc, contenedor, estado, {
+        alAbrir,
+        alPrevisualizar: mostrar,
+        alCerrar: terminar,
+        alGuardar: async (datos) => {
+          const resultado = await api.corregirFechasDocumento({ ...solicitud(datos.propuesta), ...datos });
+          if (!resultado || resultado.ok !== true) throw new Error('El Motor no confirmó el guardado.');
+          if (alEstadoRevision) alEstadoRevision(false);
+          if (alGuardado) await alGuardado(textoResultadoFechas(resultado));
+        },
+      });
+    }
+    try {
+      await mostrar({});
+      return true;
+    } catch (error) {
+      if (alEstadoRevision) alEstadoRevision(false);
+      avisar(`No se pudo abrir la corrección: ${mensajeError(error)}`);
+      return false;
+    }
+  }
+
+  // Candidatas de la empresa con el nombre o patente de su ficha.
+  function etiquetaAlerta(alerta, fichas) {
+    const lista = alerta.entidad === 'CHOFER' ? (fichas && fichas.choferes) : (fichas && fichas.vehiculos);
+    const ficha = (lista || []).find((f) => f.identificador === alerta.referencia_catalogo);
+    return (ficha && (ficha.nombre_canonico || ficha.patente)) || alerta.referencia_catalogo;
+  }
+
+  function renderizarAlertasEmpresa(doc, contenedor, alertas, fichas) {
+    contenedor.replaceChildren();
+    if (!alertas.length) return;
+    const detalle = nodo(doc, 'details', 'ficha-seccion expediente-alertas-empresa');
+    const resumen = nodo(doc, 'summary', '', 'Alertas de vencimiento ');
+    resumen.appendChild(nodo(doc, 'span', `badge ${alertas.some((a) => a.nivel !== 'POR_VENCER') ? 'alerta' : 'rev'}`, String(alertas.length)));
+    const cuerpo = nodo(doc, 'div', 'ficha-seccion-cuerpo');
+    cuerpo.appendChild(tabla(doc, ['Chofer o vehículo', 'Documento', 'Vencimiento', 'Estado'], alertas.map((a) => fila(doc, [
+      etiquetaAlerta(a, fichas), nombreTipo(a.tipo), textoVencimiento(a),
+      nodo(doc, 'span', `badge ${a.nivel === 'POR_VENCER' ? 'rev' : 'alerta'}`, a.nivel === 'POR_VENCER' ? 'Próximo a vencer' : a.nivel === 'VENCIDO' ? 'Vencido' : 'Fecha no válida'),
+    ]))));
+    detalle.append(resumen, cuerpo);
+    contenedor.appendChild(detalle);
+  }
+
+  async function montarAlertas(doc, contenedor, api, obtenerFichas) {
+    if (!api || !api.alertasExpedienteDigital || !contenedor) return;
+    try {
+      const { alertas } = await api.alertasExpedienteDigital();
+      renderizarAlertasEmpresa(doc, contenedor, alertas, obtenerFichas());
+    } catch (error) {
+      contenedor.replaceChildren(nodo(doc, 'p', 'catalogo-vacio', `Alertas de vencimiento no disponibles: ${mensajeError(error)}`));
+    }
+  }
+
+  return {
+    montarEnFicha, montarVehiculosEnChofer, montarCorreccionFechas, renderizarAceptacion, bloqueCompacto, montarAlertas, montarRevisionPendiente, renderizarExpediente, renderizarRevision, renderizarAlertasEmpresa, textoVencimiento, mensajeError,
+    fechaVisible, renderizarCorreccionFechas, corregibleFechas, textoResultadoFechas,
+  };
+});

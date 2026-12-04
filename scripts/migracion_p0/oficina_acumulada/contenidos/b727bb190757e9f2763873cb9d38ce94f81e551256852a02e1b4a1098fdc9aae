@@ -1,0 +1,196 @@
+'use strict';
+// Defensa para el código confiable de Desktop; no es un sandbox del SO.
+const fs = require('node:fs');
+const path = require('node:path');
+const { fileURLToPath } = require('node:url');
+const cp = require('node:child_process');
+const spawnOriginal = cp.spawn.bind(cp);
+const escribirExportacion = fs.writeFileSync.bind(fs);
+const error = () => new Error('Instalación en modo consulta: operación de escritura bloqueada.');
+let obtenerRaices = () => [];
+const sintetica = process.env.ATLAS_PRUEBA_ROOT ? path.resolve(process.env.ATLAS_PRUEBA_ROOT) : null;
+if (sintetica && (!sintetica.toLowerCase().startsWith('c:\\atlas\\pruebas\\') || !fs.existsSync(path.join(sintetica, 'SOLO_DATOS_SINTETICOS')))) {
+  throw new Error('Perfil de prueba inválido: requiere raíz local marcada en C:\\Atlas\\pruebas.');
+}
+const realpath = fs.realpathSync.native || fs.realpathSync;
+function rutaReal(valor) {
+  let ruta = path.resolve(valor instanceof URL ? fileURLToPath(valor) : Buffer.isBuffer(valor) ? valor.toString() : valor);
+  const partes = [];
+  while (true) {
+    try { ruta = path.join(realpath(ruta), ...partes); break; }
+    catch (e) {
+      if (!['ENOENT', 'ENOTDIR'].includes(e.code)) throw e;
+      const padre = path.dirname(ruta);
+      if (padre === ruta) break;
+      partes.unshift(path.basename(ruta)); ruta = padre;
+    }
+  }
+  return ruta.replace(/^\\\\\?\\/, '').toLowerCase();
+}
+function contiene(raiz, ruta) { return ruta === raiz || ruta.startsWith(raiz.endsWith(path.sep) ? raiz : raiz + path.sep); }
+function comprobar(valor) {
+  // Descriptores heredados/desconocidos nunca conceden permiso de escritura.
+  if (typeof valor === 'number' || valor == null) throw error();
+  const ruta = rutaReal(valor);
+  if (sintetica) {
+    if (!contiene(rutaReal(sintetica), ruta)) throw error();
+    return;
+  }
+  const raices = ['G:\\', 'C:\\Atlas\\Proyecto-Atlas', ...obtenerRaices()].filter(Boolean);
+  for (const raiz of raices) {
+    if (contiene(rutaReal(raiz), ruta) || contiene(ruta, rutaReal(raiz))) throw error();
+  }
+}
+function escritura(flags = 'r') {
+  if (typeof flags === 'number') return Boolean(flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_APPEND));
+  return !['r', 'rs', 'sr'].includes(flags);
+}
+function proteger(api) {
+  if (sintetica) {
+    for (const nombre of ['readFile', 'readFileSync', 'createReadStream', 'readdir', 'readdirSync', 'stat', 'statSync', 'access', 'accessSync']) {
+      if (!api[nombre]) continue;
+      const original = api[nombre];
+      api[nombre] = function(valor, ...args) {
+        if (typeof valor !== 'number' && path.parse(rutaReal(valor)).root.toLowerCase() === 'g:\\') throw new Error('PRUEBA: acceso a G bloqueado');
+        return original.call(this, valor, ...args);
+      };
+    }
+    for (const nombre of ['readFile', 'readdir', 'stat', 'access', 'open']) {
+      if (!api.promises[nombre]) continue;
+      const original = api.promises[nombre];
+      api.promises[nombre] = async function(valor, ...args) {
+        if (path.parse(rutaReal(valor)).root.toLowerCase() === 'g:\\') throw new Error('PRUEBA: acceso a G bloqueado');
+        return original.call(this, valor, ...args);
+      };
+    }
+  }
+  const descriptores = new Map();
+  const operaciones = ['writeFile', 'appendFile', 'mkdir', 'mkdtemp', 'unlink', 'rm', 'rmdir', 'truncate', 'chmod', 'chown', 'lchmod', 'lchown', 'utimes', 'lutimes', 'rename', 'copyFile', 'cp', 'link', 'symlink'];
+  function validar(nombre, args) {
+    if (['copyFile', 'cp'].includes(nombre)) comprobar(args[1]);
+    else {
+      comprobar(args[0]);
+      if (['rename', 'link', 'symlink'].includes(nombre)) comprobar(args[1]);
+    }
+  }
+  for (const nombre of operaciones) {
+    for (const metodo of [nombre, nombre + 'Sync']) {
+      if (!api[metodo]) continue;
+      const original = api[metodo];
+      api[metodo] = function(...args) { validar(nombre, args); return original.apply(this, args); };
+    }
+    if (api.promises?.[nombre]) {
+      const original = api.promises[nombre];
+      api.promises[nombre] = async function(...args) { validar(nombre, args); return original.apply(this, args); };
+    }
+  }
+  for (const metodo of ['write', 'writeSync', 'writev', 'writevSync', 'ftruncate', 'ftruncateSync', 'fchmod', 'fchmodSync', 'fchown', 'fchownSync', 'futimes', 'futimesSync']) {
+    if (api[metodo]) {
+      const original = api[metodo];
+      api[metodo] = function(fd, ...args) {
+        // console/stdout/stderr usan descriptores heredados. Sólo escribir
+        // diagnóstico; nunca truncar, cambiar permisos ni abrir archivos por fd.
+        if ([1, 2].includes(fd) && ['write', 'writeSync', 'writev', 'writevSync'].includes(metodo)) {
+          return original.call(this, fd, ...args);
+        }
+        if (!descriptores.has(fd)) throw error();
+        comprobar(descriptores.get(fd));
+        return original.call(this, fd, ...args);
+      };
+    }
+  }
+  for (const metodo of ['open', 'openSync', 'createWriteStream']) {
+    const original = api[metodo];
+    api[metodo] = function(...args) {
+      if (metodo === 'createWriteStream') { comprobar(args[0]); if (args[1]?.fd != null) throw error(); }
+      else {
+        if (sintetica && path.parse(rutaReal(args[0])).root.toLowerCase() === 'g:\\') throw new Error('PRUEBA: acceso a G bloqueado');
+        if (escritura(args[1])) comprobar(args[0]);
+      }
+      if (metodo === 'open') {
+        const callback = args.pop();
+        return original.call(this, ...args, (err, fd) => {
+          if (!err) descriptores.set(fd, args[0]);
+          callback(err, fd);
+        });
+      }
+      const resultado = original.apply(this, args);
+      if (metodo === 'openSync') descriptores.set(resultado, args[0]);
+      return resultado;
+    };
+  }
+  for (const metodo of ['close', 'closeSync']) {
+    const original = api[metodo];
+    api[metodo] = function(fd, ...args) {
+      descriptores.delete(fd);
+      return original.call(this, fd, ...args);
+    };
+  }
+  for (const metodo of ['readFile', 'readFileSync', 'createReadStream']) {
+    const original = api[metodo];
+    api[metodo] = function(...args) {
+      if (typeof args[1] === 'object' && escritura(args[1]?.flag ?? args[1]?.flags ?? 'r')) comprobar(args[0]);
+      return original.apply(this, args);
+    };
+  }
+  const leerPromesa = api.promises.readFile;
+  api.promises.readFile = async function(...args) {
+    if (typeof args[1] === 'object' && escritura(args[1]?.flag ?? 'r')) comprobar(args[0]);
+    return leerPromesa.apply(this, args);
+  };
+  if (api.promises?.open) {
+    const original = api.promises.open;
+    api.promises.open = async function(...args) {
+      if (escritura(args[1])) comprobar(args[0]);
+      const handle = await original.apply(this, args);
+      // FileHandle escribe por métodos propios, sin pasar por fs.write.
+      for (const metodo of ['write', 'writev', 'writeFile', 'appendFile', 'truncate', 'chmod', 'chown', 'utimes', 'createWriteStream']) {
+        if (typeof handle[metodo] === 'function') {
+          const originalMetodo = handle[metodo].bind(handle);
+          handle[metodo] = (...valores) => { comprobar(args[0]); return originalMetodo(...valores); };
+        }
+      }
+      return handle;
+    };
+  }
+}
+proteger(fs);
+try { const originalFs = require('original-fs'); if (originalFs !== fs) proteger(originalFs); }
+catch (e) { if (e.code !== 'MODULE_NOT_FOUND') throw e; }
+for (const api of ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork']) {
+  cp[api] = () => { throw error(); };
+}
+const consultas = new Set(['consultar_atlas.py', 'consultar_incidencias_operacionales.py', 'construir_fichas_catalogos.py', 'b1_consulta_cli.py', 'retomar_entradas_desktop.py']);
+function ejecutarConsulta(argumentos, cwd) {
+  const script = path.resolve(cwd, argumentos[0]);
+  if (path.basename(script) === 'retomar_entradas_desktop.py' && (!argumentos.includes('--listar') || argumentos.includes('--lote'))) throw error();
+  const ingesta = new Set(['resumen_procesamiento_desktop.py', 'analizar_guias_masivo.py', 'generar_reporte_viajes.py']);
+  if ((!consultas.has(path.basename(script)) && !(sintetica && ingesta.has(path.basename(script)))) || path.dirname(script).toLowerCase() !== path.resolve(cwd).toLowerCase()) throw error();
+  const python = process.env.ATLAS_PYTHON || path.join(cwd, '.venv', 'Scripts', 'python.exe');
+  if (!path.isAbsolute(python) || !fs.existsSync(python)) throw new Error('Configure ATLAS_PYTHON con el intérprete real de .venv.');
+  const env = { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONDONTWRITEBYTECODE: '1' };
+  if (sintetica) {
+    for (const clave of Object.keys(env)) if (/TOKEN|SECRET|API_KEY|CREDENTIAL/i.test(clave)) delete env[clave];
+    Object.assign(env, { ATLAS_DATA_DIR: sintetica, ATLAS_CATALOGOS_DIR: path.join(sintetica, 'catalogos_privados'), TEMP: path.join(sintetica, 'temp'), TMP: path.join(sintetica, 'temp') });
+    Object.assign(env, { ATLAS_OCR_PROVIDER: 'easyocr', EASYOCR_MODULE_PATH: path.join(sintetica, 'modelos') });
+  }
+  const ejecutor = path.join(__dirname, 'consulta_python.py').replace(/app\.asar([\\/])/, 'app.asar.unpacked$1');
+  return spawnOriginal(python, ['-I', '-B', '-u', ejecutor, script, ...argumentos.slice(1)], { cwd, env });
+}
+process.env.ATLAS_DISABLE_UPDATER = '1';
+function comprobarExportacion(destino) {
+  try { comprobar(destino); return; } catch (e) {
+    if (sintetica) throw e;
+    // Única excepción a G:, archivos NUEVOS en la carpeta dedicada de exportaciones.
+    // No concede permisos al fs general ni a subprocesos.
+    const raiz = path.resolve('G:\\Mi unidad\\Atlas\\exportaciones').toLowerCase();
+    const real = rutaReal(destino);
+    if (rutaReal(raiz) !== raiz || path.dirname(real) !== raiz || fs.existsSync(destino) ||
+        !/\.(pdf|xlsx|csv|json|png|jpe?g|webp)$/i.test(real)) throw e;
+  }
+}
+function guardarExportacion(destino, bytes) {
+  comprobarExportacion(destino);
+  return escribirExportacion(destino, bytes, { flag: path.parse(path.resolve(destino)).root.toLowerCase() === 'g:\\' ? 'wx' : 'w' });
+}
+module.exports = { sintetica, configurarRaices: (obtener) => { obtenerRaices = obtener; }, ejecutarConsulta, comprobar, escritura, comprobarExportacion, guardarExportacion };
