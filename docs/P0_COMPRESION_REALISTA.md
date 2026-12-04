@@ -7,7 +7,7 @@ dd8b61e. No instalado en produccion.
 Se tomaron copias privadas estables del dataset (5.897.851 bytes), registro
 (1.321.805) y ledger (752.403), verificando lecturas repetidas y ausencia de
 cambio durante la copia. El contenido no forma parte del repositorio. Las
-copias, credenciales y registros del arnes estan en C:/t/ac412 con ACL para el
+copias, credenciales y registros del arnes se aislaron en C:/t/ac412 con ACL para el
 usuario y SYSTEM. Se crearon Workers, buckets R2 y D1 de prueba independientes
 con nombres exclusivos, autenticacion, sin preview URLs ni logs persistentes;
 no se usaron bindings productivos. El minimo de protocolo de prueba quedo en 1.
@@ -58,3 +58,14 @@ Conclusion: la reduccion observada justifica integrar el candidato en una rama
 para revision; no demuestra un rendimiento universal y la descarga incompleta
 merece caracterizacion antes de decidir una instalacion productiva. No se
 intervino diario 9145 ni se activo protocolo 3.
+
+## Cierre de recursos de prueba
+
+El 04/12/2026 se verificaron los nombres y bindings exclusivos de prueba y se
+vaciaron los dos prefijos R2: 35 objetos del candidato y 28 de la base; una
+segunda pasada encontro cero objetos en ambos. Se eliminaron ambos Workers,
+ambos buckets y la D1 de prueba. Los endpoints de prueba respondieron 404 y el
+inventario posterior solo mostro el bucket y la D1 productivos previamente
+existentes. La version desplegada del Worker productivo fue
+818dd464-663a-4c14-94e3-bc9f22a3048d antes y despues. Esta comprobacion es de
+recursos y despliegue; no inspecciona ni modifica el contenido productivo.
