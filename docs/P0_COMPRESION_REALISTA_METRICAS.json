@@ -1,0 +1,165 @@
+{
+  "rondas_comparables": [
+    {
+      "variante": "base",
+      "ronda": 3,
+      "compresion_s": 0.0,
+      "transferencia_s": 14.72865209999145,
+      "bytes_put": 7973322,
+      "puts": 4,
+      "custodia_s": 16.900254199998017,
+      "confirmacion_s": 2.1563787999984925,
+      "confirmados": 3,
+      "version": 6
+    },
+    {
+      "variante": "gzip",
+      "ronda": 3,
+      "compresion_s": 0.1048785000020871,
+      "transferencia_s": 11.079671199997392,
+      "bytes_put": 844742,
+      "puts": 4,
+      "custodia_s": 13.312680600000022,
+      "confirmacion_s": 2.0943597000004956,
+      "confirmados": 3,
+      "version": 6
+    },
+    {
+      "variante": "base",
+      "ronda": 4,
+      "compresion_s": 0.0,
+      "transferencia_s": 14.05730350000158,
+      "bytes_put": 7973325,
+      "puts": 4,
+      "custodia_s": 16.215255200000684,
+      "confirmacion_s": 2.1797154000014416,
+      "confirmados": 3,
+      "version": 8
+    },
+    {
+      "variante": "gzip",
+      "ronda": 4,
+      "compresion_s": 0.12955149999834248,
+      "transferencia_s": 11.845000399996934,
+      "bytes_put": 844740,
+      "puts": 4,
+      "custodia_s": 14.129270099998394,
+      "confirmacion_s": 2.06821299999865,
+      "confirmados": 3,
+      "version": 8
+    },
+    {
+      "variante": "base",
+      "ronda": 5,
+      "compresion_s": 0.0,
+      "transferencia_s": 14.03055459999814,
+      "bytes_put": 7973328,
+      "puts": 4,
+      "custodia_s": 16.34720920000109,
+      "confirmacion_s": 2.1381841999973403,
+      "confirmados": 3,
+      "version": 10
+    },
+    {
+      "variante": "gzip",
+      "ronda": 5,
+      "compresion_s": 0.11796199999662349,
+      "transferencia_s": 12.199016100003064,
+      "bytes_put": 844739,
+      "puts": 4,
+      "custodia_s": 14.403491799999756,
+      "confirmacion_s": 2.1343593999990844,
+      "confirmados": 3,
+      "version": 10
+    },
+    {
+      "variante": "base",
+      "ronda": 6,
+      "compresion_s": 0.0,
+      "transferencia_s": 12.765673199999583,
+      "bytes_put": 7973332,
+      "puts": 4,
+      "custodia_s": 14.876934599997185,
+      "confirmacion_s": 2.211145499997656,
+      "confirmados": 3,
+      "version": 12
+    },
+    {
+      "variante": "gzip",
+      "ronda": 6,
+      "compresion_s": 0.1275354999997944,
+      "transferencia_s": 11.224228499995661,
+      "bytes_put": 844740,
+      "puts": 4,
+      "custodia_s": 13.438976100002037,
+      "confirmacion_s": 2.2979110999986005,
+      "confirmados": 3,
+      "version": 12
+    },
+    {
+      "variante": "base",
+      "ronda": 7,
+      "compresion_s": 0.0,
+      "transferencia_s": 13.401524400000199,
+      "bytes_put": 7973335,
+      "puts": 4,
+      "custodia_s": 15.620677400002023,
+      "confirmacion_s": 2.192742300001555,
+      "confirmados": 3,
+      "version": 14
+    },
+    {
+      "variante": "gzip",
+      "ronda": 7,
+      "compresion_s": 0.11945460000424646,
+      "transferencia_s": 11.734060599999793,
+      "bytes_put": 844740,
+      "puts": 4,
+      "custodia_s": 13.914414400001988,
+      "confirmacion_s": 2.125780800000939,
+      "confirmados": 3,
+      "version": 14
+    }
+  ],
+  "medias": {
+    "base": {
+      "bytes_put": 7973328.4,
+      "compresion_s": 0.0,
+      "transferencia_s": 13.79674155999819,
+      "custodia_s": 15.9920661199998,
+      "confirmacion_s": 2.1756332399992973
+    },
+    "gzip": {
+      "bytes_put": 844740.2,
+      "compresion_s": 0.11987642000021878,
+      "transferencia_s": 11.616395359998569,
+      "custodia_s": 13.83976660000044,
+      "confirmacion_s": 2.144124799999554
+    }
+  },
+  "lectura_motor_historico": [
+    {
+      "archivo": "analisis_completo_guias.csv",
+      "igual": true,
+      "error": null
+    },
+    {
+      "archivo": "acciones_operacionales.json",
+      "igual": true,
+      "error": null
+    },
+    {
+      "archivo": "decisiones_aplicadas.json",
+      "igual": true,
+      "error": null
+    }
+  ],
+  "atomicidad_base": "24/24",
+  "atomicidad_candidato": "24/24",
+  "relevo": "RECUPERABLE, RECUPERADO, dos contenidos integros, YA_CERRADO",
+  "observaciones": [
+    "Primera ronda candidata confirmo el lote tras un 503, pero la descarga del dataset termino con IncompleteRead; no se obtuvo medicion completa.",
+    "Ronda 2 no incluida por carga simultanea de pytest.",
+    "La medicion comprende cuerpos PUT, no cabeceras HTTP."
+  ]
+}
