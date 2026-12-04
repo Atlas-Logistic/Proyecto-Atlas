@@ -54,6 +54,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import hashlib
+import gzip
 import io
 import json
 import logging
@@ -403,13 +404,14 @@ class ClienteEstado:
                 "/api/motor/estado/faltantes", method="POST", body={"sha256": lote}))["faltantes"]
         return salida
 
-    def _crudo(self, sha: str, *, method: str, data: bytes | None = None, lease_token: str = "") -> bytes:
+    def _crudo(self, sha: str, *, method: str, data: bytes | None = None, lease_token: str = "", comprimido: bool = False) -> bytes:
         from atlas_core.escritor_operativo import ErrorEscritorOperativo, _url
         headers = {"Authorization": f"Bearer {self.token_motor}", "User-Agent": "Atlas-Estado-Confirmado/1.0",
                    "Content-Type": "application/octet-stream"}
         if lease_token:
             headers["X-Atlas-Lease"] = lease_token
-        request = urllib.request.Request(_url(self.base_url, f"/api/motor/estado/objetos/{sha}"), method=method, data=data, headers=headers)
+        ruta = "objetos-gzip" if comprimido else "objetos"
+        request = urllib.request.Request(_url(self.base_url, f"/api/motor/estado/{ruta}/{sha}"), method=method, data=data, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=max(self.timeout, 120.0)) as response:
                 return response.read()
@@ -417,6 +419,16 @@ class ClienteEstado:
             raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}") from error
 
     def subir(self, sha: str, datos: bytes, lease_token: str) -> None:
+        comprimidos = gzip.compress(datos, compresslevel=6, mtime=0)
+        if len(comprimidos) < len(datos):
+            try:
+                self._con_reintentos("subir_objeto_gzip", lambda: self._crudo(
+                    sha, method="PUT", data=comprimidos, lease_token=lease_token, comprimido=True))
+                return
+            except Exception as error:
+                http = _http_de(error)
+                if http is None or http.code != 404:
+                    raise
         self._con_reintentos("subir_objeto", lambda: self._crudo(sha, method="PUT", data=datos, lease_token=lease_token))
 
     def descargar(self, sha: str) -> bytes:
