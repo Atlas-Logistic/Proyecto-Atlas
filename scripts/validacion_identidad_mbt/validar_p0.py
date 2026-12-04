@@ -236,6 +236,7 @@ def main() -> int:
         v.registrar("Cerrar sesión revoca en el acto (la misma sesión → 77)", codigo == 0 and r.get("cerrada") is True and codigo2 == 77, r2)
 
         # ------------------------- 5. recuperación: contraseña olvidada
+        worker.avanzar(11 * 60)  # ahora la prioridad es de OFICINA (escribió ana.sup)
         codigo, r, salida = asistente(casa, "reponer-administrador", "--admin", ADMIN2, "--desactivar-anterior", ADMIN,
                                       "--nombre-admin", "Administrador MBT", entrada=[CLAVE_PROPIETARIO, CLAVE_ADMIN2, CLAVE_ADMIN2])
         v.registrar("Contraseña de admin.mbt olvidada: el propietario lo desactiva y crea admin2.mbt (verificado)",

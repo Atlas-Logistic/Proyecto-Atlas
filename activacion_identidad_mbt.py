@@ -278,7 +278,13 @@ def reponer_administrador(args) -> dict:
         if admins:
             idn.modificar_usuario(args.desactivar_anterior, "desactivar", sesion=sesion.datos)
             hechos.append(f"DESACTIVADO:{args.desactivar_anterior}")
-        idn.crear_usuario(nuevo, args.nombre_admin, idn.ROL_ADMIN, clave_admin, sesion=sesion.datos)
+        try:
+            idn.crear_usuario(nuevo, args.nombre_admin, idn.ROL_ADMIN, clave_admin, sesion=sesion.datos)
+        except idn.ErrorIdentidad as error:
+            if hechos:  # el propietario sólo crea sin administrador activo: el orden es obligado
+                raise idn.ErrorIdentidad(error.codigo, f"{error.detalle}. {args.desactivar_anterior} ya quedó desactivado: "
+                                         "repita reponer-administrador SIN --desactivar-anterior") from error
+            raise
         hechos.append(f"CREADO:{nuevo}")
     verificar_ingreso(nuevo, clave_admin)
     hechos.append("INGRESO_VERIFICADO")
@@ -309,6 +315,9 @@ def main(argv=None) -> int:
     except Precondicion as error:
         salida, codigo = {"resultado": "PRECONDICION", "detalle": str(error)}, SALIDA_PRECONDICION
     except idn.ErrorIdentidad as error:
+        if error.codigo == "PRIORIDAD_OTRO_EQUIPO":
+            error.detalle = ("el otro equipo escribió hace poco y tiene prioridad (hasta 10 minutos): no se escribió nada; "
+                             "repita en unos minutos. Conviene administrar usuarios siempre desde el mismo equipo")
         denegado = error.codigo in ("CREDENCIALES_INVALIDAS", "DEMASIADOS_INTENTOS", "PERMISO_DENEGADO", "SIN_SESION",
                                     "SESION_INVALIDA", "SESION_EXPIRADA", "SESION_REVOCADA")
         salida = {"resultado": "DENEGADO" if denegado else "RECHAZADO", "codigo": error.codigo, "detalle": error.detalle}
