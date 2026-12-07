@@ -6,7 +6,7 @@ empaquetado («antes» / «después»), raíz publicada D y de trabajo L propias
 LOCALAPPDATA propio y Worker real sobre D1/R2 en memoria en 127.0.0.1.
 Datos 100 % sintéticos. Ninguna credencial real.
 
-  python validar.py <cloud_dir> <salida_dir> <desktop_app_dir> <commit> <etiqueta> [envios_por_ciclo]
+  python validar.py <cloud_dir> <salida_dir> <desktop_app_dir> <commit> <etiqueta> [envios_por_ciclo] [cierre]
 
 A  Reposo: vista previa individual (peso) y múltiple (adicional a dos guías)
    y su cancelación, desde la ventana real (atlasAPI.b1Atender). D, L, la
@@ -17,6 +17,11 @@ B  PULL real toma el turno con una ráfaga Mobile (OCR real); mientras lo
 C  Tras PULL: confirmar con turno aplica (EJECUTADA, en Cloud); dos
    propuestas sobre el mismo valor: la segunda se rechaza (PREVIEW_OBSOLETO)
    sin aplicar; una propuesta de otra sesión Desktop no se confirma.
+
+Modo ``cierre`` (P0 07/12, cierre funcional; ver validar_cierre.py): ficha
+de un viaje de dos guías editada desde la ventana mientras PULL retiene el
+escritor, propuestas obsoletas visibles con «Solicitar nueva vista previa» y
+tiempos de confirmación por etapa.
 """
 from __future__ import annotations
 
@@ -31,6 +36,7 @@ from pathlib import Path
 
 COMMIT, ETIQUETA = sys.argv[4], sys.argv[5]
 RAFAGA = int(sys.argv[6]) if len(sys.argv) > 6 else 6
+MODO = sys.argv[7] if len(sys.argv) > 7 else "completo"
 PREVIAS = [str(800000 + i) for i in range(900)] + ["900001", "900002"]
 sys.argv = sys.argv[:4] + [str(Path(sys.argv[2]) / "_sin_paquetes")]
 DIR_COEX = Path(__file__).resolve().parents[1] / "validacion_diario_remoto"
@@ -98,7 +104,8 @@ def atender(X, conversacion: str, texto: str, fase: str, tipo: str) -> dict:
     fila = {"fase": fase, "tipo": tipo, "conversacion": conversacion, "texto": texto, "segundos": segundos,
             "ok": valor.get("ok"), "estado": valor.get("estado"), "codigo": valor.get("codigo"),
             "mensaje": str(valor.get("mensaje") or valor.get("error") or r.get("error") or "")[:300],
-            "vista_previa": valor.get("vista_previa"), "pull_con_turno_al_pedir": con_turno_antes,
+            "vista_previa": valor.get("vista_previa"), "tiempos_operacion": valor.get("tiempos_operacion"),
+            "pull_con_turno_al_pedir": con_turno_antes,
             "pull_con_turno_al_responder": "sincronizar_mobile_cloud" in dueno_turno(X)}
     MEDICIONES.append(fila)
     print(json.dumps(fila, ensure_ascii=False), flush=True)
@@ -273,4 +280,7 @@ def vi_ultimo_ciclo(X):
 
 
 if __name__ == "__main__":
+    if MODO == "cierre":
+        import validar_cierre
+        raise SystemExit(validar_cierre.main(sys.modules[__name__]))
     raise SystemExit(main())
