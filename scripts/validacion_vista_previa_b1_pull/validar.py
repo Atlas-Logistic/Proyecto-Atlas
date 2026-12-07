@@ -222,9 +222,11 @@ def main() -> int:
                     x["estado"] == y["estado"] == "PREVIEW_PENDIENTE" and rx["estado"] == "EJECUTADA"
                     and ry["estado"] == "PREVIEW_OBSOLETO" and float(peso(X.L, "800002") or 0) == 11111,
                     {"x": rx["estado"], "y": ry["estado"], "mensaje_y": ry["mensaje"][:200], "peso_L": peso(X.L, "800002")})
-        v.registrar("C: el rechazo no publica ni modifica datos",
-                    version_cloud(worker) == version and not diferencias(foto_y["D"], huellas(X.D)),
-                    {"version": [version, version_cloud(worker)], "D": diferencias(foto_y["D"], huellas(X.D))[:5]})
+        publicadas = sorted({(f["version"], f["ruta"]) for f in worker.tabla("estado_operativo_archivos")
+                             if f["version"] > version})
+        rechazo = comparar(foto_y, foto(X, worker))
+        v.registrar("C: el rechazo no publica ni modifica datos (D, L, local, Cloud)", rechazo["ok"],
+                    {**rechazo, "publicadas": publicadas[:12]})
         # Otra sesión Desktop (relanzar) no confirma una propuesta ajena.
         z = atender(X, "vp-c-z", INDIVIDUAL.format(guia="800003", peso="13.000"), "C_sesion", "individual")
         X.cerrar_desktop()

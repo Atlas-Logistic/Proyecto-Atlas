@@ -290,17 +290,51 @@ def _tokens(valor) -> set[str]:
     return encontrados
 
 
-def importar_propuesta(operador, conversacion: str, *, sesion: str) -> dict | None:
-    """Bajo turno: lleva a la raíz de trabajo la propuesta de este usuario y
-    sesión. Devuelve la propuesta importada (None si no había)."""
+def revalidar_propuesta(operador, propia: dict) -> str | None:
+    """Bajo turno y SIN escribir: ¿siguen vigentes los valores originales de
+    cada preview de la propuesta? Devuelve el motivo si quedó obsoleta."""
+    from atlas_core.acciones_operacionales import _huella
+    capa = operador.capa
+    for preview in (propia.get('previews') or {}).values():
+        try:
+            if datetime.fromisoformat(preview['expira_en']) <= capa._reloj():
+                return 'la propuesta expiró'
+            definicion = capa._definicion(preview['accion'])
+            plan = capa._planificar(definicion, dict(preview['parametros']))
+        except Exception:  # noqa: BLE001 -- entidad ya no planificable: también es un cambio
+            return 'los datos cambiaron desde la vista previa'
+        if _huella(plan.estado_base) != preview.get('huella_base'):
+            return 'los datos cambiaron desde la vista previa'
+    return None
+
+
+def rechazo_obsoleta(motivo: str, accion=None) -> dict:
+    return {'estado': 'PREVIEW_OBSOLETO', 'accion': accion, 'ejecutado': False,
+            'mensaje': f'No se aplicó nada: {motivo}. Solicita una nueva vista previa.'}
+
+
+def importar_propuesta(operador, conversacion: str, texto: str, *, sesion: str) -> dict | None:
+    """Bajo turno: si el texto confirma, revalida la propuesta de este usuario
+    y sesión y, sólo si sigue vigente, la lleva a la raíz de trabajo. Devuelve
+    la propuesta (None si no había o el texto no confirma); con
+    ``propia['obsoleta']`` no se importó nada ni se escribió en la raíz."""
     from atlas_core.acciones_operacionales import _bloqueo_acciones
     from atlas_core.almacenamiento_portable import bloqueo_sesion, escribir_json_atomico
+    from atlas_core.b1_operador import es_confirmacion, es_confirmacion_discrepancia
     # El usuario es el de la sesión vigente (b1_operador_cli lo toma de la
     # puerta de identidad): otro usuario o sesión no encuentra la propuesta.
     actor = operador.usuario
     propia = leer_propuesta(operador.raiz, actor, sesion, conversacion)
     if propia is None:
         return None
+    if not (es_confirmacion(texto) or es_confirmacion_discrepancia(texto)):
+        # Una instrucción nueva reemplaza la propuesta, como reemplazaba el pendiente.
+        descartar_propuesta(operador.raiz, actor, sesion, conversacion)
+        return None
+    motivo = revalidar_propuesta(operador, propia)
+    if motivo:
+        descartar_propuesta(operador.raiz, actor, sesion, conversacion)
+        return {**propia, 'obsoleta': motivo}
     with bloqueo_sesion(operador._actual, 'b1_operador_conversaciones'):
         estado = operador._leer()
         estado.setdefault('conversaciones', {})[conversacion] = propia['conversacion_estado']
@@ -337,5 +371,4 @@ def cerrar_importada(operador, conversacion: str, propia: dict, respuesta: dict,
         operador.capa._guardar_registro(registro)
     motivo = 'la propuesta expiró' if 'expir' in str(respuesta.get('mensaje', '')).lower() else \
         'los datos cambiaron desde la vista previa'
-    return {'estado': 'PREVIEW_OBSOLETO', 'accion': respuesta.get('accion'), 'ejecutado': False,
-            'mensaje': f'No se aplicó nada: {motivo}. Solicita una nueva vista previa.'}
+    return rechazo_obsoleta(motivo, respuesta.get('accion'))

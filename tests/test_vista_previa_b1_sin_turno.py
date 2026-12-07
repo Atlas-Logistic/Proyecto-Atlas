@@ -83,7 +83,9 @@ def _operador(raiz, usuario=ACTOR):
 def _confirmar_con_turno(raiz, texto="sí", *, conversacion="c", sesion=SESION, usuario=ACTOR):
     """Lo que hace b1_operador_cli con turno y --sesion."""
     operador = _operador(raiz, usuario)
-    propia = vp.importar_propuesta(operador, conversacion, sesion=sesion)
+    propia = vp.importar_propuesta(operador, conversacion, texto, sesion=sesion)
+    if propia is not None and propia.get("obsoleta"):
+        return vp.rechazo_obsoleta(propia["obsoleta"])
     respuesta = operador.atender(conversacion, texto)
     if propia is not None:
         respuesta = vp.cerrar_importada(operador, conversacion, propia, respuesta, sesion=sesion)
@@ -156,7 +158,7 @@ def test_confirmacion_requiere_turno_y_aplica(mundo):
     _previa(mundo, PESO)
     assert _previa(mundo, "sí") == {"estado": "REQUIERE_TURNO", "motivo": "CONFIRMACION"}
     r = _confirmar_con_turno(mundo["raiz"])
-    assert r["estado"] == "EJECUTADA", r
+    assert r["estado"] == "EJECUTADA", json.dumps(r, ensure_ascii=True, default=str)[:3000]
     fila = next(f for f in _filas(mundo["dataset"]) if f["numero_guia"] == "500001")
     assert float(fila["peso_kg"]) == 12450
     assert vp.leer_propuesta(mundo["raiz"], ACTOR, SESION, "c") is None  # consumida
@@ -165,7 +167,7 @@ def test_confirmacion_requiere_turno_y_aplica(mundo):
 def test_confirmacion_multiple_aplica(mundo):
     _previa(mundo, ADICIONAL)
     r = _confirmar_con_turno(mundo["raiz"])
-    assert r["estado"] == "EJECUTADA", r
+    assert r["estado"] == "EJECUTADA", json.dumps(r, ensure_ascii=True, default=str)[:3000]
 
 
 def test_datos_cambiados_rechazan_la_propuesta_obsoleta(mundo):
@@ -180,12 +182,30 @@ def test_datos_cambiados_rechazan_la_propuesta_obsoleta(mundo):
     assert r["estado"] == "PREVIEW_OBSOLETO" and r["ejecutado"] is False, r
     assert "nueva vista previa" in r["mensaje"]
     assert next(f for f in _filas(mundo["dataset"]) if f["numero_guia"] == "500001")["peso_kg"] == "9999"
-    assert _huellas(mundo["raiz"])[mundo["dataset"].relative_to(mundo["raiz"]).as_posix()] == \
-        antes[mundo["dataset"].relative_to(mundo["raiz"]).as_posix()]
+    # Revalidada bajo turno sin escribir: la raíz queda byte a byte igual (nada que publicar).
+    assert _huellas(mundo["raiz"]) == antes
+    assert vp.leer_propuesta(mundo["raiz"], ACTOR, SESION, "c") is None
     # No queda nada pendiente para confirmar a ciegas.
     assert _confirmar_con_turno(mundo["raiz"])["estado"] == "SIN_PREVIEW_PENDIENTE"
-    registro = json.loads((mundo["actual"] / "acciones_operacionales.json").read_text(encoding="utf-8"))
-    assert not registro.get("previews")
+
+
+def test_propuesta_expirada_se_rechaza_sin_escribir(mundo):
+    _previa(mundo, PESO)
+    ruta = vp.ruta_propuesta(mundo["raiz"], ACTOR, SESION, "c")
+    datos = json.loads(ruta.read_text(encoding="utf-8"))
+    for preview in datos["previews"].values():
+        preview["expira_en"] = "2000-01-01T00:00:00+00:00"
+    ruta.write_text(json.dumps(datos), encoding="utf-8")
+    antes = _huellas(mundo["raiz"])
+    r = _confirmar_con_turno(mundo["raiz"])
+    assert r["estado"] == "PREVIEW_OBSOLETO" and "expiró" in r["mensaje"], r
+    assert _huellas(mundo["raiz"]) == antes
+
+
+def test_instruccion_nueva_con_turno_reemplaza_la_propuesta(mundo):
+    _previa(mundo, PESO)
+    _confirmar_con_turno(mundo["raiz"], "En la guía 500002 el peso correcto es 9.000 kg")
+    assert vp.leer_propuesta(mundo["raiz"], ACTOR, SESION, "c") is None
 
 
 def test_vista_previa_no_lee_la_raiz_viva(mundo, monkeypatch):
@@ -224,3 +244,18 @@ def test_canal_desktop_vista_previa_sin_lease(mundo):
         desktop_operacion.ejecutar({"accion": "vista_previa", "raiz": str(mundo["raiz"]),
                                     "argumentos": [str(desktop_operacion.RAIZ_CODIGO / "generar_reporte_viajes.py"),
                                                    "--sesion", "x", "--vista-previa-confirmada"]})
+
+
+def test_lote_ficha(mundo):
+    from atlas_core.edicion_ficha_b1 import codificar_lote
+    lote = codificar_lote([{"archivo": "500001.jpeg", "numero_guia": "500001", "campo": "peso_kg", "valor": "12000"},
+                           {"archivo": "500002.jpeg", "numero_guia": "500002", "campo": "peso_kg", "valor": "13000"}])
+    antes = _huellas(mundo["raiz"])
+    r = _previa(mundo, lote)
+    assert r["estado"] == "PREVIEW_PENDIENTE", r
+    assert _huellas(mundo["raiz"]) == antes
+    assert len(vp.leer_propuesta(mundo["raiz"], ACTOR, SESION, "c")["previews"]) == 2
+    r = _confirmar_con_turno(mundo["raiz"])
+    assert r["estado"] == "EJECUTADA", json.dumps(r, ensure_ascii=True, default=str)[:3000]
+    pesos = {f["numero_guia"]: float(f["peso_kg"]) for f in _filas(mundo["dataset"])}
+    assert pesos == {"500001": 12000, "500002": 13000}

@@ -49,9 +49,14 @@ def main(argv=None) -> int:
     propia = None
     if args.sesion:
         from atlas_core.vista_previa_b1 import importar_propuesta
-        propia = importar_propuesta(operador, args.conversacion, sesion=args.sesion)
-    respuesta = operador.atender(args.conversacion, args.texto)
-    if propia is not None:
+        propia = importar_propuesta(operador, args.conversacion, args.texto, sesion=args.sesion)
+    if propia is not None and propia.get("obsoleta"):
+        # Revalidada bajo turno sin escribir: los valores originales cambiaron.
+        from atlas_core.vista_previa_b1 import rechazo_obsoleta
+        respuesta = rechazo_obsoleta(propia["obsoleta"])
+    else:
+        respuesta = operador.atender(args.conversacion, args.texto)
+    if propia is not None and not propia.get("obsoleta"):
         from atlas_core.vista_previa_b1 import cerrar_importada
         respuesta = cerrar_importada(operador, args.conversacion, propia, respuesta, sesion=args.sesion)
     print(json.dumps(respuesta, ensure_ascii=True, default=str))
