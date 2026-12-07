@@ -1,6 +1,7 @@
 # P0 B1: vistas previas desde Desktop mientras PULL tiene el escritor (07/12/2026)
 
-Estado: IMPLEMENTADO Y VALIDADO EN AISLAMIENTO. **No instalado.** Continúa
+Estado: IMPLEMENTADO Y VALIDADO EN AISLAMIENTO. **No instalado.** Cierre funcional
+(ficha, obsoletas, tiempos) al final de este documento. Continúa
 Motor 7891de0 (consultas B1 sobre estado confirmado, `docs/P0_B1_CONSULTA_PULL.md`)
 y Desktop a9005a4. Las consultas no se rediseñan; Mobile e identidad no se tocan.
 
@@ -124,3 +125,88 @@ Evidencia: `C:/Atlas/pruebas/p0-b1-vista-previa-pull-20261207/evidencia`.
   (`REQUIERE_TURNO`), como antes.
 - La primera confirmación tras PULL sigue esperando el turno como siempre
   (ese es el punto de escritura).
+
+## Cierre funcional (07/12/2026): ficha, obsoletas y tiempos de confirmación
+
+Motor 9a22fda + arnés 4de0d1e (sobre 4a2eeec); Desktop 2d9b1ad (sobre
+ab1cf77). **No instalado.** Candidato asar **6FC0BF0A** en
+`C:/t/b1f/desktop-cierre` = F95CD9C3 con `main.js`, `src/atlas_viajes.html` y
+`src/b1_ficha_consulta.js` de 2d9b1ad (los tres del asar eran idénticos a
+ab1cf77 sin CR); 3771 archivos, misma lista, `app.asar.unpacked` idéntico.
+
+### Qué cambia
+
+- **Obsoleta visible (Desktop).** `PREVIEW_OBSOLETO` tiene estado propio,
+  «Vista previa obsoleta · no se aplicó nada» (alerta), en el panel B1, la
+  ficha, las tarjetas de Revisión y el panel de faltantes; nunca ofrece
+  «Sí, aplicar». «Solicitar nueva vista previa» repite la MISMA instrucción
+  (panel y tarjetas); en la ficha conserva los valores escritos, relee la
+  ficha (datos vigentes) y vuelve a pedir la vista previa del lote (descarta
+  los valores que ya quedaron vigentes). El indicador de progreso termina con
+  el mismo texto. Antes se mostraba como «Respuesta de Atlas» informativa, sin
+  acción.
+- **Tiempos de confirmación (sólo medir).** `atlas_core/medicion_etapas.py`:
+  una operación Desktop con turno (acción `script`) devuelve `tiempos` con
+  tiempo **exclusivo** por etapa, que suma el total: `espera_turno`
+  (`_adquirir_con_espera`), `aplicacion` (el script), `reporte`
+  (`_regenerar_reporte`), `custodia_cloud` (`alinear`, `diario` =
+  `anotar`/`custodiar_conjunto`, `confirmar` = cierre de custodia y
+  publicación), `liberacion_turno` y `otros`. Fuera de una medición los
+  envoltorios no hacen nada; no escriben estado. Desktop (`atlas:b1-atender`)
+  añade `tiempos_operacion` = tramos propios (consulta, intento sin turno,
+  proceso con turno, total) + `motor`.
+
+### Validación (arnés `validar.py ... 6 cierre` → `validar_cierre.py`)
+
+Mismo montaje (Desktop empaquetado real por CDP, PULL real con OCR y ráfaga
+de 6 envíos, Worker 2dbec1e local, datos sintéticos) con dos viajes de dos
+guías. Se reutiliza el arnés; de las 21 comprobaciones anteriores sólo se
+repiten el montaje, PULL y Drive coherente. **19/19** con el candidato
+6FC0BF0A (dos corridas previas: 19/19 con 7957E64F y 18/19 por un criterio
+del arnés que buscaba el valor anterior en el mensaje y no en el detalle).
+
+- Mientras PULL retiene el escritor, desde la ventana (clics y campos
+  reales): la ficha del viaje 0000800500 (2 guías, editable) abre en 1,1 s;
+  «Editar ficha» + 3 cambios en 2 guías («3 cambios pendientes»); «Revisar
+  cambios» muestra la revisión en 4,9 s, `SIN_TURNO`, con PULL aún dueño.
+  «Confirmar cambios» durante PULL espera el turno (PULL cede tras el envío
+  en curso, código 0), aplica los 3 valores en L y Cloud y relee la ficha
+  («Ficha · actualizada», «Cambios confirmados»).
+- Panel B1: propuesta obsoleta → etiqueta y mensaje de obsoleta, sin «Sí,
+  aplicar», D/L/local/Cloud y versión sin cambios; «Solicitar nueva vista
+  previa» muestra la vigente (anterior 11.111) y se aplica (22.222).
+- Ficha: obsoleta → «Ficha · vista previa obsoleta», valores escritos
+  conservados (2 pendientes), nada publicado; nueva vista previa con el
+  valor vigente (21.000) y se aplica (19.000 / 20.000).
+
+Tiempos de confirmación (corrida final, segundos):
+
+| Confirmación | ventana | IPC | consulta | intento sin turno | proceso con turno | Motor | espera turno | aplicación | informe | custodia Cloud | liberación | otros |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Ficha (3 cambios, 2 guías) durante PULL | 14,17 | 12,75 | 1,31 | 0,62 | 10,82 | 10,59 | **5,09** | 1,81 | 3,23 | 0,39 | 0,00 | 0,07 |
+| Individual (peso) en reposo | 6,64 | 6,53 | 0,63 | 0,59 | 5,31 | 5,08 | 0,05 | 1,28 | **3,20** | 0,49 | 0,00 | 0,06 |
+| Múltiple (adicional 2 guías) en reposo | 3,08 | 2,99 | 0,63 | 0,59 | 1,77 | 1,54 | 0,05 | 1,01 | 0,00 | 0,43 | 0,01 | 0,05 |
+| Ficha (2 cambios) en reposo | 8,09 | 6,81 | 0,63 | 0,59 | 5,59 | 5,36 | 0,04 | 1,62 | **3,31** | 0,35 | 0,01 | 0,05 |
+
+«ventana» incluye la relectura de la ficha tras aplicar; «proceso con turno −
+Motor» (~0,23 s) es el arranque de Python. Custodia Cloud se reparte en
+alinear ~0,03, diario 0,24–0,41 y confirmar 0,05–0,07 (Worker local: sin
+latencia de red real). Lectura: en reposo la etapa dominante es el informe
+(~3,2–3,3 s, 60 % del Motor); durante PULL se suma la espera del turno
+(~5 s = terminar el envío en curso); la confirmación además paga ~1,2 s de
+consulta + intento sin turno antes de tomar el turno. La adición múltiple no
+regenera informe. Primera corrida, mismos órdenes (ficha durante PULL 15,4 s,
+espera 5,0, informe 3,8). **No se optimizó ninguna etapa.**
+
+Pruebas: Motor `tests/test_medicion_etapas.py` 5/5; regresión focal (la de
+arriba + acciones, custodia, diario, lease, exclusión, edición de ficha,
+coexistencia) base 4a2eeec 1454 ok + 1 falla preexistente, candidato 1459 ok
++ la misma. Desktop `test/b1_vista_previa_obsoleta.test.js` (4) y
+`b1_canal_operacional.test.js` (+3); suite completa 1622 ok / las mismas 10
+fallas preexistentes. Evidencia `.../evidencia/cierre`.
+
+Límites: aprobaciones (P1.4) siguen mostrando la obsoleta como respuesta
+informativa; en el panel de faltantes la nueva vista previa es «Ver
+propuesta» (el valor queda escrito). Sin corrida «antes» del modo cierre: el
+Desktop anterior no tenía estado ni botón para la obsoleta (código) ni el
+Motor anterior declaraba tiempos.
