@@ -7,7 +7,8 @@
 param(
     [string]$Config = (Join-Path $env:LOCALAPPDATA 'Atlas\desktop_operacion.json'),
     [string]$Desktop = (Join-Path $env:LOCALAPPDATA 'Programs\Atlas Viajes\Atlas Viajes.exe'),
-    [switch]$SoloActualizar
+    [switch]$SoloActualizar,
+    [switch]$Reintentar
 )
 $ErrorActionPreference = 'Continue'
 $logs = Join-Path $env:LOCALAPPDATA 'Atlas\logs'
@@ -16,7 +17,7 @@ $log = Join-Path $logs 'actualizacion_inicio.log'
 function Anotar([string]$texto) { Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) $texto" -Encoding UTF8 }
 
 $bloquear = $false
-$reintentar = $false
+$reintentoSolicitado = [bool]$Reintentar
 do {
     $otraVez = $false
     try {
@@ -29,7 +30,7 @@ do {
             $desktopCompleto = [IO.Path]::GetFullPath($Desktop)
             $recursos = Join-Path (Split-Path -Parent $desktopCompleto) 'resources'
             $argumentos = @('-B', (Join-Path $motor 'actualizar_atlas.py'), '--desktop-recursos', $recursos, '--desktop-exe', $desktopCompleto, '--proceso-desktop', [IO.Path]::GetFileName($desktopCompleto))
-            if ($reintentar) { $argumentos += '--reintentar' }
+            if ($reintentoSolicitado) { $argumentos += '--reintentar' }
             $salida = (& $python @argumentos 2>$null | Out-String).Trim()
             if ($LASTEXITCODE -ne 0) { throw "El actualizador termin? con c?digo $LASTEXITCODE" }
         } finally { Pop-Location }
@@ -40,7 +41,7 @@ do {
             Add-Type -AssemblyName System.Windows.Forms
             $eleccion = [System.Windows.Forms.MessageBox]::Show('Atlas necesita una actualizaci?n obligatoria antes de operar. No se pudo completar. Compruebe la conexi?n y cierre otras ventanas de Atlas. ?Desea reintentar?', 'Actualizaci?n obligatoria', 'RetryCancel', 'Warning')
             $otraVez = $eleccion -eq [System.Windows.Forms.DialogResult]::Retry
-            $reintentar = $otraVez
+            $reintentoSolicitado = $otraVez
         }
     } catch {
         Anotar "Actualizaci?n no ejecutada: $($_.Exception.Message)"
