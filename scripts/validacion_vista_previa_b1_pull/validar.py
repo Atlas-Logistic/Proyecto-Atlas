@@ -224,7 +224,12 @@ def main() -> int:
                     {"x": rx["estado"], "y": ry["estado"], "mensaje_y": ry["mensaje"][:200], "peso_L": peso(X.L, "800002")})
         publicadas = sorted({(f["version"], f["ruta"]) for f in worker.tabla("estado_operativo_archivos")
                              if f["version"] > version})
-        rechazo = comparar(foto_y, foto(X, worker))
+        # Confirmar exige turno: tomar el lease deja su registro de relevo en la
+        # carpeta local (no es dato operacional). Todo lo demás, idéntico.
+        tras = foto(X, worker)
+        for f in (foto_y, tras):
+            f["local"].pop("Atlas/escritor_operativo_relevo.json", None)
+        rechazo = comparar(foto_y, tras)
         v.registrar("C: el rechazo no publica ni modifica datos (D, L, local, Cloud)", rechazo["ok"],
                     {**rechazo, "publicadas": publicadas[:12]})
         # Otra sesión Desktop (relanzar) no confirma una propuesta ajena.
