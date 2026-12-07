@@ -18,3 +18,6 @@ pendientes de comprobacion con Worker Cloudflare remoto aislado: las pruebas
 existentes los reproducen con CloudFalsa, y el relevo Cloud remoto previo no
 inyecto esa combinacion. La sesion Wrangler vencida impide crear recursos de
 prueba; no se atribuye esta limitacion al codigo. No instalado ni desplegado.
+
+Arnes existente validar.py con Worker candidato local 2dbec1e: 23/23;
+relevo, idempotencia y VERSION_POSTERIOR. Evidencia C:/t/pi07-worker/validacion.json.

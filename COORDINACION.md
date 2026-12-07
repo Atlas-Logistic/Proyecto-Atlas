@@ -396,3 +396,7 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
 - Integración aislada desde `d0778a4`: telemetría `84e8535` aplicada como `faecf7e` sin conflictos.
 - Las etapas se emiten de forma efímera por stderr y no participan en decisiones, atomicidad, custodia ni publicación. La rama queda preparada para Desktop integrado y para incorporar RUT de Code, sin incluir sus cambios.
 - Validación: compilación Python y `diff --check` aprobados. No se instaló, desplegó ni modificó producción/CASA/OFICINA.
+
+## 07/12/2026 Codex: integracion P0 atomicidad y compresion (sin instalar)
+
+Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato local y arnes existente 23/23. La prueba combinada de fallo de escritura y descarga contra Cloudflare aislado queda pendiente: credencial Wrangler vencida. Ver docs/P0_INTEGRACION_ATOMICIDAD_COMPRESION.md. Sin despliegue ni cambios en produccion.
