@@ -400,3 +400,5 @@ CASA = JAVO, MachineGuid 0fb5d7fa-4e1a-44ed-b103-2b8f9e189150, escritor pc-b7804
 ## 07/12/2026 Codex: integracion P0 atomicidad y compresion (sin instalar)
 
 Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato local y arnes existente 23/23. La prueba combinada de fallo de escritura y descarga contra Cloudflare aislado queda pendiente: credencial Wrangler vencida. Ver docs/P0_INTEGRACION_ATOMICIDAD_COMPRESION.md. Sin despliegue ni cambios en produccion.
+
+07/12/2026 Codex: comprobacion remota P0 completada con Worker, D1 y R2 exclusivos sinteticos: IncompleteRead y cuerpo corto inyectados durante rollback bloquean confirmacion parcial, conservan estado remoto y permiten recuperacion integra por tercer equipo. Recursos eliminados y verificados; logout de sesion aislada confirmado. Ver docs/P0_INTEGRACION_ATOMICIDAD_COMPRESION.md. Sin produccion.
