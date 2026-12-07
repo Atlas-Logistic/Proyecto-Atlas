@@ -114,7 +114,7 @@ Antes, las sesiones administrativas eran archivos locales del equipo: el Worker 
 
 **Revocación.** Desactivar, cambiar el rol o restablecer la contraseña revoca las sesiones Cloud abiertas en cuanto la custodia confirma el cambio. Con el escritor oficial, eso ocurre al terminar el comando. La sesión queda marcada `CUENTA_MODIFICADA` y no revive al reactivar la cuenta. `cerrar-sesion-cloud` cierra sólo esa sesión (`CERRADA`). Si el registro custodiado no se puede leer o no calza con su huella, se falla cerrado (503 `IDENTIDAD_NO_VERIFICABLE`) sin revocar nada. Tras 5 fallos de contraseña por empresa y usuario hay que esperar 30 s.
 
-**Autorización por empresa.** `exigirAdmin(request, env, empresa, permiso)` en el Worker es el punto único para cualquier operación administrativa futura. Exige que la sesión sea de esa empresa (si no, 403 `EMPRESA_AJENA`) y que tenga el permiso (si no, 403 `PERMISO_DENEGADO`). El único recurso protegido por ahora es la lista de cuentas Mobile de la empresa, de sólo lectura. El alta de choferes por esta vía no está implementada.
+**Autorización por empresa.** `exigirAdmin(request, env, empresa, permiso)` en el Worker es el punto único para cualquier operación administrativa futura. Exige que la sesión sea de esa empresa (si no, 403 `EMPRESA_AJENA`) y que tenga el permiso (si no, 403 `PERMISO_DENEGADO`). Protege la lista y la gestión de las cuentas Mobile de la empresa (sección siguiente).
 
 **Rutas:**
 
@@ -154,3 +154,32 @@ Son 57 verificaciones con MBT y Andes ficticias, Motor real y Worker real en pro
 3. Integrar el Worker con la línea desplegada: esta rama parte de 6e4b9b4/117899d, no de dd8b61e/2dbec1e.
 4. Instalar este Motor.
 5. Habilitar las cuentas reales con `habilitar-cloud`.
+
+## Cuentas Mobile de choferes gestionadas por el administrador (07/12/2026)
+
+El administrador de la empresa da de alta, deshabilita, habilita y restablece la contraseña de las cuentas Mobile de SUS choferes. Usa su sesión administrativa Cloud, y cada operación pasa por `exigirAdmin(empresa, "usuarios.gestionar")`. No necesita Wrangler, comandos técnicos ni al propietario de Atlas. El contrato del Worker está en `docs/CUENTAS_MOBILE_ADMIN.md` del repositorio Cloud.
+
+- **Desktop:** el administrador lo usa desde la sección «Cuenta Mobile» de la ficha del chofer (Catálogos › Choferes). Ingresa ahí con su usuario de Atlas. Si la cuenta aún no tiene verificador Cloud, Desktop la habilita automáticamente con la misma contraseña.
+- **Motor:** el cliente es `atlas_core/identidad_cloud.py`, con la sesión en `ATLAS_SESION_CLOUD` y la contraseña por stdin:
+  - `usuarios_atlas.py mobile-crear --usuario U --chofer RUT`
+  - `mobile-deshabilitar --usuario-id ID`
+  - `mobile-habilitar --usuario-id ID`
+  - `mobile-restablecer --usuario-id ID`
+- **Reglas:** el chofer debe estar activo en `choferes.json` tal como quedó confirmado en la custodia. Cada chofer tiene una sola cuenta, y el nombre de usuario debe estar libre en todo Cloud. Deshabilitar o restablecer cierra al instante las sesiones Mobile abiertas. Cada acción queda auditada en D1 (`admin_auditoria_mobile`).
+- **Autoridad:** D1 es la autoridad de estas credenciales. `catalogos_privados/usuarios_mobile.json` es un espejo heredado y este canal no lo escribe.
+
+**Validación con el Desktop empaquetado:**
+
+```
+.venv\Scripts\python.exe -B scripts\validacion_multiempresa\validar_cuentas_mobile_desktop.py <mundo> <checkout Cloud> <checkout Desktop> <carpeta del exe candidato>
+```
+
+Reutiliza el mundo de `validar_identidad.py` y lanza `scripts/validacion_cuentas_mobile/validar_empaquetado.js` del Desktop por CDP. Cubre:
+
+- crear, deshabilitar, habilitar y restablecer desde la ficha, con ingreso Mobile comprobado en cada paso;
+- mismo RUT en MBT y Andes;
+- cuenta de otra empresa por id;
+- supervisor sin permiso;
+- auditoría;
+- ninguna contraseña en disco;
+- registros reales, asar instalado y asistente 079517d intactos.

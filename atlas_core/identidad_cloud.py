@@ -96,3 +96,26 @@ def usuarios_mobile_cloud(token: str | None = None, empresa: str | None = None) 
     """Cuentas Mobile de la empresa según Cloud (exige usuarios.gestionar)."""
     empresa = empresa or empresa_cloud()
     return _pedir("GET", f"/api/admin/empresas/{urllib.parse.quote(empresa, safe='')}/usuarios-mobile", token=_token(token))
+
+
+def _ruta_mobile(empresa: str | None, usuario_id: str | None = None, accion: str | None = None) -> str:
+    ruta = f"/api/admin/empresas/{urllib.parse.quote(empresa or empresa_cloud(), safe='')}/usuarios-mobile"
+    if usuario_id is not None:
+        ruta += f"/{urllib.parse.quote(str(usuario_id), safe='')}/{accion}"
+    return ruta
+
+
+def crear_usuario_mobile_cloud(nombre_usuario: str, chofer_id: str, password: str, token: str | None = None) -> dict:
+    """Cuenta Mobile para un chofer del catálogo confirmado de ESTA empresa (Cloud
+    exige usuarios.gestionar y toma el nombre del chofer del catálogo)."""
+    return _pedir("POST", _ruta_mobile(None), token=_token(token),
+                  cuerpo={"nombre_usuario": nombre_usuario, "chofer_id": chofer_id, "password": password})
+
+
+def modificar_usuario_mobile_cloud(usuario_id: str, accion: str, password: str | None = None, token: str | None = None) -> dict:
+    """accion: deshabilitar | habilitar | contrasena. Deshabilitar y restablecer
+    cierran en Cloud las sesiones Mobile abiertas del chofer."""
+    if accion not in ("deshabilitar", "habilitar", "contrasena"):
+        raise idn.ErrorIdentidad("ACCION_INVALIDA", accion)
+    return _pedir("POST", _ruta_mobile(None, usuario_id, accion), token=_token(token),
+                  cuerpo={"password": password} if accion == "contrasena" else {})

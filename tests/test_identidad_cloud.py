@@ -150,3 +150,25 @@ def test_cliente_cloud_exige_https_y_resuelve_la_empresa(monkeypatch):
     assert ic.empresa_cloud(SimpleNamespace(cloud_id=None, es_mbt=True)) == "empresa-prueba-javier"
     assert ic.empresa_cloud(SimpleNamespace(cloud_id="cloud-norte", es_mbt=False)) == "cloud-norte"
     assert ic.empresa_cloud(SimpleNamespace(cloud_id=None, es_mbt=False)) == ""
+
+
+def test_cliente_cuentas_mobile_rutas_y_cuerpos(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(ic, "empresa_cloud", lambda ctx=None: "cloud norte")
+    monkeypatch.setattr(ic, "_pedir", lambda metodo, ruta, **k: llamadas.append((metodo, ruta, k)) or {"ok": True})
+    monkeypatch.setenv(ic.VARIABLE_SESION_CLOUD, "tok")
+    ic.crear_usuario_mobile_cloud("luis.norte", "12.345.678-5", "clave-luis-1")
+    ic.modificar_usuario_mobile_cloud("id/1", "deshabilitar")
+    ic.modificar_usuario_mobile_cloud("id-2", "contrasena", "clave-nueva-1")
+    assert llamadas == [
+        ("POST", "/api/admin/empresas/cloud%20norte/usuarios-mobile",
+         {"token": "tok", "cuerpo": {"nombre_usuario": "luis.norte", "chofer_id": "12.345.678-5", "password": "clave-luis-1"}}),
+        ("POST", "/api/admin/empresas/cloud%20norte/usuarios-mobile/id%2F1/deshabilitar", {"token": "tok", "cuerpo": {}}),
+        ("POST", "/api/admin/empresas/cloud%20norte/usuarios-mobile/id-2/contrasena", {"token": "tok", "cuerpo": {"password": "clave-nueva-1"}}),
+    ]
+    with pytest.raises(idn.ErrorIdentidad):
+        ic.modificar_usuario_mobile_cloud("id-2", "borrar")
+    monkeypatch.delenv(ic.VARIABLE_SESION_CLOUD)
+    with pytest.raises(idn.ErrorIdentidad) as error:
+        ic.crear_usuario_mobile_cloud("luis.norte", "12.345.678-5", "clave-luis-1")
+    assert error.value.codigo == "SIN_SESION"

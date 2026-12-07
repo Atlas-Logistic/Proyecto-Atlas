@@ -19,6 +19,9 @@ Sesión administrativa verificable por Cloud (atlas_core/identidad_cloud.py):
   habilitar-cloud --usuario U                 (stdin: contraseña; cuentas creadas antes del verificador)
   iniciar-sesion-cloud --usuario U            (stdin: contraseña) -> {"sesion_cloud": ...}
   quien-soy-cloud | cerrar-sesion-cloud | usuarios-mobile-cloud   (token en ATLAS_SESION_CLOUD)
+  mobile-crear --usuario U --chofer RUT        (stdin: contraseña del chofer; token en ATLAS_SESION_CLOUD)
+  mobile-deshabilitar|mobile-habilitar --usuario-id ID
+  mobile-restablecer --usuario-id ID           (stdin: contraseña nueva del chofer)
 
 Códigos: 0 hecho, 2 rechazado (datos), 77 sin sesión o sin permiso.
 """
@@ -69,7 +72,8 @@ def ejecutar(args) -> dict:
         return idn.iniciar_sesion(args.usuario, _password(), plataforma=args.plataforma)
     if c == "cerrar-sesion":
         return {"cerrada": idn.cerrar_sesion()}
-    if c in ("habilitar-cloud", "iniciar-sesion-cloud", "quien-soy-cloud", "cerrar-sesion-cloud", "usuarios-mobile-cloud"):
+    if c in ("habilitar-cloud", "iniciar-sesion-cloud", "quien-soy-cloud", "cerrar-sesion-cloud", "usuarios-mobile-cloud",
+             "mobile-crear", "mobile-deshabilitar", "mobile-habilitar", "mobile-restablecer"):
         from atlas_core import identidad_cloud as ic
         if c == "habilitar-cloud":
             return idn.habilitar_acceso_cloud(args.usuario, _password())
@@ -79,6 +83,12 @@ def ejecutar(args) -> dict:
             return ic.quien_soy_cloud()
         if c == "cerrar-sesion-cloud":
             return ic.cerrar_sesion_cloud()
+        if c == "mobile-crear":
+            return ic.crear_usuario_mobile_cloud(args.usuario, args.chofer, _password())
+        if c in ("mobile-deshabilitar", "mobile-habilitar"):
+            return ic.modificar_usuario_mobile_cloud(args.usuario_id, c.split("-")[1])
+        if c == "mobile-restablecer":
+            return ic.modificar_usuario_mobile_cloud(args.usuario_id, "contrasena", _password())
         return ic.usuarios_mobile_cloud()
     sesion = idn.validar_sesion()
     if c == "quien-soy":
@@ -113,6 +123,8 @@ def main(argv=None) -> int:
     p.add_argument("--nombre")
     p.add_argument("--rol")
     p.add_argument("--plataforma", action="store_true")
+    p.add_argument("--chofer")
+    p.add_argument("--usuario-id")
     grupo = p.add_mutually_exclusive_group()
     grupo.add_argument("--activar", action="store_true", default=None)
     grupo.add_argument("--desactivar", dest="activar", action="store_false")
