@@ -32,19 +32,19 @@ do {
             $argumentos = @('-B', (Join-Path $motor 'actualizar_atlas.py'), '--desktop-recursos', $recursos, '--desktop-exe', $desktopCompleto, '--proceso-desktop', [IO.Path]::GetFileName($desktopCompleto))
             if ($reintentoSolicitado) { $argumentos += '--reintentar' }
             $salida = (& $python @argumentos 2>$null | Out-String).Trim()
-            if ($LASTEXITCODE -ne 0) { throw "El actualizador termin? con c?digo $LASTEXITCODE" }
+            if ($LASTEXITCODE -ne 0) { throw "El actualizador termin? con código $LASTEXITCODE" }
         } finally { Pop-Location }
-        Anotar "Actualizaci?n: $salida"
+        Anotar "Actualización: $salida"
         $resultado = $salida | ConvertFrom-Json -ErrorAction Stop
         $bloquear = $resultado.actualizacion_obligatoria -eq $true
         if ($bloquear -and -not $SoloActualizar) {
             Add-Type -AssemblyName System.Windows.Forms
-            $eleccion = [System.Windows.Forms.MessageBox]::Show('Atlas necesita una actualizaci?n obligatoria antes de operar. No se pudo completar. Compruebe la conexi?n y cierre otras ventanas de Atlas. ?Desea reintentar?', 'Actualizaci?n obligatoria', 'RetryCancel', 'Warning')
+            $eleccion = [System.Windows.Forms.MessageBox]::Show('Atlas necesita una actualizaci?n obligatoria antes de operar. No se pudo completar. Compruebe la conexión y cierre otras ventanas de Atlas. ¿Desea reintentar?', 'Actualización obligatoria', 'RetryCancel', 'Warning')
             $otraVez = $eleccion -eq [System.Windows.Forms.DialogResult]::Retry
             $reintentoSolicitado = $otraVez
         }
     } catch {
-        Anotar "Actualizaci?n no ejecutada: $($_.Exception.Message)"
+        Anotar "Actualización no ejecutada: $($_.Exception.Message)"
         # Si ya se comprob? una incompatibilidad, una excepci?n posterior no la borra.
     }
 } while ($otraVez)

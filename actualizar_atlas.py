@@ -83,7 +83,7 @@ def main(argv=None) -> int:
     parser.add_argument("--proceso-desktop", default="Atlas Viajes.exe")
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
     parser.add_argument("--comprobar-compatibilidad", action="store_true", help="Consultar compatibilidad sin actualizar")
-    parser.add_argument("--reintentar", action="store_true", help="Reintentar una versi?n omitida por fallos previos")
+    parser.add_argument("--reintentar", action="store_true", help="Reintentar una versión omitida por fallos previos")
     parser.add_argument("--publicar", action="store_true")
     parser.add_argument("--version")
     parser.add_argument("--rama")
