@@ -2,6 +2,56 @@
 
 Este procedimiento incorpora una empresa nueva a Atlas, junto a MBT y a las que ya existan. Es un comando único, `alta_empresa.py`, y se puede repetir sin riesgo. Cada paso usa el mecanismo que ya tiene Atlas, y ninguno toca MBT ni otra empresa.
 
+## 0. Asistente para el propietario de Atlas (sin archivos ni comandos)
+
+El propietario de Atlas crea una empresa y su administrador inicial con doble clic en
+`C:\Atlas\Proyecto-Atlas\alta_empresa.cmd`. El asistente:
+
+1. Pregunta el **nombre** de la empresa. Propone el identificador (`transportes-andes`),
+   el usuario del administrador (`admin.transportes-andes`) y su nombre. Enter acepta.
+2. Muestra un resumen y pide escribir **CREAR**. Sin esa palabra no se escribe nada.
+3. Ejecuta el procedimiento de las secciones 3 y 4 con estos agregados:
+   - **Registro en Atlas Cloud.** Si el Worker no conoce la credencial de la empresa,
+     el asistente la agrega al secreto `CLOUD_MOTOR_TOKENS_JSON` (sección 4, ya no a mano).
+     Si la sesión de Cloudflare del equipo venció, ofrece abrir el navegador para iniciarla.
+   - **Administrador inicial.** Pide la contraseña del propietario de Atlas y la nueva del
+     administrador, dos veces y distinta. Lo crea el propietario con la identidad existente
+     (`identidad.crear_usuario` con sesión de plataforma, bajo el escritor oficial de la
+     empresa). Comprueba que el administrador puede ingresar.
+4. Termina con **LISTO** (código 0). Si falta algo, lo explica en lenguaje simple y basta con
+   volver a abrir el asistente con el mismo nombre: retoma el plan guardado en
+   `%LOCALAPPDATA%\Atlas\empresas\<id>\alta\plan.json`, sin volver a preguntar ni pedir
+   contraseñas ya usadas.
+
+Lo que **no** hace:
+
+- No activa el inicio de sesión obligatorio. La empresa queda con `exigir_identidad: false`.
+- No crea choferes Mobile. Ver la sección 6.
+- No autoriza ni instala el PULL de la empresa.
+
+Requisito: el propietario de Atlas debe existir. Se crea con
+`activacion_identidad_mbt.cmd`, paso «preparar».
+
+Separación de cuentas:
+
+- El propietario vive sólo en `<Drive>/Atlas_plataforma` y no opera ninguna empresa.
+- El administrador vive sólo en `catalogos_privados/desktop_usuarios.json` de su empresa
+  y no entra a MBT. Por la misma razón, `admin.mbt` no entra a la empresa nueva.
+
+### Registro en Cloud sin perder otras empresas
+
+El secreto del Worker no se puede leer, así que cada registro lo reescribe completo. Para
+no borrar a otra empresa, el asistente lo reconstruye desde un mapa de huellas que no
+contiene secretos: `<Drive>/Atlas_plataforma/cloud_motor_tokens.json`, con la forma
+`{"tokens": {"<sha256 del token>": "<cloud_id>"}}`.
+
+- **Orden de escritura.** Primero el mapa y después el secreto (`wrangler secret put`).
+  Una huella de más es inofensiva; una de menos desconectaría a una empresa.
+- **Guarda.** Si el secreto ya existe en Cloudflare y el mapa no, el asistente **no lo
+  toca**. Queda PENDIENTE con `SECRETO_SIN_RESPALDO` y pide asistencia técnica.
+- **Efecto en Cloudflare.** `wrangler secret put` crea una versión nueva del Worker con el
+  mismo código. Por eso MBT sigue con su secreto propio (`CLOUD_MOTOR_AUTH_SECRET`).
+
 ## 1. Preparar el plan
 
 El plan es un archivo JSON. No lleva secretos.
@@ -98,9 +148,31 @@ Atlas nunca escribe ese secreto por su cuenta.
 - Configurar la empresa en OFICINA. Allí la empresa aparece por su marca, pero el token se registra en cada PC.
 - Las plantas AZA están fijas en la PWA y en el Worker.
 - El rótulo de exportación.
-- Los usuarios de acceso a Desktop (rama `feat/multiempresa-acceso-desktop-20261118`, no integrada).
+- Los usuarios de acceso a Desktop: el asistente crea el administrador inicial (sección 0) con la identidad instalada (Motor bf8012c y Desktop A47EE184). Los demás usuarios los crea ese administrador. El inicio de sesión obligatorio se activa aparte y no forma parte del alta.
+- Los choferes Mobile de una empresa nueva. `choferes_mobile` necesita el UPSERT acotado por empresa de Cloud `2031e50` (`scripts/migrar_usuario_mobile_cloud.py`), que no está en producción (Worker `dd8b61e`); además usa `wrangler d1`. El asistente no los ofrece.
+- La raíz de trabajo local (P0.3.1) es sólo de MBT. Una empresa nueva escribe en su raíz de Drive bajo su escritor oficial (lease Cloud + custodia), como en la validación de noviembre.
 
 ## 7. Validación
+
+Asistente guiado (07/12/2026), con el Worker de producción `dd8b61e` en proceso y el sustituto de `wrangler secret` (`secreto_prueba.py`), sin Cloudflare, G: ni MBT real:
+
+```
+.venv\Scripts\python.exe -B scripts\validacion_multiempresa\validar_alta_guiada.py <mundo> <checkout Cloud dd8b61e> <checkout Desktop 73ecef4>
+```
+
+Cubre 24 verificaciones, con la transcripción de cada sesión del asistente en `evidencia/asistente_NN.txt`:
+
+- cancelar sin escribir y rechazo de `mbt`;
+- Cloudflare sin sesión (PENDIENTE), inicio de sesión ofrecido y registro automático;
+- contraseña errónea del propietario (se detiene sin crear nada);
+- alta completa con su administrador, ingreso por el camino de Desktop y rechazos cruzados (propietario, `admin.mbt`, empresa nueva);
+- Desktop instalado lista la empresa;
+- repetición idempotente sin pedir contraseñas;
+- otra empresa sin perder la anterior en el secreto y alta repetida desde otro equipo rechazada;
+- guarda `SECRETO_SIN_RESPALDO`;
+- barrido sin contraseñas ni tokens en disco y MBT byte a byte idéntica.
+
+Procedimiento por plan (noviembre):
 
 Prueba de punta a punta en un entorno sintético con el Worker real en proceso, sin G:, sin Cloudflare y sin MBT real:
 

@@ -10,7 +10,7 @@ lo existente e imprime una sola línea JSON::
     python -m atlas_core.alta_empresa <paso> '<parámetros JSON>' [--revisar]
 
 Pasos: ``registro`` (proceso de alta, ``ATLAS_EMPRESA_ALTA``), ``estructura``,
-``cloud``, ``custodia``, ``mobile-estado``, ``verificar``. Las escrituras en la
+``cloud``, ``custodia``, ``administrador``, ``mobile-estado``, ``verificar``. Las escrituras en la
 raíz se hacen con el turno local (raíz compartida: Drive) y, desde que existe
 custodia, con el escritor oficial (lease + custodia).
 """
@@ -195,6 +195,55 @@ def mobile_estado(params: dict, revisar: bool) -> dict:
             ("PROPIO" if normalizar_rut(str(cuenta.get("chofer_id", ""))) == datos["rut"] else "DE_OTRO_CHOFER")}
 
 
+# ------------------------------------------------------------- administrador
+def administrador(params: dict, revisar: bool) -> dict:
+    """Administrador inicial de la empresa, creado por el propietario de Atlas con el
+    mecanismo de identidad existente (``identidad.crear_usuario`` con sesión de
+    plataforma, bajo el escritor oficial). Nunca crea un segundo administrador y
+    nunca activa la exigencia de identidad.
+
+    Contraseñas por stdin, nunca en argumentos: línea 1 la del propietario,
+    línea 2 la nueva del administrador."""
+    from atlas_core import identidad as idn
+    contexto = _contexto(params)
+    usuario = str(params.get("usuario", "")).strip().lower()
+    propietario = str(params.get("propietario") or "propietario.atlas").strip().lower()
+    try:
+        registro = idn.leer_registro(contexto)
+        activos = [u["usuario"] for u in idn._activos(registro, idn.ROL_ADMIN)]
+        if activos:
+            return {"estado": "YA_ESTABA", "administrador": activos[0],
+                    "exigir_identidad": registro.get("exigir_identidad") is True}
+        if idn.leer_plataforma(contexto) is None:
+            raise ErrorPaso("SIN_PROPIETARIO_ATLAS",
+                            "primero se crea el propietario de Atlas (activacion_identidad_mbt, paso preparar)")
+        if revisar:
+            return {"estado": "SE_HARIA", "administrador": usuario, "registro": str(idn.ruta_registro(contexto))}
+        clave_propietario = sys.stdin.readline().rstrip("\r\n")
+        clave_admin = sys.stdin.readline().rstrip("\r\n")
+        try:
+            emitida = idn.iniciar_sesion(propietario, clave_propietario, plataforma=True)
+            try:
+                propia = idn.validar_sesion(emitida["sesion"])
+                idn.crear_usuario(usuario, params.get("nombre") or usuario, idn.ROL_ADMIN, clave_admin, sesion=propia)
+            finally:
+                idn.cerrar_sesion(emitida["sesion"])
+            comprobada = idn.iniciar_sesion(usuario, clave_admin)
+            try:
+                datos = idn.validar_sesion(comprobada["sesion"])
+            finally:
+                idn.cerrar_sesion(comprobada["sesion"])
+        finally:
+            clave_propietario = clave_admin = None
+        if datos.get("rol") != idn.ROL_ADMIN or datos.get("empresa_id") != contexto.empresa_id:
+            raise ErrorPaso("VERIFICACION_FALLIDA", "el administrador no quedó con su rol en esta empresa")
+        registro = idn.leer_registro(contexto)
+    except idn.ErrorIdentidad as error:
+        raise ErrorPaso(error.codigo, error.detalle) from error
+    return {"estado": "HECHO", "administrador": usuario, "ingreso_verificado": True,
+            "exigir_identidad": registro.get("exigir_identidad") is True}
+
+
 # ------------------------------------------------------------------ verificar
 def verificar(params: dict, revisar: bool) -> dict:
     """Comprobación final, sólo lectura, desde el proceso de la empresa."""
@@ -212,7 +261,7 @@ def verificar(params: dict, revisar: bool) -> dict:
 
 
 PASOS = {"registro": registro, "estructura": estructura, "cloud": cloud, "custodia": custodia,
-         "mobile-estado": mobile_estado, "verificar": verificar}
+         "mobile-estado": mobile_estado, "administrador": administrador, "verificar": verificar}
 
 
 def main(argv: list[str] | None = None) -> int:
