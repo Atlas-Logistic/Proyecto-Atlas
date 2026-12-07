@@ -1,4 +1,4 @@
-# Inicio de Atlas con actualización automática (P0.5).
+﻿# Inicio de Atlas con actualización automática (P0.5).
 # 1. Actualiza Motor y Desktop a la versión publicada en la custodia Cloud
 #    (con respaldo y vuelta atrás automática; ver actualizar_atlas.py).
 # 2. Abre Desktop con lo que quede instalado, pase lo que pase en el paso 1.
@@ -22,7 +22,9 @@ try {
     if ($c.python) { $python = $c.python }
     Push-Location -LiteralPath $motor
     try {
-        $salida = (& $python -B (Join-Path $motor 'actualizar_atlas.py') 2>&1 | Out-String).Trim()
+        $desktopCompleto = [IO.Path]::GetFullPath($Desktop)
+        $recursos = Join-Path (Split-Path -Parent $desktopCompleto) 'resources'
+        $salida = (& $python -B (Join-Path $motor 'actualizar_atlas.py') --desktop-recursos $recursos --desktop-exe $desktopCompleto --proceso-desktop ([IO.Path]::GetFileName($desktopCompleto)) 2>&1 | Out-String).Trim()
     } finally { Pop-Location }
     Anotar "Actualización: $salida"
 } catch {

@@ -3,12 +3,14 @@
 param(
     [Parameter(Mandatory)][string]$Motor,
     [Parameter(Mandatory)][string]$Desktop,
+    [string[]]$DesktopAlternativos = @(),
     [string[]]$Carpetas = @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'), [Environment]::GetFolderPath('CommonDesktopDirectory'), [Environment]::GetFolderPath('CommonPrograms')),
     [string]$Respaldo = '',
     [switch]$Aplicar
 )
 $ErrorActionPreference = 'Stop'
 $exe = [IO.Path]::GetFullPath($Desktop)
+$destinos = @($exe) + @($DesktopAlternativos | ForEach-Object { [IO.Path]::GetFullPath($_) })
 $inicio = [IO.Path]::GetFullPath((Join-Path $Motor 'scripts\iniciar_atlas.ps1'))
 if (-not (Test-Path -LiteralPath $exe -PathType Leaf) -or -not (Test-Path -LiteralPath $inicio -PathType Leaf)) { throw 'Falta Desktop o el launcher.' }
 $shell = New-Object -ComObject WScript.Shell
@@ -17,7 +19,7 @@ foreach ($carpeta in ($Carpetas | Select-Object -Unique)) {
     if (-not $carpeta -or -not (Test-Path -LiteralPath $carpeta -PathType Container)) { continue }
     foreach ($archivo in @(Get-ChildItem -LiteralPath $carpeta -Filter '*.lnk' -File -Recurse -ErrorAction Stop)) {
         $acceso = $shell.CreateShortcut($archivo.FullName)
-        if ([string]::Equals($acceso.TargetPath, $exe, [StringComparison]::OrdinalIgnoreCase)) {
+        if (@($destinos | Where-Object { [string]::Equals($acceso.TargetPath, $_, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
             if ($acceso.Arguments) { throw "Acceso con argumentos requiere revision manual: $($archivo.FullName)" }
             $encontrados += $archivo.FullName
         }
@@ -39,7 +41,7 @@ if ($Aplicar -and $encontrados.Count) {
         foreach ($ruta in $encontrados) {
             $acceso = $shell.CreateShortcut($ruta)
             $acceso.TargetPath = Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'
-            $acceso.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$inicio`""
+            $acceso.Arguments = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$inicio`" -Desktop `"$exe`""
             $acceso.IconLocation = $exe
             $acceso.WorkingDirectory = [IO.Path]::GetFullPath($Motor)
             $acceso.Save()
