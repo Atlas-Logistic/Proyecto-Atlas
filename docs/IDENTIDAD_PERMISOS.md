@@ -92,3 +92,65 @@ Son 62 verificaciones en un entorno sintético, con MBT y Andes ficticias y el W
 - accesos cruzados entre MBT y Andes;
 - revocación: desactivar, reactivar, restablecer la contraseña, bajar de rol y desactivar un chofer en D1 y en Mobile;
 - auditoría, custodia sin diferencias, secretos fuera del disco y MBT intacta.
+
+## Sesión administrativa verificable en Cloud (07/12/2026)
+
+Antes, las sesiones administrativas eran archivos locales del equipo: el Worker no podía verificarlas ni ver su revocación, y el token Motor sólo acredita a la empresa, no a la persona. Ahora el Worker emite y verifica una sesión administrativa propia. La autoridad sigue siendo una sola: este registro (`catalogos_privados/desktop_usuarios.json`), en la última versión que la custodia de la empresa confirmó en Cloud. No hay cuentas en Cloud y el token Motor nunca se acepta como identidad de una persona.
+
+**Contraseña.** Cloudflare no admite PBKDF2 por encima de 100.000 iteraciones, y el registro usa 200.000. Por eso cada cuenta habilitada guarda `cloud_verificador`: la misma contraseña con 100.000 iteraciones, ligada a su `credencial_version` y a la huella de su `password_hash`. Es un dato de la misma cuenta, no una cuenta paralela. El hash local no cambia.
+
+- `crear_usuario` y `restablecer` escriben el verificador.
+- `desactivar`, `reactivar` y `cambiar_rol` lo trasladan a la nueva `credencial_version`.
+- Si un Motor anterior cambia la contraseña o la versión, el verificador deja de valer. La persona debe habilitarlo de nuevo.
+
+**Cuentas existentes** (por ejemplo, las de MBT creadas por bf8012c) no tienen verificador. La propia persona lo agrega con su contraseña: `usuarios_atlas.py habilitar-cloud --usuario U` (stdin). Usa las mismas reglas y la misma espera que el inicio de sesión. Escribe bajo el escritor oficial y la custodia lo confirma al cerrar el turno. No cambia contraseña, rol ni `credencial_version`, y queda auditado (`habilitar_acceso_cloud`). Hasta entonces, `iniciar-sesion-cloud` responde `ACCESO_CLOUD_NO_HABILITADO`.
+
+**Qué verifica el Worker en cada petición:**
+
+- firma HMAC con `CLOUD_ADMIN_AUTH_SECRET`. Este secreto es propio: con menos de 32 caracteres, o si es igual al secreto Mobile o al Motor, la función queda apagada (503);
+- tipo `atlas_admin` y vencimiento a las 8 h;
+- sesión registrada en D1 (`admin_sesiones`, migración 0013) y no cerrada;
+- en el registro confirmado de ESA empresa: la cuenta está activa, tiene el mismo rol y la misma `credencial_version`, y el rol es de empresa (`administrador_empresa`, `supervisor`, `operacion`, `consulta`). El superadministrador de plataforma y el chofer no tienen sesión administrativa en Cloud.
+
+**Revocación.** Desactivar, cambiar el rol o restablecer la contraseña revoca las sesiones Cloud abiertas en cuanto la custodia confirma el cambio. Con el escritor oficial, eso ocurre al terminar el comando. La sesión queda marcada `CUENTA_MODIFICADA` y no revive al reactivar la cuenta. `cerrar-sesion-cloud` cierra sólo esa sesión (`CERRADA`). Si el registro custodiado no se puede leer o no calza con su huella, se falla cerrado (503 `IDENTIDAD_NO_VERIFICABLE`) sin revocar nada. Tras 5 fallos de contraseña por empresa y usuario hay que esperar 30 s.
+
+**Autorización por empresa.** `exigirAdmin(request, env, empresa, permiso)` en el Worker es el punto único para cualquier operación administrativa futura. Exige que la sesión sea de esa empresa (si no, 403 `EMPRESA_AJENA`) y que tenga el permiso (si no, 403 `PERMISO_DENEGADO`). El único recurso protegido por ahora es la lista de cuentas Mobile de la empresa, de sólo lectura. El alta de choferes por esta vía no está implementada.
+
+**Rutas:**
+
+- `POST /api/admin/sesion` `{empresa_id, usuario, password}`
+- `GET /api/admin/sesion`
+- `POST /api/admin/sesion/cerrar`
+- `GET /api/admin/empresas/<cloud_id>/usuarios-mobile`
+
+**Uso desde el Motor:**
+
+- `usuarios_atlas.py iniciar-sesion-cloud --usuario U` (stdin) devuelve `sesion_cloud` una sola vez. No se guarda en disco.
+- `quien-soy-cloud`, `cerrar-sesion-cloud` y `usuarios-mobile-cloud` leen la sesión de `ATLAS_SESION_CLOUD`.
+- El cliente está en `atlas_core/identidad_cloud.py`. Exige HTTPS y usa la empresa Cloud de la marca; para MBT, `empresa-prueba-javier`.
+
+**Validación:**
+
+```
+.venv\Scripts\python.exe -B scripts\validacion_multiempresa\validar_identidad_cloud.py <mundo> <checkout Cloud> <checkout Desktop> <Motor anterior 079517d>
+```
+
+Son 57 verificaciones con MBT y Andes ficticias, Motor real y Worker real en proceso. Cubren:
+
+- sesión válida;
+- permisos insuficientes;
+- acceso cruzado y homónimos;
+- tokens Motor y Mobile rechazados;
+- habilitación de una cuenta creada por el Motor anterior;
+- expiración;
+- revocación por cierre, desactivación, restablecimiento, cambio de rol y restablecimiento hecho por un Motor anterior;
+- auditoría;
+- registros reales y asistente 079517d intactos.
+
+**Para producción (no hecho):**
+
+1. Aplicar la migración 0013.
+2. Crear `CLOUD_ADMIN_AUTH_SECRET` (secreto nuevo).
+3. Integrar el Worker con la línea desplegada: esta rama parte de 6e4b9b4/117899d, no de dd8b61e/2dbec1e.
+4. Instalar este Motor.
+5. Habilitar las cuentas reales con `habilitar-cloud`.

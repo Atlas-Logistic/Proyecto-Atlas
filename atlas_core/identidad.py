@@ -35,6 +35,7 @@ editar archivos directamente; eso lo cubren el sistema operativo y la custodia.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -106,6 +107,15 @@ VIGENCIA = {"empresa": 8 * 3600, "plataforma": 3600}
 INTENTOS_ANTES_DE_ESPERA, ESPERA_SEGUNDOS = 5, 30
 PATRON_USUARIO = re.compile(r"^[a-z0-9][a-z0-9._-]{1,38}[a-z0-9]$")
 SALIDA_DENEGADO = 77
+# Sesión administrativa en Cloud (ver atlas_core/identidad_cloud.py): el Worker
+# verifica la contraseña contra ESTE registro tal como quedó confirmado en la
+# custodia de la empresa. Cloudflare no admite PBKDF2 sobre 100.000
+# iteraciones, así que la cuenta habilitada guarda además ``cloud_verificador``
+# (misma contraseña, 100.000 iteraciones) ligado a su credencial_version y a la
+# huella de su password_hash. No es una cuenta paralela: es un dato más de la
+# misma cuenta, invalidado por cualquier cambio de contraseña.
+ITERACIONES_CLOUD = 100_000
+ROLES_CLOUD = frozenset({ROL_ADMIN, ROL_SUPERVISOR, "operacion", "consulta"})
 
 
 class ErrorIdentidad(RuntimeError):
@@ -237,8 +247,30 @@ def _huella(cuenta: dict) -> str:
 
 
 def _publica(cuenta: dict) -> dict:
-    return {k: cuenta.get(k) for k in ("usuario", "nombre", "rol", "activo", "creado_por", "creado_en",
-                                         "actualizado_por", "actualizado_en") if k in cuenta}
+    publica = {k: cuenta.get(k) for k in ("usuario", "nombre", "rol", "activo", "creado_por", "creado_en",
+                                            "actualizado_por", "actualizado_en") if k in cuenta}
+    if cuenta.get("rol") in ROLES_CLOUD:
+        publica["acceso_cloud"] = verificador_cloud_vigente(cuenta)
+    return publica
+
+
+def _verificador_cloud(password: str, cuenta: dict) -> dict:
+    """Verificador de la contraseña para el Worker (100.000 iteraciones), ligado a
+    la credencial y al hash ACTUALES de la cuenta."""
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, ITERACIONES_CLOUD)
+    hash_ = (f"pbkdf2_sha256${ITERACIONES_CLOUD}${base64.urlsafe_b64encode(salt).decode()}"
+             f"${base64.urlsafe_b64encode(digest).decode()}")
+    return {"formato": 1, "hash": hash_, "credencial_version": int(cuenta.get("credencial_version", 1)),
+            "password_huella": _huella(cuenta)}
+
+
+def verificador_cloud_vigente(cuenta: dict) -> bool:
+    """Mismo criterio que el Worker (verificadorVigente): formato, credencial y huella."""
+    v = cuenta.get("cloud_verificador")
+    return (isinstance(v, dict) and v.get("formato") == 1 and isinstance(v.get("hash"), str)
+            and int(v.get("credencial_version", -1)) == int(cuenta.get("credencial_version", 1))
+            and v.get("password_huella") == _huella(cuenta))
 
 
 # ----------------------------------------------------------------- sesiones
@@ -482,6 +514,7 @@ def crear_usuario(usuario: str, nombre: str, rol: str, password: str, *, sesion:
             raise ErrorIdentidad("USUARIO_DUPLICADO", usuario)
         cuenta = {"usuario": usuario, "nombre": nombre, "rol": rol, "activo": True, "password_hash": hash_,
                   "credencial_version": 1, "creado_por": sesion["usuario"], "creado_en": ahora_iso()}
+        cuenta["cloud_verificador"] = _verificador_cloud(password, cuenta)
         registro["usuarios"].append(cuenta)
         _auditar(registro, sesion, "crear", usuario, rol=rol)
         return registro, _publica(cuenta)
@@ -505,6 +538,7 @@ def modificar_usuario(usuario: str, accion: str, *, rol: str | None = None, pass
         if cuenta is None:
             raise ErrorIdentidad("USUARIO_INEXISTENTE", usuario)
         _autorizar_sobre(sesion, registro, rol_objetivo=cuenta.get("rol"), accion=accion, usuario=usuario)
+        acceso_cloud = verificador_cloud_vigente(cuenta)
         if accion == "cambiar_rol":
             _autorizar_sobre(sesion, registro, rol_objetivo=rol, accion=accion, usuario=usuario)
             cuenta["rol"] = rol
@@ -517,6 +551,13 @@ def modificar_usuario(usuario: str, accion: str, *, rol: str | None = None, pass
         else:
             raise ErrorIdentidad("ACCION_INVALIDA", accion)
         cuenta["credencial_version"] = int(cuenta.get("credencial_version", 1)) + 1
+        # La nueva credencial_version revoca en Cloud las sesiones abiertas. El
+        # verificador sigue a la cuenta: nuevo con la contraseña nueva, o
+        # trasladado a la nueva versión si la contraseña no cambió.
+        if accion == "restablecer":
+            cuenta["cloud_verificador"] = _verificador_cloud(password, cuenta)
+        elif acceso_cloud:
+            cuenta["cloud_verificador"]["credencial_version"] = cuenta["credencial_version"]
         cuenta.update(actualizado_por=sesion["usuario"], actualizado_en=ahora_iso())
         _auditar(registro, sesion, accion, usuario, **({"rol": rol} if rol else {}))
         return registro, _publica(cuenta)
@@ -577,6 +618,41 @@ def fijar_chofer_activo(usuario: str, activo: bool, *, sesion: dict | None = Non
         cuenta.update(actualizado_por=sesion["usuario"], actualizado_en=ahora_iso())
         escribir_json_atomico(ruta, datos)
     return {"usuario": usuario, "rol": ROL_CHOFER, "activo": bool(activo)}
+
+
+def habilitar_acceso_cloud(usuario: str, password: str) -> dict:
+    """La propia persona habilita su cuenta EXISTENTE para iniciar sesión
+    administrativa en Cloud (cuentas creadas antes del verificador, p. ej. las
+    de MBT). Prueba su contraseña contra el registro (mismas reglas y espera que
+    ``iniciar_sesion``) y agrega el verificador bajo el escritor oficial: la
+    custodia lo confirma al cerrar el turno y desde ahí el Worker lo acepta.
+    No cambia contraseña, rol ni credencial_version (no cierra sesiones)."""
+    ctx = contexto()
+    directorio = _dir_sesiones("empresa", ctx)
+    usuario = str(usuario or "").strip().lower()
+    clave = f"empresa:{ctx.empresa_id}:{usuario}"
+    if _bloqueado(directorio, clave):
+        raise ErrorIdentidad("DEMASIADOS_INTENTOS", f"espere {ESPERA_SEGUNDOS} segundos")
+    cuenta = _cuenta(leer_registro(ctx), usuario)
+    activa = bool(cuenta) and cuenta.get("activo", True) is not False and cuenta.get("rol") in ROLES_CLOUD
+    if not _verificar(str(password or ""), cuenta.get("password_hash") if cuenta else None) or not activa:
+        _registrar_fallo(directorio, clave)
+        raise ErrorIdentidad("CREDENCIALES_INVALIDAS", "usuario o contraseña incorrectos")
+    _limpiar_fallo(directorio, clave)
+    if verificador_cloud_vigente(cuenta):
+        return {"usuario": usuario, "acceso_cloud": True, "resultado": "YA_HABILITADO"}
+    huella = _huella(cuenta)
+
+    def cambio(registro):
+        vigente = _cuenta(registro, usuario)
+        # Bajo el turno se relee: si la cuenta cambió entretanto, no se escribe.
+        if vigente is None or _huella(vigente) != huella or vigente.get("activo", True) is False:
+            raise ErrorIdentidad("SESION_REVOCADA", "la cuenta fue modificada; vuelva a intentarlo")
+        vigente["cloud_verificador"] = _verificador_cloud(password, vigente)
+        actor = {"tipo": "empresa", "empresa_id": ctx.empresa_id, "usuario": usuario, "rol": vigente.get("rol")}
+        _auditar(registro, actor, "habilitar_acceso_cloud", usuario)
+        return registro, {"usuario": usuario, "acceso_cloud": True, "resultado": "HABILITADO"}
+    return _con_escritor(ctx, cambio)
 
 
 # --------------------------------------------------------------- plataforma
