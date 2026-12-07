@@ -191,9 +191,10 @@ def main() -> int:
         v.registrar("B: el ciclo PULL termina sin excepción", ciclo and not ciclo["excepcion"], ciclo)
 
         # ------------------------------------------------- C tras PULL
-        guia = rafaga[0].split("-")[-1]
-        fila = consultar(X, f"Datos de la guía {guia}", "C_tras_pull")
-        v.registrar("C: tras PULL la consulta ve la guía nueva de la ráfaga", fila["estado"] == "FICHA", fila)
+        # Las guías Mobile sintéticas se identifican por transporte (OCR sin número de guía).
+        transporte = "0000" + rafaga[0].split("-")[-1]
+        fila = consultar(X, f"Datos del transporte {transporte}", "C_tras_pull")
+        v.registrar("C: tras PULL la consulta ve el transporte nuevo de la ráfaga", fila["estado"] == "FICHA", fila)
         if fila["lectura"]:
             final = instantanea_coincide_con_cloud(X, worker, fila["lectura"])
             v.registrar("C: la lectura es la última versión confirmada en Cloud",
