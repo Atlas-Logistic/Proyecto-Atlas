@@ -26,7 +26,7 @@ El propietario de Atlas crea una empresa y su administrador inicial con doble cl
 Lo que **no** hace:
 
 - No activa el inicio de sesión obligatorio. La empresa queda con `exigir_identidad: false`.
-- No crea choferes Mobile. Ver la sección 6.
+- No crea choferes Mobile: el chofer entra al catálogo con `alta_chofer_mobile.py --solo-chofer` y su cuenta la crea el administrador desde Desktop. Ver la sección 6.
 - No autoriza ni instala el PULL de la empresa.
 
 Requisito: el propietario de Atlas debe existir. Se crea con
@@ -149,7 +149,11 @@ Atlas nunca escribe ese secreto por su cuenta.
 - Las plantas AZA están fijas en la PWA y en el Worker.
 - El rótulo de exportación.
 - Los usuarios de acceso a Desktop: el asistente crea el administrador inicial (sección 0) con la identidad instalada (Motor bf8012c y Desktop A47EE184). Los demás usuarios los crea ese administrador. El inicio de sesión obligatorio se activa aparte y no forma parte del alta.
-- Los choferes Mobile de una empresa nueva. `choferes_mobile` necesita el UPSERT acotado por empresa de Cloud `2031e50` (`scripts/migrar_usuario_mobile_cloud.py`), que no está en producción (Worker `dd8b61e`); además usa `wrangler d1`. El asistente no los ofrece.
+- Los choferes Mobile de una empresa nueva se dan de alta después del asistente. Requieren Cloud consolidado (`integracion/cloud-consolidada-20261207`), que aún no está desplegado; producción sigue en el Worker `dd8b61e`. Son dos pasos:
+  1. El chofer entra al catálogo de la empresa con `alta_chofer_mobile.py --raiz-atlas <raíz de la empresa> --rut <RUT> --nombre "<NOMBRE>" --empresa <cloud_id> --solo-chofer`, ejecutado bajo el escritor y con el entorno de la empresa. No lleva usuario ni contraseña, y no deja una credencial local.
+  2. El administrador de la empresa crea la cuenta Mobile desde la ficha del chofer en Atlas Desktop (`usuarios_atlas.py mobile-crear` es el mismo camino). D1 es la autoridad de esa cuenta: los mecanismos heredados (`migrar_usuario_mobile_cloud.py`, `reactivar-chofer`, SQL directo) no pueden sobrescribirla, reactivarla, borrarla ni crearle una cuenta paralela (`CUENTA_ADMINISTRADA_EN_CLOUD`).
+
+  `choferes_mobile` del plan sigue usando el canal heredado: el UPSERT acotado por empresa de Cloud `2031e50` y `wrangler d1`. El asistente no lo ofrece.
 - La raíz de trabajo local (P0.3.1) es sólo de MBT. Una empresa nueva escribe en su raíz de Drive bajo su escritor oficial (lease Cloud + custodia), como en la validación de noviembre.
 
 ## 7. Validación
@@ -171,6 +175,24 @@ Cubre 24 verificaciones, con la transcripción de cada sesión del asistente en 
 - otra empresa sin perder la anterior en el secreto y alta repetida desde otro equipo rechazada;
 - guarda `SECRETO_SIN_RESPALDO`;
 - barrido sin contraseñas ni tokens en disco y MBT byte a byte idéntica.
+
+Incorporación completa de una segunda empresa (consolidación del Motor comercial, 07/12/2026). Corre con el Worker de Cloud consolidado en proceso, que incluye la identidad administrativa y la autoridad D1:
+
+```
+.venv\Scripts\python.exe -B scripts\validacion_multiempresa\validar_incorporacion_empresa.py <mundo> <checkout Cloud consolidado> <checkout Desktop>
+```
+
+Cubre 35 verificaciones:
+
+- el asistente crea la empresa;
+- el administrador entra a su empresa y a Cloud;
+- el chofer entra al catálogo con `--solo-chofer`;
+- el administrador crea su cuenta Mobile, y queda auditada;
+- el chofer inicia sesión y envía una guía, y la recibe el PULL de la empresa en su raíz, con la autorización PULL como decisión aparte y sin tarea programada (MBT envía el mismo `envio_id` y no se cruzan);
+- los mecanismos heredados son rechazados sin cambios en D1: UPSERT, `--reactivar`, cuenta paralela, `reactivar-chofer` con o sin el espejo local, y DELETE directo;
+- el administrador vuelve a habilitar la cuenta;
+- la cuenta heredada de MBT queda intacta y la MBT ficticia es idéntica byte a byte;
+- el barrido no encuentra contraseñas en disco.
 
 Procedimiento por plan (noviembre):
 

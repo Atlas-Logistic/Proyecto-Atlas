@@ -13,6 +13,11 @@ Uso (consola interactiva; la contraseña se pide con getpass, nunca por argument
 Escribe SOLO dos registros nuevos, nunca reemplaza uno existente:
   * catalogos_privados/choferes.json        <rut>     = {"nombre", "activo": true}
   * catalogos_privados/usuarios_mobile.json <usuario> = {"chofer_id", "password_hash"}
+
+``--solo-chofer`` (sin ``--usuario`` ni contraseña) registra sólo el chofer y su
+ficha documental: la cuenta Mobile la crea después el administrador de la
+empresa desde Atlas Desktop, en Cloud (D1 es la autoridad de esas cuentas), y
+este procedimiento no deja una credencial local paralela.
 No asigna tracto ni rampla ni toca otras cuentas. La escritura ocurre con el mismo
 escritor que PULL, Desktop y mantenimiento (lease Cloud o equipo único): turno
 local + lease + custodia, que al cerrar confirma el estado en Cloud. La
@@ -81,9 +86,12 @@ def _leer(ruta: Path) -> dict:
     return contenido
 
 
-def normalizar_datos(*, usuario: str, rut: str, nombre: str) -> dict[str, str]:
+def normalizar_datos(*, usuario: str, rut: str, nombre: str, sin_usuario: bool = False) -> dict[str, str]:
     usuario = str(usuario or "").strip()
-    if len(usuario) > 64 or not _USUARIO.fullmatch(usuario):
+    if sin_usuario:
+        if usuario:
+            raise ErrorAlta("USUARIO_INVALIDO", "Con --solo-chofer no se indica usuario: la cuenta Mobile la crea el administrador.")
+    elif len(usuario) > 64 or not _USUARIO.fullmatch(usuario):
         raise ErrorAlta("USUARIO_INVALIDO", "Usuario inválido: minúsculas, números y . _ - (p. ej. raimundo.pineda).")
     texto_rut = str(rut or "").strip()
     if "-" not in texto_rut and len(texto_rut) > 1:
@@ -145,7 +153,7 @@ def comprobar_duplicados(datos: dict[str, str], choferes: dict, usuarios: dict, 
     cuentas = usuarios.get("usuarios")
     if not isinstance(cuentas, dict):
         raise ErrorAlta("CATALOGO_INVALIDO", "usuarios_mobile.json no tiene la sección 'usuarios'.", SALIDA_SIN_ESCRITOR)
-    if any(u.casefold() == usuario.casefold() for u in cuentas):
+    if usuario and any(u.casefold() == usuario.casefold() for u in cuentas):
         raise ErrorAlta("USUARIO_DUPLICADO", "El usuario Mobile ya existe.")
     for nombre_cuenta, cuenta in cuentas.items():
         if isinstance(cuenta, dict) and normalizar_rut(str(cuenta.get("chofer_id", ""))) == rut:
@@ -188,9 +196,10 @@ def _exigir_vigente(escritor) -> None:
         raise ErrorAlta("ESCRITOR_PERDIDO", "Se perdió la exclusividad del escritor antes de escribir.", SALIDA_SIN_ESCRITOR)
 
 
-def aplicar_alta(raiz: Path, datos: dict[str, str], password_hash: str, escritor, *, existente: bool = False) -> str:
+def aplicar_alta(raiz: Path, datos: dict[str, str], password_hash: str | None, escritor, *, existente: bool = False) -> str:
     """Con el escritor vigente: relee, revalida y agrega los registros.
     Chofer existente: sólo la credencial; el catálogo de choferes no se escribe.
+    Sin ``password_hash`` (``--solo-chofer``): sólo el chofer y su ficha; ninguna credencial.
     Si falla la credencial de un chofer nuevo, el chofer se retira (mismo turno)."""
     ruta_choferes, ruta_usuarios = _rutas(raiz)
     choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
@@ -208,7 +217,8 @@ def aplicar_alta(raiz: Path, datos: dict[str, str], password_hash: str, escritor
         escribir_json_atomico(ruta_choferes, catalogo_propuesto)
     try:
         _exigir_vigente(escritor)
-        escribir_json_atomico(ruta_usuarios, nuevos_usuarios)
+        if password_hash is not None:
+            escribir_json_atomico(ruta_usuarios, nuevos_usuarios)
     except BaseException:
         if not existente and escritor.vigente:
             escribir_json_atomico(ruta_choferes, choferes)
@@ -230,7 +240,7 @@ def aplicar_alta(raiz: Path, datos: dict[str, str], password_hash: str, escritor
 
 def verificar_alta(raiz: Path, datos: dict[str, str], password: str | None,
                    choferes_antes: dict, usuarios_antes: dict, *, chofer_id: str | None = None,
-                   existente: bool = False) -> dict[str, bool]:
+                   existente: bool = False, solo_chofer: bool = False) -> dict[str, bool]:
     chofer_id = chofer_id or datos["rut"]
     ruta_choferes, ruta_usuarios = _rutas(raiz)
     choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
@@ -239,7 +249,8 @@ def verificar_alta(raiz: Path, datos: dict[str, str], password: str | None,
     resultado = {
         "chofer_registrado": (choferes == choferes_antes and chofer_id in choferes) if existente
         else choferes.get(chofer_id) == {"nombre": datos["nombre"], "activo": True},
-        "credencial_local": cuenta.get("chofer_id") == chofer_id
+        "credencial_local": usuarios == usuarios_antes if solo_chofer
+        else cuenta.get("chofer_id") == chofer_id
         and (password is None or verificar_password(password, str(cuenta.get("password_hash", "")))),
         "otros_choferes_intactos": {k: v for k, v in choferes.items() if existente or k != chofer_id} == choferes_antes,
         "otras_cuentas_intactas": {k: v for k, v in cuentas.items() if k != datos["usuario"]} == usuarios_antes.get("usuarios")
@@ -250,20 +261,22 @@ def verificar_alta(raiz: Path, datos: dict[str, str], password: str | None,
 
 def ejecutar(raiz: Path, *, usuario: str, rut: str, nombre: str, empresa: str = CLOUD_MBT, solo_validar: bool = False,
              existente: bool = False, pedir: Callable[[str], str] = getpass.getpass, fabrica_escritor=escritor_oficial,
-             adquirir: Callable = adquirir_con_espera) -> dict:
+             adquirir: Callable = adquirir_con_espera, solo_chofer: bool = False) -> dict:
     raiz = Path(raiz)
-    datos = normalizar_datos(usuario=usuario, rut=rut, nombre=nombre)
+    if solo_chofer and existente:
+        raise ErrorAlta("OPCIONES_INCOMPATIBLES", "--solo-chofer registra un chofer nuevo; no se combina con --chofer-existente.")
+    datos = normalizar_datos(usuario=usuario, rut=rut, nombre=nombre, sin_usuario=solo_chofer)
     validar_empresa(raiz, empresa)
     ruta_choferes, ruta_usuarios = _rutas(raiz)
     choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
     chofer_id = comprobar_duplicados(datos, choferes, usuarios, existente=existente)
     resumen = {"usuario": datos["usuario"], "chofer_id": chofer_id, "nombre": datos["nombre"], "empresa_cloud": empresa,
-               "modo": "CHOFER_EXISTENTE" if existente else "CHOFER_NUEVO"}
+               "modo": "SOLO_CHOFER" if solo_chofer else "CHOFER_EXISTENTE" if existente else "CHOFER_NUEVO"}
     if solo_validar:
         return {**resumen, "resultado": "VALIDO_SIN_ESCRIBIR"}
-    password = pedir_password(datos["usuario"], pedir)
+    password = None if solo_chofer else pedir_password(datos["usuario"], pedir)
     try:
-        password_hash = hash_password(password)
+        password_hash = None if solo_chofer else hash_password(password)
         escritor = fabrica_escritor(raiz)
         if escritor is None:
             raise ErrorAlta("SIN_ESCRITOR_CONFIGURADO", "No hay escritor configurado (falta ATLAS_CLOUD_MOTOR_TOKEN o política de equipo único).",
@@ -275,7 +288,8 @@ def ejecutar(raiz: Path, *, usuario: str, rut: str, nombre: str, empresa: str = 
                 raise ErrorAlta(motivo, "No se obtuvo el escritor; no se escribió nada.", SALIDA_OCUPADO if ocupado else SALIDA_SIN_ESCRITOR)
             choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
             chofer_id = aplicar_alta(raiz, datos, password_hash, escritor, existente=existente)
-            verificacion = verificar_alta(raiz, datos, password, choferes, usuarios, chofer_id=chofer_id, existente=existente)
+            verificacion = verificar_alta(raiz, datos, password, choferes, usuarios, chofer_id=chofer_id, existente=existente,
+                                          solo_chofer=solo_chofer)
         # El cierre del escritor (fin del with) confirma la custodia en Cloud.
         if not all(verificacion.values()):
             raise ErrorAlta("VERIFICACION_FALLIDA", f"Verificación posterior incompleta: {verificacion}", SALIDA_SIN_ESCRITOR)
@@ -287,7 +301,7 @@ def ejecutar(raiz: Path, *, usuario: str, rut: str, nombre: str, empresa: str = 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--raiz-atlas", required=True)
-    parser.add_argument("--usuario", required=True)
+    parser.add_argument("--usuario", default="")
     parser.add_argument("--rut", required=True, help="RUT con dígito verificador (11.640.500-8)")
     parser.add_argument("--nombre", required=True)
     parser.add_argument("--empresa", default=CLOUD_MBT, help=f"identificador Cloud de la empresa (MBT: {CLOUD_MBT})")
@@ -296,16 +310,21 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--solo-validar", action="store_true", help="valida datos y duplicados sin pedir contraseña ni escribir")
     parser.add_argument("--chofer-existente", action="store_true",
                         help="el chofer ya está activo en el catálogo: sólo se crea la credencial (no escribe choferes.json)")
+    parser.add_argument("--solo-chofer", action="store_true",
+                        help="registra sólo el chofer y su ficha (sin usuario ni contraseña): la cuenta Mobile la crea el "
+                             "administrador desde Atlas Desktop")
     args = parser.parse_args(argv)
+    if not args.solo_chofer and not args.usuario:
+        parser.error("--usuario es obligatorio salvo con --solo-chofer")
     fecha = datetime.now(timezone.utc).isoformat(timespec="seconds")
     opciones = {}
-    if args.password_stdin and not args.solo_validar:
+    if args.password_stdin and not args.solo_validar and not args.solo_chofer:
         leida = sys.stdin.readline().rstrip("\r\n")
         opciones["pedir"] = lambda _texto: leida  # la misma para "repita"
     try:
         resultado = ejecutar(resolver_raiz_atlas(args.raiz_atlas), usuario=args.usuario, rut=args.rut, nombre=args.nombre,
                              empresa=args.empresa, solo_validar=args.solo_validar, existente=args.chofer_existente,
-                             **opciones)
+                             solo_chofer=args.solo_chofer, **opciones)
         salida = SALIDA_OK
     except ErrorAlta as error:
         resultado, salida = {"resultado": "RECHAZADO", "codigo": error.codigo, "detalle": error.detalle}, error.salida

@@ -419,3 +419,43 @@ def test_alta_informa_fallo_documental_parcial_y_permite_reparar(raiz, monkeypat
         assert r['modificado']
         assert not real(raiz, empresa='MBT', actor='TEST', referencia='116405008',
                         comprobar=lambda: alta._exigir_vigente(escritor))['modificado']
+
+
+# --- sólo el chofer (la cuenta Mobile la crea el administrador en Cloud) -----
+
+def test_solo_chofer_registra_chofer_y_ficha_sin_credencial_ni_contrasena(raiz):
+    from atlas_core.fichas_choferes import leer_almacen, fichas_por_referencia
+    choferes_antes, usuarios_bytes = leer(raiz, "choferes.json"), (raiz / "catalogos_privados" / "usuarios_mobile.json").read_bytes()
+    pedir, escritores = pedir_fijo(), []
+    resultado = ejecutar(raiz, escritores=escritores, pedir=pedir, usuario="", solo_chofer=True)
+    assert resultado["resultado"] == "ALTA_APLICADA" and resultado["modo"] == "SOLO_CHOFER"
+    assert all(resultado["verificacion"].values())
+    assert leer(raiz, "choferes.json") == {**choferes_antes, "116405008": {"nombre": "RAIMUNDO PINEDA", "activo": True}}
+    assert (raiz / "catalogos_privados" / "usuarios_mobile.json").read_bytes() == usuarios_bytes
+    assert pedir.pedidas == []  # nunca pide contraseña
+    assert list(fichas_por_referencia(leer_almacen(raiz, empresa="MBT"))) == ["116405008"]
+    assert escritores[0].cerrado
+
+
+@pytest.mark.parametrize("datos, codigo", [
+    ({"usuario": "raimundo.pineda"}, "USUARIO_INVALIDO"),
+    ({"usuario": "", "rut": "10.833.150-K", "nombre": "Otro Nombre"}, "RUT_DUPLICADO"),
+    ({"usuario": "", "existente": True}, "OPCIONES_INCOMPATIBLES"),
+])
+def test_solo_chofer_rechazos_sin_escribir(raiz, datos, codigo):
+    antes = bytes_catalogos(raiz)
+    with pytest.raises(alta.ErrorAlta) as error:
+        ejecutar(raiz, solo_chofer=True, **datos)
+    assert error.value.codigo == codigo
+    assert bytes_catalogos(raiz) == antes
+
+
+def test_cli_solo_chofer_sin_usuario_y_usuario_obligatorio_sin_la_opcion(raiz):
+    with pytest.raises(SystemExit) as salida:
+        alta.main(["--raiz-atlas", str(raiz), "--rut", "11.640.500-8", "--nombre", "Raimundo Pineda"])
+    assert salida.value.code == 2
+    texto = io.StringIO()
+    with redirect_stdout(texto):
+        codigo = alta.main(["--raiz-atlas", str(raiz), "--rut", "11.640.500-8", "--nombre", "Raimundo Pineda",
+                            "--solo-chofer", "--solo-validar"])
+    assert codigo == 0 and json.loads(texto.getvalue())["modo"] == "SOLO_CHOFER"

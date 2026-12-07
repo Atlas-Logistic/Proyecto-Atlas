@@ -8,6 +8,9 @@
 //
 // config: {env: {...secretos fijos}, archivo_tokens: <ruta>, tls: {cert, key}}.
 // Anuncia `LISTO <puerto>`. GET /__prueba/tabla/<t> devuelve filas (sin hashes).
+// POST /__prueba/d1 {sql, params}: sustituto local de `wrangler d1 execute` para
+// los mecanismos heredados (migrar_usuario_mobile_cloud.py --d1-local); un error
+// de D1 (p. ej. un trigger) vuelve como 500 con su mensaje, como wrangler.
 import { createServer } from "node:https";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +26,8 @@ Object.defineProperty(env, "CLOUD_MOTOR_TOKENS_JSON", {
   enumerable: true,
   get: () => (existsSync(config.archivo_tokens) ? readFileSync(config.archivo_tokens, "utf8") : undefined),
 });
-const TABLAS = new Set(["escritores_operativos", "estado_operativo_marca", "estado_operativo_archivos", "mobile_usuarios_cloud"]);
+const TABLAS = new Set(["escritores_operativos", "estado_operativo_marca", "estado_operativo_archivos", "mobile_usuarios_cloud",
+  "mobile_sesiones", "envios_cloud", "admin_sesiones", "admin_auditoria_mobile"]);
 const ctx = { waitUntil() {}, passThroughOnException() {} };
 
 const servidor = createServer({ cert: readFileSync(config.tls.cert), key: readFileSync(config.tls.key) }, async (req, res) => {
@@ -37,6 +41,16 @@ const servidor = createServer({ cert: readFileSync(config.tls.cert), key: readFi
     }
     const partes = [];
     for await (const p of req) partes.push(p);
+    if (req.method === "POST" && req.url === "/__prueba/d1") {
+      const { sql, params = [] } = JSON.parse(Buffer.concat(partes).toString("utf8"));
+      const st = DB.sqlite.prepare(sql);
+      const salida = /^\s*select\b/i.test(sql)
+        ? { results: st.all(...params).map((f) => ({ ...f, password_hash: undefined })) }
+        : { changes: Number(st.run(...params).changes) };
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(salida));
+      return;
+    }
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     const respuesta = await worker.fetch(new Request(`https://${req.headers.host}${req.url}`, {
