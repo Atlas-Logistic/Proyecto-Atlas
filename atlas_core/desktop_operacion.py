@@ -368,7 +368,32 @@ def ingresar(raiz, archivos, comprobar):
     if errores: raise RuntimeError('Guía guardada para revisión técnica, sin éxito de procesamiento: '+'; '.join(errores))
     return {'ok':True,'cantidad':len(originales),'resumen':resumen+existentes,'existentes':existentes,'carpetaReportes':str(vigente),'lote':marca}
 
+def _vista_previa(solicitud):
+    """P0 07/12: vista previa B1 SIN turno ni lease (vista_previa_b1). Sólo
+    b1_operador_cli.py con --vista-previa-confirmada, sobre la raíz que
+    Desktop muestra; las escrituras del proceso quedan auditadas y limitadas
+    al caché local de la empresa (lectura confirmada, mesa y propuestas) y
+    a los temporales. Nada se escribe en la raíz publicada ni en la de trabajo."""
+    argumentos = list(solicitud.get('argumentos') or [])
+    if not argumentos or Path(argumentos[0]).name != 'b1_operador_cli.py' \
+            or '--vista-previa-confirmada' not in argumentos or '--sesion' not in argumentos:
+        raise PermissionError('Acción Desktop no admitida.')
+    raiz = Path(solicitud['raiz']).resolve(strict=True)
+    from atlas_core.aislamiento_empresas import base_local, empresa_de_raiz, exigir_raiz_de_proceso
+    exigir_raiz_de_proceso(raiz)
+    cache = base_local(empresa_de_raiz(raiz)) / 'cache'
+    cache.mkdir(parents=True, exist_ok=True)
+    raices = [cache.resolve(), Path(tempfile.gettempdir()).resolve()]
+    token = _auditoria.set((raices, lambda: True))
+    try:
+        return {'ok': True, 'salida': ejecutar_script(argumentos)}
+    finally:
+        _auditoria.reset(token)
+
+
 def ejecutar(solicitud):
+    if solicitud.get('accion') == 'vista_previa':
+        return _vista_previa(solicitud)
     # P0.6: Desktop entrega la raíz que muestra (la publicada, sólo datos
     # confirmados); el Motor opera bajo lease en la raíz de trabajo y la
     # respuesta vuelve a nombrar la publicada.
