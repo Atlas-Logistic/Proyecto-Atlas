@@ -211,6 +211,28 @@ class Actualizacion(unittest.TestCase):
         self.assertIn("cambios sin commit", r["detalle"])
         self.assertEqual(aa.commit_actual(self.motor), self.c1)
 
+    def test_obligatoria_fallida_opcional_y_reintento(self):
+        self.cliente.publicar("opcional", self.c2, paquete=self.paquete, nivel=1)
+        with patch.object(aa.Actualizador, "_salud", side_effect=aa.ErrorActualizacion("fallo")):
+            opcional = self.actualizador().actualizar()
+        self.assertEqual(opcional["estado"], "REVERTIDA")
+        self.assertFalse(opcional["actualizacion_obligatoria"])
+        self.cliente.publicar("obligatoria", self.c2, paquete=self.paquete, nivel=2)
+        with patch.object(aa.Actualizador, "_salud", side_effect=aa.ErrorActualizacion("fallo")):
+            for _ in range(aa.MAX_INTENTOS):
+                obligatoria = self.actualizador().actualizar()
+                self.assertEqual(obligatoria["estado"], "REVERTIDA")
+                self.assertTrue(obligatoria["actualizacion_obligatoria"])
+            omitida = self.actualizador().actualizar()
+            self.assertEqual(omitida["estado"], "VERSION_FALLIDA_OMITIDA")
+            self.assertTrue(omitida["actualizacion_obligatoria"])
+        self.assertEqual(self.instalado(), (self.c1, self.asar_v1, "v1"))
+        with patch.object(aa.Actualizador, "_salud", return_value={"motor_nivel": 2}):
+            recuperada = self.actualizador().actualizar(reintentar=True)
+        self.assertEqual(recuperada["estado"], "ACTUALIZADA")
+        self.assertFalse(recuperada["actualizacion_obligatoria"])
+        self.assertEqual(self.instalado(), (self.c2, self.asar_v2, "v2"))
+
 
 class CompuertaDeVersion(unittest.TestCase):
     """Un Motor bajo el nivel publicado no escribe (Cloud simulada real)."""

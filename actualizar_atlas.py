@@ -62,6 +62,7 @@ def main(argv=None) -> int:
     parser.add_argument("--raiz-atlas", default=None, help="Raíz operacional (turno local y lease)")
     parser.add_argument("--proceso-desktop", default="Atlas Viajes.exe")
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
+    parser.add_argument("--reintentar", action="store_true", help="Reintentar una versi?n omitida por fallos previos")
     parser.add_argument("--publicar", action="store_true")
     parser.add_argument("--version")
     parser.add_argument("--rama")
@@ -106,7 +107,7 @@ def main(argv=None) -> int:
                                    python=config.get("python") or sys.executable, raiz=Path(raiz) if raiz else None,
                                    proceso_desktop=args.proceso_desktop, desktop_exe=_ejecutable(args, recursos))
     try:
-        resultado = actualizador.actualizar()
+        resultado = actualizador.actualizar(reintentar=args.reintentar)
     except Exception as error:  # noqa: BLE001 - Atlas arranca igual con lo instalado
         logging.getLogger(__name__).exception("Actualización no realizada")
         resultado = {"estado": "ERROR", "detalle": f"{type(error).__name__}: {error}"}

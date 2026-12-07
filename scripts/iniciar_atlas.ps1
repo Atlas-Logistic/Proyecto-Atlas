@@ -15,21 +15,39 @@ New-Item -ItemType Directory -Path $logs -Force | Out-Null
 $log = Join-Path $logs 'actualizacion_inicio.log'
 function Anotar([string]$texto) { Add-Content -LiteralPath $log -Value "$(Get-Date -Format o) $texto" -Encoding UTF8 }
 
-try {
-    $c = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
-    $motor = (Resolve-Path -LiteralPath $c.proyecto).Path
-    $python = Join-Path $motor '.venv\Scripts\python.exe'
-    if ($c.python) { $python = $c.python }
-    Push-Location -LiteralPath $motor
+$bloquear = $false
+$reintentar = $false
+do {
+    $otraVez = $false
     try {
-        $desktopCompleto = [IO.Path]::GetFullPath($Desktop)
-        $recursos = Join-Path (Split-Path -Parent $desktopCompleto) 'resources'
-        $salida = (& $python -B (Join-Path $motor 'actualizar_atlas.py') --desktop-recursos $recursos --desktop-exe $desktopCompleto --proceso-desktop ([IO.Path]::GetFileName($desktopCompleto)) 2>&1 | Out-String).Trim()
-    } finally { Pop-Location }
-    Anotar "Actualización: $salida"
-} catch {
-    Anotar "Actualización no ejecutada: $($_.Exception.Message)"
-}
+        $c = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
+        $motor = (Resolve-Path -LiteralPath $c.proyecto).Path
+        $python = Join-Path $motor '.venv\Scripts\python.exe'
+        if ($c.python) { $python = $c.python }
+        Push-Location -LiteralPath $motor
+        try {
+            $desktopCompleto = [IO.Path]::GetFullPath($Desktop)
+            $recursos = Join-Path (Split-Path -Parent $desktopCompleto) 'resources'
+            $argumentos = @('-B', (Join-Path $motor 'actualizar_atlas.py'), '--desktop-recursos', $recursos, '--desktop-exe', $desktopCompleto, '--proceso-desktop', [IO.Path]::GetFileName($desktopCompleto))
+            if ($reintentar) { $argumentos += '--reintentar' }
+            $salida = (& $python @argumentos 2>$null | Out-String).Trim()
+            if ($LASTEXITCODE -ne 0) { throw "El actualizador termin? con c?digo $LASTEXITCODE" }
+        } finally { Pop-Location }
+        Anotar "Actualizaci?n: $salida"
+        $resultado = $salida | ConvertFrom-Json -ErrorAction Stop
+        $bloquear = $resultado.actualizacion_obligatoria -eq $true
+        if ($bloquear -and -not $SoloActualizar) {
+            Add-Type -AssemblyName System.Windows.Forms
+            $eleccion = [System.Windows.Forms.MessageBox]::Show('Atlas necesita una actualizaci?n obligatoria antes de operar. No se pudo completar. Compruebe la conexi?n y cierre otras ventanas de Atlas. ?Desea reintentar?', 'Actualizaci?n obligatoria', 'RetryCancel', 'Warning')
+            $otraVez = $eleccion -eq [System.Windows.Forms.DialogResult]::Retry
+            $reintentar = $otraVez
+        }
+    } catch {
+        Anotar "Actualizaci?n no ejecutada: $($_.Exception.Message)"
+        # Si ya se comprob? una incompatibilidad, una excepci?n posterior no la borra.
+    }
+} while ($otraVez)
+if ($bloquear) { exit 2 }
 
 if (-not $SoloActualizar) {
     # Electron arrancaría como Node si la variable viene heredada (VS Code).

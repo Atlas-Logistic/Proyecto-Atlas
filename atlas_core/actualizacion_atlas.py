@@ -258,7 +258,7 @@ class Actualizador:
             os._exit(9)
 
     # ---------------------------------------------------------------
-    def actualizar(self) -> dict:
+    def actualizar(self, *, reintentar: bool = False) -> dict:
         resultado: dict = {"motor_antes": commit_actual(self.motor)}
         if self._diario.exists():
             resultado["recuperacion"] = self._recuperar_interrumpida()
@@ -271,12 +271,21 @@ class Actualizador:
             return {**resultado, "estado": "SIN_VERSION_PUBLICADA"}
         clave = self._clave(descriptor, manifiesto)
         resultado["version"] = descriptor["version"]
+        resultado["nivel_minimo"] = descriptor["nivel_custodia_minimo"]
+        resultado["nivel_instalado"] = NIVEL_CUSTODIA
+        resultado["actualizacion_obligatoria"] = descriptor["nivel_custodia_minimo"] > NIVEL_CUSTODIA
         if self._al_dia(descriptor):
             return {**resultado, "estado": "AL_DIA"}
         fallidas = self._leer(self._fallidas, {})
-        if fallidas.get(clave, {}).get("intentos", 0) >= MAX_INTENTOS:
+        if not reintentar and fallidas.get(clave, {}).get("intentos", 0) >= MAX_INTENTOS:
             return {**resultado, "estado": "VERSION_FALLIDA_OMITIDA", "detalle": fallidas[clave]}
-        return {**resultado, **self._aplicar(descriptor, clave)}
+        aplicado = self._aplicar(descriptor, clave)
+        if aplicado.get("estado") == "ACTUALIZADA":
+            nivel = aplicado.get("salud", {}).get("motor_nivel")
+            if isinstance(nivel, int):
+                resultado["nivel_instalado"] = nivel
+                resultado["actualizacion_obligatoria"] = nivel < descriptor["nivel_custodia_minimo"]
+        return {**resultado, **aplicado}
 
     def _clave(self, descriptor: dict, manifiesto: dict) -> str:
         return manifiesto.get(RUTA_DESCRIPTOR) or _sha(_serializar(descriptor))

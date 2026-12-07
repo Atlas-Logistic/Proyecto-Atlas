@@ -98,4 +98,21 @@ if ($s.CreateShortcut((Join-Path $carpeta 'Atlas.lnk')).TargetPath -ne $ajeno) {
             self.assertIn('--desktop-exe "' + str(exe) + '"', args)
             self.assertIn('--proceso-desktop "' + exe.name + '"', args)
 
+    def test_lanzador_distingue_fallo_obligatorio(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            motor = root / 'motor'
+            motor.mkdir()
+            config = root / 'config.json'
+            fake = root / 'fake.cmd'
+            config.write_text(json.dumps({'proyecto': str(motor), 'python': str(fake)}), encoding='utf-8')
+            env = dict(os.environ, LOCALAPPDATA=str(root / 'local'))
+            comando = ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(SCRIPTS.parent / 'iniciar_atlas.ps1'), '-Config', str(config), '-Desktop', str(root / 'Atlas.exe'), '-SoloActualizar']
+            for obligatorio, codigo in ((True, 2), (False, 0)):
+                salida = root / 'resultado.json'
+                salida.write_text(json.dumps({'estado': 'REVERTIDA', 'actualizacion_obligatoria': obligatorio}), encoding='ascii')
+                fake.write_text('@echo off\r\ntype "' + str(salida) + '"\r\n', encoding='ascii')
+                r = subprocess.run(comando, env=env, capture_output=True)
+                self.assertEqual(r.returncode, codigo, r.stderr)
+
 if __name__ == '__main__': unittest.main()
