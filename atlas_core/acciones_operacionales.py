@@ -48,6 +48,7 @@ from atlas_core.almacenamiento_portable import (
     SesionOcupadaError, bloqueo_sesion, escribir_json_atomico,
 )
 from atlas_core.escritor_operativo import lease_desde_entorno
+from atlas_core.medicion_etapas import en_etapa
 
 # Mismo criterio que `atlas_core.mobile` (ed2b7bd): el dataset operacional
 # conserva evidencia JSON por fila que puede superar el límite por defecto de
@@ -5742,6 +5743,7 @@ class CapaAccionesOperacionales:
         return {"ejecutado": bool(resultado.get("ejecutado")), "motivo": resultado.get("motivo"),
                 "resueltas": resultado.get("resueltas", []), "pendientes": resultado.get("pendientes", [])}
 
+    @en_etapa('reporte')
     def _regenerar_reporte(self) -> dict:
         """Vista derivada de viajes tras un cambio del dataset (mismo patrón
         que el mantenimiento focal): sin OCR ni red."""

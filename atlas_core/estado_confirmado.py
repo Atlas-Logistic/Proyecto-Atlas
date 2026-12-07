@@ -67,6 +67,7 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
+from atlas_core.medicion_etapas import en_etapa
 
 # 3 (P0.5): Motor con diario remoto, custodia de contenido, escritor
 # sustituido, raíz aislada y compuerta de versión. Con protocolo_minimo=3 en
@@ -746,6 +747,7 @@ class CustodiaEstado:
         except ErrorAislamiento as error:
             raise EstadoNoVerificado(str(error)) from error
 
+    @en_etapa('custodia_cloud.alinear')
     def alinear(self, lease) -> dict:
         """Antes de escribir: copia local == marca Cloud, o EstadoNoVerificado."""
         if self._raiz_es_publicada:
@@ -1049,6 +1051,7 @@ class CustodiaEstado:
         """Compatibilidad: una escritura de contenido aún desconocido."""
         self.anotar([(ruta, PENDIENTE)])
 
+    @en_etapa('custodia_cloud.diario')
     def anotar(self, cambios) -> None:
         """Registra en el diario remoto, ANTES de que ocurra, cada cambio de
         ruta rastreable: ``PENDIENTE`` (escritura directa, contenido final aún
@@ -1115,6 +1118,7 @@ class CustodiaEstado:
             self.modificadas, self.contenido, self.pendientes = rutas, contenido, pendientes
             self._guardar_pendiente_local(lease)
 
+    @en_etapa('custodia_cloud.diario')
     def custodiar_conjunto(self, cambios) -> list[str]:
         """Atomicidad de lotes (P0 B1): custodia en UNA publicación del diario
         el contenido final de varias rutas ANTES de escribir ninguna.
@@ -1300,6 +1304,7 @@ class CustodiaEstado:
         _escribir_json(self._ruta_manifiesto, {"version": self.version, "archivos": self.manifiesto})
 
     # --------------------------------------------------------- confirmación
+    @en_etapa('custodia_cloud.confirmar')
     def confirmar(self, lease) -> dict:
         with self._cerrojo:
             return self._confirmar_bajo_cerrojo(lease)

@@ -23,6 +23,7 @@ from datetime import datetime
 from pathlib import Path
 from atlas_core.almacenamiento_portable import bloqueo_sesion, leer_estado_operacion
 from atlas_core.escritor_operativo import lease_desde_entorno
+from atlas_core.medicion_etapas import en_etapa
 
 RAIZ_CODIGO = Path(__file__).resolve().parent.parent
 ESCRITORES = frozenset({
@@ -137,6 +138,7 @@ def _dueno_es_pull(raiz):
     dueno = dueno_turno(raiz) if raiz is not None else None
     return bool(dueno) and 'sincronizar_mobile_cloud' in str(dueno.get('proceso', ''))
 
+@en_etapa('espera_turno')
 def _adquirir_con_espera(escritor, raiz=None):
     from atlas_core.exclusion_local import CODIGO_OCUPADO, SolicitudTurno
     inicio = _reloj()
@@ -216,6 +218,7 @@ def sesion(raiz, *, fabrica=lease_desde_entorno, reutilizar=False):
             _escritor_sesion.reset(token_escritor)
             _auditoria.reset(token)
 
+@en_etapa('aplicacion')
 def ejecutar_script(argumentos, entrada=None):
     script = Path(argumentos[0])
     if script.name not in ESCRITORES or (script.is_absolute() and script.parent.resolve() != RAIZ_CODIGO):
@@ -394,6 +397,21 @@ def _vista_previa(solicitud):
 def ejecutar(solicitud):
     if solicitud.get('accion') == 'vista_previa':
         return _vista_previa(solicitud)
+    if solicitud.get('accion') != 'script':
+        return _ejecutar_en_vista(solicitud)
+    # P0 07/12: una operación con turno (p. ej. confirmar B1) declara cuánto
+    # fue espera del turno, aplicación, informe, custodia Cloud y liberación
+    # (medicion_etapas: sólo mide). El resumen sale cuando el turno ya se
+    # cerró, así que incluye la confirmación Cloud y la liberación.
+    from atlas_core.medicion_etapas import medir
+    with medir() as medicion:
+        resultado = _ejecutar_en_vista(solicitud)
+    if isinstance(resultado, dict):
+        resultado = {**resultado, 'tiempos': medicion.resumen()}
+    return resultado
+
+
+def _ejecutar_en_vista(solicitud):
     # P0.6: Desktop entrega la raíz que muestra (la publicada, sólo datos
     # confirmados); el Motor opera bajo lease en la raíz de trabajo y la
     # respuesta vuelve a nombrar la publicada.

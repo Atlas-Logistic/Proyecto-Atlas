@@ -15,6 +15,7 @@ import urllib.request
 import uuid
 from pathlib import Path
 from typing import Callable
+from atlas_core.medicion_etapas import en_etapa
 
 
 LEASE_HEARTBEAT_SEGUNDOS = 30.0
@@ -347,6 +348,7 @@ class LeaseEscritorOperativo:
             self.lease_token = ""
             self._soltar_turno()
 
+    @en_etapa('custodia_cloud.confirmar')
     def _cerrar_custodia(self) -> None:
         custodia = self.custodia
         if custodia is not None and custodia in _custodias_activas():
@@ -361,6 +363,7 @@ class LeaseEscritorOperativo:
             finally:
                 custodia.detener()
 
+    @en_etapa('liberacion_turno')
     def _liberar_lease(self) -> None:
         if self.lease_token:
             # Sólo un lease aún vigente, con el heartbeat detenido, deja
