@@ -101,6 +101,7 @@ def clic_ficha(X, selector: str, listo: str) -> dict:
 ESTADO_PANEL_JS = """({
   etiqueta: document.getElementById('b1-estado').textContent,
   mensaje: document.getElementById('b1-mensaje').textContent,
+  detalle: document.getElementById('b1-detalle').innerText.slice(0, 800),
   confirmar: getComputedStyle(document.getElementById('b1-confirmar')).display !== 'none'
     && getComputedStyle(document.getElementById('b1-acciones')).display !== 'none',
   nueva: getComputedStyle(document.getElementById('b1-nueva-vista-previa') || document.body).display !== 'none'
@@ -267,9 +268,9 @@ def main(h) -> int:
         o4 = paso("O_panel_aplicar", panel(X, "document.getElementById('b1-confirmar').click()"))
         v.registrar("O: panel B1 — «Solicitar nueva vista previa» trae una vigente que sí se aplica",
                     o3.get("etiqueta") == "Preview · requiere tu confirmación" and o3.get("confirmar") and not o3.get("nueva")
-                    and re.search(r"11[.,]?111", o3.get("mensaje") or "") and o4.get("etiqueta") == "Aplicado"
+                    and re.search(r"11[.,]?111", o3.get("detalle") or "") and o4.get("etiqueta") == "Aplicado"
                     and float(h.peso(X.L, guia) or 0) == 22222 and h.version_cloud(worker) > version,
-                    {"nueva": {k: o3.get(k) for k in ("etiqueta", "mensaje", "pregunta", "segundos")},
+                    {"nueva": {k: o3.get(k) for k in ("etiqueta", "mensaje", "detalle", "pregunta", "segundos")},
                      "aplicar": {k: o4.get(k) for k in ("etiqueta", "segundos")}, "peso_L": h.peso(X.L, guia)})
         # Ficha: otra corrección cambia el peso de la primera guía entre la revisión y la confirmación.
         abrir_ficha(X, "0000" + VIAJE_O[0])
