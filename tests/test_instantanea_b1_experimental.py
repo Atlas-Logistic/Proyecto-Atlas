@@ -70,3 +70,12 @@ def test_rechaza_rutas_inseguras(tmp_path, ruta):
 def test_rechaza_destino_dentro_de_origen(tmp_path):
     with pytest.raises(EstadoNoVerificado):
         construir(Cliente(), tmp_path/'origen', tmp_path/'origen/copia')
+
+
+def test_rechaza_manifiesto_de_otra_empresa(tmp_path):
+    from atlas_core.aislamiento_empresas import ErrorAislamiento
+    cliente = Cliente()
+    cliente.archivos.append(['catalogos_privados/empresa_identidad.json', sha(b'otra'), 1])
+    with pytest.raises(ErrorAislamiento):
+        construir(cliente, tmp_path/'mbt', tmp_path/'copia', verificar_empresa=True)
+    assert not (tmp_path/'copia').exists()

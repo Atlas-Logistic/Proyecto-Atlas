@@ -40,7 +40,7 @@ def _rutas(datos: dict) -> dict[str, str]:
     return resultado
 
 
-def construir(cliente, origen: Path, destino: Path) -> dict:
+def construir(cliente, origen: Path, destino: Path, *, verificar_empresa=False) -> dict:
     """Copia bytes verificados, deteniéndose si la marca cambia en el proceso.
 
     Los archivos locales sirven solo como caché y nunca como autoridad. Un
@@ -54,6 +54,11 @@ def construir(cliente, origen: Path, destino: Path) -> dict:
         raise EstadoNoVerificado('destino ya existe')
     marca = cliente.manifiesto()
     rutas = _rutas(marca)
+    if verificar_empresa:
+        from atlas_core.aislamiento_empresas import verificar_manifiesto_empresa
+        verificacion = verificar_manifiesto_empresa(origen, rutas, cliente.descargar)
+        if verificacion['estado'] != 'COINCIDE':
+            raise EstadoNoVerificado('custodia de empresa sin identidad verificable')
     if not isinstance(marca.get('version'), int):
         raise EstadoNoVerificado('version invalida')
     destino.mkdir(parents=True, exist_ok=False)
