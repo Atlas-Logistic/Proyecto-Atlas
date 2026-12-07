@@ -52,6 +52,26 @@ def _ejecutable(args, recursos: Path | None) -> Path | None:
     return candidato if candidato.is_file() else None
 
 
+def comprobar_compatibilidad(cliente) -> dict:
+    """Consulta de solo lectura para el arranque directo de Desktop."""
+    from atlas_core import actualizacion_atlas as aa
+    from atlas_core.estado_confirmado import PROTOCOLO
+    try:
+        marca = cliente.manifiesto()
+        minimo = marca.get("protocolo_minimo")
+        if type(minimo) is not int or minimo < 1:
+            raise ValueError("protocolo m?nimo inv?lido")
+        archivos = {r: sha for r, sha, _version in marca.get("archivos", [])}
+        descriptor = aa.leer_descriptor(archivos, cliente.descargar)
+        nivel = descriptor["nivel_custodia_minimo"] if descriptor else 1
+        incompatible = PROTOCOLO < minimo or aa.NIVEL_CUSTODIA < nivel
+        return {"estado": "INCOMPATIBLE" if incompatible else "COMPATIBLE",
+                "protocolo": PROTOCOLO, "protocolo_minimo": minimo,
+                "nivel": aa.NIVEL_CUSTODIA, "nivel_minimo": nivel}
+    except Exception as error:
+        return {"estado": "SIN_VERIFICAR", "detalle": str(error)}
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--motor", default=str(MOTOR), help="Motor instalado (repositorio git)")
@@ -62,6 +82,7 @@ def main(argv=None) -> int:
     parser.add_argument("--raiz-atlas", default=None, help="Raíz operacional (turno local y lease)")
     parser.add_argument("--proceso-desktop", default="Atlas Viajes.exe")
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
+    parser.add_argument("--comprobar-compatibilidad", action="store_true", help="Consultar compatibilidad sin actualizar")
     parser.add_argument("--reintentar", action="store_true", help="Reintentar una versi?n omitida por fallos previos")
     parser.add_argument("--publicar", action="store_true")
     parser.add_argument("--version")
@@ -102,6 +123,9 @@ def main(argv=None) -> int:
         return 0
     from atlas_core.estado_confirmado import ClienteEstado
     cliente = ClienteEstado(os.environ.get("ATLAS_CLOUD_MOBILE_URL", "").strip() or URL_CLOUD_POR_DEFECTO, token, 30.0)
+    if args.comprobar_compatibilidad:
+        print(json.dumps(comprobar_compatibilidad(cliente), ensure_ascii=False))
+        return 0
     actualizador = aa.Actualizador(motor=Path(args.motor), recursos=recursos, cliente=cliente,
                                    estado=Path(args.estado) if args.estado else base_local() / "actualizacion",
                                    python=config.get("python") or sys.executable, raiz=Path(raiz) if raiz else None,
