@@ -32,7 +32,7 @@ def main(raiz: Path, rut: str, nombre: str, patente: str, lectura: str) -> dict:
     datos = {"número de guía": "900001", "número de transporte": "0000900001", "cliente": "No encontrado",
              "obra destino": "OBRA PRUEBA RIGIDO", "chofer": nombre, "RUT del chofer": rut_visible,
              "patente del tracto": lectura, "patente del carro": "No encontrado", "fecha": "10-12-2026"}
-    guia = raiz / "entrada_prueba" / "guia_900001.jpg"
+    guia = raiz / f"entrada_prueba_{lectura}" / "guia_900001.jpg"
     guia.parent.mkdir(parents=True, exist_ok=True)
     guia.write_bytes(b"\xff\xd8\xff\xd9")  # el OCR está simulado: el contenido no se lee
     decisiones: list[dict] = []
@@ -48,9 +48,9 @@ def main(raiz: Path, rut: str, nombre: str, patente: str, lectura: str) -> dict:
     operacional = dict(fila)
     for campo, cambio in equipo.items():
         operacional[campo] = cambio["valor_operacional"]
-    dataset = raiz / "entrada_prueba" / "dataset.csv"
+    dataset = raiz / f"entrada_prueba_{lectura}" / "dataset.csv"
     procesamiento._escribir_filas(dataset, [operacional])  # el mismo escritor del dataset oficial
-    salida = raiz / "entrada_prueba" / "reporte"
+    salida = raiz / f"entrada_prueba_{lectura}" / "reporte"
     reporte = generar_reporte_viajes(dataset, salida, carpeta_catalogos=catalogos)
     viajes = []
     for archivo in salida.rglob("viajes.csv"):
