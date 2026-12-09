@@ -902,6 +902,72 @@ def _aplicar_chofer_vehiculo(ctx: _Contexto, p: dict, plan: Plan, actor: str) ->
     return {"despues": plan.valor_propuesto, "revalidacion_focal": impacto, "reconciliar": True}
 
 
+def _plan_chofer_desasignar_vehiculo(ctx: _Contexto, p: dict) -> Plan:
+    """Retira la asignación vigente de un vehículo a un chofer (09/12/2026):
+    evidencia append-only en el vehículo; nada se borra. El vehículo queda
+    CONFIRMADO y ACTIVO, sin chofer, disponible para otra asignación; el chofer
+    puede quedar sin vehículo. Las guías del periodo asignado conservan su
+    equipo (`asignacion_vehiculos.historial_asignacion`)."""
+    from atlas_core.asignacion_vehiculos import TEXTO_ROL, ErrorAsignacion, revisar_desasignacion
+    from atlas_core.catalogo_vehiculos import cargar_catalogo_vehiculos
+    from atlas_core.catalogos import normalizar_rut, rut_canonico_de_registro_chofer
+    choferes = ctx.choferes()
+    clave = _resolver_chofer(choferes, str(p["chofer"]))
+    registro = choferes[clave]
+    rut = rut_canonico_de_registro_chofer(clave, registro)
+    if not rut:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el chofer no tiene RUT canónico")
+    rut_normalizado = normalizar_rut(rut)
+    patente = str(p["patente"])
+    try:
+        catalogo = cargar_catalogo_vehiculos(ctx.archivos["vehiculos"])
+    except Exception as error:  # noqa: BLE001 -- ausente/corrupto: no hay asignación que retirar
+        raise ErrorAccionOperacional("ESTADO_ILEGIBLE", "catálogo de vehículos no disponible") from error
+    try:
+        revision = revisar_desasignacion(catalogo.vehiculos, rut=rut_normalizado, patente=patente)
+    except ErrorAsignacion as error:
+        codigo = "PRECONDICION_FALLIDA" if error.codigo == "VEHICULO_NO_DISPONIBLE" else error.codigo
+        raise ErrorAccionOperacional(codigo, error.detalle) from error
+    vehiculo = next(v for v in catalogo.vehiculos if v.patente_canonica == patente)
+    texto = TEXTO_ROL[revision["rol"]]
+    consecuencias = [
+        f"{patente} deja de estar asignado a {registro.get('nombre') or rut_normalizado} como {texto}: evidencia "
+        "CONFIRMACION_HUMANA append-only en el vehículo; no se borra nada.",
+        f"{patente} sigue CONFIRMADO y ACTIVO, conserva su historial y queda disponible para otra asignación.",
+        "Las guías de las fechas en que estuvo asignado conservan su equipo; no modifica viajes históricos ni "
+        "patentes documentales.",
+    ]
+    if not revision["quedan"]:
+        consecuencias.append("El chofer queda sin vehículo asignado.")
+    return Plan(
+        entidad={"tipo": "CHOFER_VEHICULO", "id": f"{clave}:{patente}", "chofer": registro.get("nombre", "")},
+        valor_actual={"rut_chofer": rut_normalizado, "patente": patente, "tipo": revision["tipo"]},
+        valor_propuesto={"rut_chofer": "", "patente": patente, "tipo": revision["tipo"],
+                         "quedan_asignados": revision["quedan"]},
+        estado_base={"vehiculo": vehiculo.vehiculo_id, "evidencias": len(vehiculo.evidencias),
+                     "rut_vigente": rut_normalizado},
+        sin_cambios=False,
+        afectados={},
+        consecuencias=consecuencias,
+        revalidaciones=["RECONCILIAR_BANDEJA"],
+        archivos=("vehiculos", "bandeja"),
+        datos={"rut": rut_normalizado, "rol": revision["rol"], "texto_rol": texto, "quedan": revision["quedan"]},
+    )
+
+
+def _aplicar_chofer_desasignar_vehiculo(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core.catalogo_vehiculos import ErrorCatalogoVehiculos, desasignar_chofer_de_vehiculo
+    try:
+        desasignar_chofer_de_vehiculo(
+            ctx.archivos["vehiculos"], patente=str(p["patente"]), actor=actor,
+            fuente_decision=f"ACCION_OPERACIONAL:{ctx.token}", fecha=ctx.reloj(),
+            rut_chofer_liberado=str(plan.datos["rut"]), observaciones=str(p.get("referencia", "")),
+        )
+    except ErrorCatalogoVehiculos as error:
+        raise ErrorAccionOperacional("CONFLICTO", str(error)) from error
+    return {"despues": plan.valor_propuesto, "reconciliar": True}
+
+
 # =============================================================== OBRAS / DESTINOS
 
 
@@ -4126,6 +4192,12 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      {"chofer": _P("id", True), "patente": _P("patente", True),
                       "rol": _P("enum", opciones=("TRACTO", "RAMPLA", "CAMION_RIGIDO")), "referencia": _REF},
                      _plan_chofer_vehiculo, _aplicar_chofer_vehiculo),
+    DefinicionAccion("CHOFER_DESASIGNAR_VEHICULO", OPERACIONAL_REVERSIBLE,
+                     "Retira la asignación vigente de un vehículo (tracto, rampla o camión rígido) a un chofer "
+                     "(evidencia append-only): el vehículo sigue activo y queda disponible.",
+                     {"chofer": _P("id", True), "patente": _P("patente", True), "referencia": _REF},
+                     _plan_chofer_desasignar_vehiculo, _aplicar_chofer_desasignar_vehiculo,
+                     permiso="usuarios.gestionar"),
     DefinicionAccion("VEHICULO_REGISTRAR", OPERACIONAL_REVERSIBLE,
                      "Da de alta un vehículo nuevo de la empresa (tracto, rampla o camión rígido) CONFIRMADO y ACTIVO.",
                      {"patente": _P("patente", True), "tipo": _P("enum", True, opciones=("TRACTO", "CARRO", "CAMION_RIGIDO")),

@@ -167,21 +167,33 @@ def asignaciones_vigentes_con_fecha(vehiculos: Iterable[object]) -> dict[str, tu
     """``{patente: (rut_normalizado, tipo, fecha_iso)}`` -- misma fuente y
     regla que `decisiones_pendientes._asignaciones_vigentes`, conservando la
     fecha de la asignación vigente."""
-    from atlas_core.catalogos import normalizar_rut
+    from atlas_core.asignacion_vehiculos import historial_asignacion
 
     vigentes: dict[str, tuple[str, str, str]] = {}
     for v in vehiculos:
         if v.estado_calidad != "CONFIRMADO" or v.estado_vigencia != "ACTIVO":
             continue
-        asignaciones = [
-            (str(e.fecha), normalizar_rut(str(e.campos_observados.get("rut_chofer_asociado", ""))))
-            for e in v.evidencias
-            if e.tipo == "CONFIRMACION_HUMANA" and str(e.campos_observados.get("rut_chofer_asociado", "")).strip()
-        ]
-        if asignaciones:
-            fecha, rut = max(asignaciones)
-            vigentes[v.patente_canonica] = (rut, v.tipo, fecha)
+        vigente, _liberadas = historial_asignacion(v.evidencias)
+        if vigente:
+            vigentes[v.patente_canonica] = (vigente[0], v.tipo, vigente[1])
     return vigentes
+
+
+def asignaciones_liberadas_con_fecha(vehiculos: Iterable[object]) -> dict[str, list[tuple[str, str, str, str]]]:
+    """``{patente: [(rut, tipo, desde, hasta)]}``: asignaciones cerradas por un
+    retiro explícito (``CHOFER_DESASIGNAR_VEHICULO``). Siguen valiendo para las
+    guías fechadas dentro del periodo: retirar un vehículo no cambia viajes
+    históricos."""
+    from atlas_core.asignacion_vehiculos import historial_asignacion
+
+    liberadas: dict[str, list[tuple[str, str, str, str]]] = {}
+    for v in vehiculos:
+        if v.estado_calidad != "CONFIRMADO" or v.estado_vigencia != "ACTIVO":
+            continue
+        _vigente, cerradas = historial_asignacion(v.evidencias)
+        if cerradas:
+            liberadas[v.patente_canonica] = [(rut, v.tipo, desde, hasta) for rut, desde, hasta in cerradas]
+    return liberadas
 
 
 def rut_chofer_inequivoco(
@@ -209,6 +221,7 @@ def equipo_por_asignacion_vigente(
     choferes_operacionales: Mapping[str, Mapping[str, str]],
     vigentes: Mapping[str, tuple[str, str, str]] | None = None,
     decisiones_humanas: set[tuple[str, str, str]] | None = None,
+    liberadas: Mapping[str, list[tuple[str, str, str, str]]] | None = None,
 ) -> dict[str, dict[str, str]]:
     """``{campo: {valor_documental, valor_operacional, motivo}}`` para cada
     campo cuya patente impresa (o su ausencia, ``valor_documental`` "")
@@ -228,22 +241,30 @@ def equipo_por_asignacion_vigente(
     if fecha_guia is None:
         return {}
     asignadas_rut = {p: (t, f) for p, (r, t, f) in vigentes.items() if r == rut}
+    liberadas = liberadas if liberadas is not None else asignaciones_liberadas_con_fecha(vehiculos)
+    # Periodos cerrados por un retiro explícito: valen sólo para guías de esas fechas.
+    periodos_rut = [(p, t) for p, periodos in liberadas.items() for (r, t, desde, hasta) in periodos
+                    if r == rut and datetime.fromisoformat(desde).date() <= fecha_guia
+                    <= datetime.fromisoformat(hasta).date()]
     resultado: dict[str, dict[str, str]] = {}
     for campo, tipos in TIPOS_POR_CAMPO.items():
         if decisiones_humanas and _decision_humana_sobre(decisiones_humanas, fila, campo):
             continue  # una decisión humana sobre esta patente siempre prevalece
         propias = [(p, f) for p, (t, f) in asignadas_rut.items() if t in tipos]
-        if len(propias) != 1:
-            continue  # sin asignación del rol o ambigua: nunca se elige
-        canonica, fecha_asignacion = propias[0]
-        if fecha_guia < datetime.fromisoformat(fecha_asignacion).date():
-            continue  # la asignación vigente es posterior a la guía: no se infiere hacia atrás
+        if len(propias) > 1:
+            continue  # asignación ambigua: nunca se elige
+        candidatas = {p for p, f in propias if fecha_guia >= datetime.fromisoformat(f).date()}
+        candidatas |= {p for p, t in periodos_rut if t in tipos}
+        if len(candidatas) != 1:
+            continue  # sin asignación del rol para la fecha de la guía, o ambigua: nunca se elige
+        canonica = next(iter(candidatas))
         documental = _patente(fila.get(campo))
         if documental == canonica:
             continue
+        otras = (set(asignadas_rut) | {p for p, _t in periodos_rut}) - {canonica}
         resultado[campo] = {
             "valor_documental": documental, "valor_operacional": canonica,
-            "motivo": motivo_sustitucion(documental, canonica, otras_asignadas=set(asignadas_rut) - {canonica}),
+            "motivo": motivo_sustitucion(documental, canonica, otras_asignadas=otras),
         }
     return resultado
 
@@ -275,6 +296,7 @@ class ResolutorEquipoOperacional:
         self._confirmados = indice_errores_documentales_aza(ledger)
         self._decisiones_humanas = indice_decisiones_humanas_patente(ledger)
         self._vigentes = asignaciones_vigentes_con_fecha(self._vehiculos)
+        self._liberadas = asignaciones_liberadas_con_fecha(self._vehiculos)
 
     def discrepancias(self, fila: Mapping[str, object]) -> dict[str, dict[str, str]]:
         """Campos con valor operacional distinto del impreso, con su fuente."""
@@ -287,7 +309,7 @@ class ResolutorEquipoOperacional:
         regla = equipo_por_asignacion_vigente(
             fila, choferes=self._choferes, vehiculos=self._vehiculos,
             choferes_operacionales=self._operacionales, vigentes=self._vigentes,
-            decisiones_humanas=self._decisiones_humanas)
+            decisiones_humanas=self._decisiones_humanas, liberadas=self._liberadas)
         return {**{c: {**d, "fuente": "ASIGNACION_VIGENTE"} for c, d in regla.items()}, **confirmados}
 
     def decision_humana_sobre(self, fila: Mapping[str, object], campo: str) -> bool:

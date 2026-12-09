@@ -571,6 +571,77 @@ def asociar_chofer_a_vehiculo_confirmado(
         return vehiculo
 
 
+def desasignar_chofer_de_vehiculo(
+    ruta: str | Path, *, patente: str, actor: str, fuente_decision: str,
+    fecha: datetime, rut_chofer_liberado: str, observaciones: str = "",
+) -> Vehiculo:
+    """Retira la asignación vigente del vehículo (09/12/2026) -- APPEND-ONLY:
+    agrega una evidencia ``CONFIRMACION_HUMANA`` con ``operacion`` =
+    ``DESASIGNACION_CHOFER`` y ``rut_chofer_liberado``, sin
+    ``rut_chofer_asociado``. Nunca borra ni reemplaza evidencias: el vehículo
+    sigue CONFIRMADO y ACTIVO, con su historial, sin chofer vigente
+    (``asignacion_vehiculos.historial_asignacion``). Exige que la asignación
+    vigente sea justamente la de ``rut_chofer_liberado``."""
+    from atlas_core.asignacion_vehiculos import CAMPO_RUT_LIBERADO, OPERACION_DESASIGNACION, historial_asignacion
+    from atlas_core.catalogos import normalizar_rut
+
+    if not actor.strip():
+        raise ErrorCatalogoVehiculos("actor obligatorio")
+    if not fuente_decision.strip():
+        raise ErrorCatalogoVehiculos("fuente_decision obligatoria")
+    if fecha.tzinfo is None:
+        raise ErrorCatalogoVehiculos("fecha debe incluir zona horaria")
+    liberado = normalizar_rut(rut_chofer_liberado.strip())
+    if not liberado:
+        raise ErrorCatalogoVehiculos("rut_chofer_liberado obligatorio")
+    canonica = _validar_patente(patente)
+    instante = fecha.astimezone(timezone.utc).isoformat()
+    ruta = Path(ruta) if ruta is not None else ruta_catalogo_vehiculos()
+    with bloqueo_sesion(ruta.parent, "catalogo_vehiculos"):
+        cargado = cargar_catalogo_vehiculos(ruta)
+        if cargado.formato != "V1":
+            raise ErrorCatalogoVehiculos("esta operación sólo escribe catálogos V1")
+        existente = next((v for v in cargado.vehiculos if v.patente_canonica == canonica), None)
+        if existente is None or existente.estado_calidad != "CONFIRMADO" or existente.estado_vigencia != "ACTIVO":
+            raise ErrorCatalogoVehiculos("sólo un vehículo CONFIRMADO y ACTIVO tiene asignación que retirar")
+        vigente, _liberadas = historial_asignacion(existente.evidencias)
+        if not vigente or vigente[0] != liberado:
+            raise ErrorCatalogoVehiculos("la asignación vigente del vehículo no es de ese chofer")
+        evidencia = EvidenciaVehiculo(
+            tipo="CONFIRMACION_HUMANA",
+            identificador_fuente=fuente_decision.strip(),
+            referencia_hash="",
+            campos_observados={
+                "patente": canonica, "tipo": existente.tipo,
+                "observacion": observaciones.strip(),
+                "operacion": OPERACION_DESASIGNACION,
+                CAMPO_RUT_LIBERADO: liberado,
+            },
+            fecha=instante, actor_proceso=actor.strip(), resultado="SOPORTA",
+        )
+        EvidenciaVehiculo.desde_dict(evidencia.a_dict())
+        vehiculo = Vehiculo(
+            vehiculo_id=existente.vehiculo_id, patente_canonica=canonica, tipo=existente.tipo,
+            estado_calidad=existente.estado_calidad, estado_vigencia=existente.estado_vigencia,
+            aliases=existente.aliases, evidencias=(*existente.evidencias, evidencia),
+            procedencia=existente.procedencia, confirmado_por=existente.confirmado_por,
+            fecha_confirmacion=existente.fecha_confirmacion,
+            observaciones=existente.observaciones,
+            fecha_creacion=existente.fecha_creacion, fecha_modificacion=instante,
+        )
+        _validar_vehiculo(vehiculo)
+        contenido = {
+            "version": VERSION_FORMATO,
+            "vehiculos": [
+                *(v.a_dict() for v in cargado.vehiculos if v.patente_canonica != canonica),
+                vehiculo.a_dict(),
+            ],
+        }
+        cargar_catalogo_vehiculos(contenido)
+        escribir_json_atomico(ruta, contenido)
+        return vehiculo
+
+
 def es_tracto_heredado_sin_confirmar(vehiculo: Vehiculo) -> bool:
     """Tracto que sólo existe por la migración del catálogo antiguo: nadie
     confirmó su tipo ni lo asignó (ninguna evidencia CONFIRMACION_HUMANA). Es

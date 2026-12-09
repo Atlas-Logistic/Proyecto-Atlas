@@ -1455,18 +1455,18 @@ def _asignaciones_vigentes(vehiculos: Iterable[object]) -> dict[str, tuple[str, 
     historial y nunca compiten. Un cambio sólo ocurre por una asignación
     explícita nueva -- nunca por OCR ni por viajes históricos. Un chofer con
     dos camiones vigentes del mismo tipo es una contradicción que decide un
-    humano (nunca se elige "el más reciente")."""
+    humano (nunca se elige "el más reciente"). Un retiro explícito posterior
+    (`CHOFER_DESASIGNAR_VEHICULO`) deja el camión sin chofer vigente
+    (`asignacion_vehiculos.historial_asignacion`)."""
+    from atlas_core.asignacion_vehiculos import historial_asignacion
+
     vigentes: dict[str, tuple[str, str]] = {}
     for v in vehiculos:
         if v.estado_calidad != "CONFIRMADO" or v.estado_vigencia != "ACTIVO":
             continue
-        asignaciones = [
-            (str(e.fecha), normalizar_rut(str(e.campos_observados.get("rut_chofer_asociado", ""))))
-            for e in v.evidencias
-            if e.tipo == "CONFIRMACION_HUMANA" and str(e.campos_observados.get("rut_chofer_asociado", "")).strip()
-        ]
-        if asignaciones:
-            vigentes[v.patente_canonica] = (max(asignaciones)[1], v.tipo)
+        vigente, _liberadas = historial_asignacion(v.evidencias)
+        if vigente:
+            vigentes[v.patente_canonica] = (vigente[0], v.tipo)
     return vigentes
 
 
