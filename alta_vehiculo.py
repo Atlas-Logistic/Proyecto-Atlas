@@ -14,7 +14,7 @@ Sin él: escritor oficial (turno local + lease Cloud + custodia, el mismo del PU
 y de Desktop), y en ese turno la acción oficial ``VEHICULO_REGISTRAR`` (preview +
 ejecución confirmada por la persona, auditoría del registro de acciones): el
 vehículo queda CONFIRMADO y ACTIVO con evidencia CONFIRMACION_HUMANA del actor.
-Un tracto o una rampla quedan disponibles para asignarlos a un chofer.
+Un tracto, una rampla o un camión rígido quedan disponibles para asignarlos a un chofer.
 
 Salida: una línea JSON. Códigos: 0 alta aplicada o validación correcta, 2 datos
 inválidos/duplicados, 3 escritor ocupado tras la espera acotada, 4 sin escritor,
@@ -102,7 +102,7 @@ def ejecutar(raiz: Path, *, patente: str, tipo: str, empresa: str = "", solo_val
     validar_empresa(raiz, empresa)
     alta = revisar(raiz, patente, tipo)
     resumen = {"patente": alta["patente"], "tipo": alta["tipo"], "similares": alta["similares"],
-               "asignable": alta["tipo"] in ("TRACTO", "CARRO")}
+               "asignable": alta["tipo"] in ("TRACTO", "CARRO", "CAMION_RIGIDO")}
     if solo_validar:
         return {**resumen, "resultado": "VALIDO_SIN_ESCRIBIR"}
     escritor = fabrica_escritor(raiz)

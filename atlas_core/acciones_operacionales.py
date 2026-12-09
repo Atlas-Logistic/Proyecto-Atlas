@@ -155,16 +155,19 @@ def _exigir_permiso_accion(definicion) -> None:
     """Acción con permiso propio: con identidad exigida, la persona de la sesión
     del proceso debe tenerlo; sin sesión (proceso de sistema) no se ejecuta.
     Sin exigencia de identidad, como siempre."""
-    if not definicion.permiso:
-        return
+    if definicion.permiso:
+        _exigir_permiso(definicion.nombre, definicion.permiso)
+
+
+def _exigir_permiso(que: str, permiso: str) -> None:
     from atlas_core import identidad
     sesion = identidad.sesion_proceso()
     if sesion is None:
         if identidad.exigencia_activa():
-            raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{definicion.nombre} requiere una sesión con {definicion.permiso}")
+            raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{que} requiere una sesión con {permiso}")
         return
-    if not identidad.tiene(sesion, definicion.permiso):
-        raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{sesion.get('rol')} no tiene {definicion.permiso}")
+    if not identidad.tiene(sesion, permiso):
+        raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{sesion.get('rol')} no tiene {permiso}")
 
 
 # --------------------------------------------------------------- parámetros
@@ -762,6 +765,7 @@ def _aplicar_chofer_alias(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> di
 
 
 def _plan_chofer_vehiculo(ctx: _Contexto, p: dict) -> Plan:
+    from atlas_core.asignacion_vehiculos import TEXTO_ROL, TIPO_HUMANO, ErrorAsignacion, revisar_asignacion
     from atlas_core.catalogo_vehiculos import cargar_catalogo_vehiculos
     from atlas_core.catalogos import normalizar_rut, rut_canonico_de_registro_chofer
     from atlas_core.operaciones_conversacionales import _plan_impacto_focal
@@ -780,30 +784,48 @@ def _plan_chofer_vehiculo(ctx: _Contexto, p: dict) -> Plan:
     except Exception as error:  # noqa: BLE001 -- ausente/corrupto: no hay vehículo que asociar
         raise ErrorAccionOperacional("ESTADO_ILEGIBLE", "catálogo de vehículos no disponible") from error
     vehiculo = next((v for v in catalogo.vehiculos if v.patente_canonica == patente), None)
-    if vehiculo is None or vehiculo.estado_calidad != "CONFIRMADO" or vehiculo.estado_vigencia != "ACTIVO":
-        raise ErrorAccionOperacional(
-            "PRECONDICION_FALLIDA", "la patente no existe como vehículo CONFIRMADO y ACTIVO; esta acción no crea vehículos",
-        )
-    tipo = {"TRACTO": "TRACTO", "CARRO": "RAMPLA"}.get(vehiculo.tipo)
-    if tipo is None:
-        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", f"tipo de vehículo {vehiculo.tipo} no asociable")
+    # Camión rígido (09/12/2026): rol opcional; sin él, el del tipo registrado. Combinaciones
+    # incompatibles y confirmación de un tracto heredado como rígido: `asignacion_vehiculos`.
+    try:
+        revision = revisar_asignacion(catalogo.vehiculos, rut=rut_normalizado, patente=patente, rol=str(p.get("rol") or "").lower() or None)
+    except ErrorAsignacion as error:
+        codigo = "PRECONDICION_FALLIDA" if error.codigo == "VEHICULO_NO_DISPONIBLE" else error.codigo
+        detalle = ("la patente no existe como vehículo CONFIRMADO y ACTIVO; esta acción no crea vehículos"
+                   if error.codigo == "VEHICULO_NO_DISPONIBLE" else error.detalle)
+        raise ErrorAccionOperacional(codigo, detalle) from error
+    if revision["reclasificar"]:
+        _exigir_permiso("Confirmar el tipo de un vehículo", "usuarios.gestionar")
+    tipo = TIPO_HUMANO[revision["tipo"]]
     # Normalizado: asociaciones previas pudieron guardar el RUT con formato
     # ("18091588-5"); compararlas crudas duplicaría la misma relación.
     ruts_asociados = sorted({normalizar_rut(str(e.campos_observados.get("rut_chofer_asociado", "")))
                              for e in vehiculo.evidencias} - {""})
     impacto = _plan_impacto_focal(raiz=ctx.raiz, rut_chofer=rut_normalizado, tipo_humano=tipo,
                                   patente=patente, aplicar=False)
+    consecuencias = ["Evidencia CONFIRMACION_HUMANA append-only en el vehículo; no modifica patentes documentales."]
+    if revision["reclasificar"]:
+        consecuencias.insert(0, f"{patente} figura como tracto heredado del catálogo antiguo, sin confirmar: queda "
+                                "confirmado como camión rígido (sin rampla) por esta persona.")
+    if revision["tipo"] == "CAMION_RIGIDO":
+        consecuencias.append("Camión rígido: ocupa el campo del tracto de la guía y no lleva rampla.")
+    if revision["rut_anterior"]:
+        consecuencias.append(f"Deja de estar asignado al chofer {revision['rut_anterior']} (queda como historial).")
     return Plan(
         entidad={"tipo": "CHOFER_VEHICULO", "id": f"{clave}:{patente}", "chofer": registro.get("nombre", "")},
-        valor_actual={"ruts_asociados_a_patente": ruts_asociados},
-        valor_propuesto={"rut_chofer": rut_normalizado, "patente": patente, "tipo": tipo},
-        estado_base={"chofer": registro, "vehiculo": vehiculo.vehiculo_id, "ruts": ruts_asociados},
-        sin_cambios=rut_normalizado in ruts_asociados,
+        valor_actual={"ruts_asociados_a_patente": ruts_asociados,
+                      **({"tipo": revision["tipo_registrado"]} if revision["reclasificar"] else {})},
+        valor_propuesto={"rut_chofer": rut_normalizado, "patente": patente, "tipo": tipo,
+                         **({"tipo_confirmado": revision["tipo"]} if revision["reclasificar"] else {})},
+        estado_base={"chofer": registro, "vehiculo": vehiculo.vehiculo_id, "ruts": ruts_asociados,
+                     "tipo_registrado": revision["tipo_registrado"]},
+        sin_cambios=revision["sin_cambios"],
         afectados={"decisiones_vehiculo_retirables": impacto.get("decisiones_retiradas", 0),
                    "decisiones_revisadas": impacto.get("decisiones", [])},
-        consecuencias=["Evidencia CONFIRMACION_HUMANA append-only en el vehículo; no modifica patentes documentales."],
+        consecuencias=consecuencias,
         revalidaciones=["RETIRO_FOCAL_VEHICULO_DESCONOCIDO", "RECONCILIAR_BANDEJA"],
-        archivos=("vehiculos", "bandeja"), datos={"rut": rut_normalizado, "tipo": tipo},
+        archivos=("vehiculos", "bandeja"),
+        datos={"rut": rut_normalizado, "tipo": tipo, "reclasificar": revision["reclasificar"],
+               "rol": revision["rol"], "texto_rol": TEXTO_ROL[revision["rol"]]},
     )
 
 
@@ -822,8 +844,8 @@ def _plan_vehiculo_registrar(ctx: _Contexto, p: dict) -> Plan:
                             normalizar_patente_vehiculo(str(f.get("patente_rampla", ""))))}
     consecuencias = [f"Registra {patente} como {alta['tipo_texto']} CONFIRMADO y ACTIVO de la empresa, con la "
                      "confirmación de esta persona (evidencia append-only en el catálogo de vehículos)."]
-    if alta["tipo"] in ("TRACTO", "CARRO"):
-        consecuencias.append("Queda disponible de inmediato para asignarlo a un chofer.")
+    consecuencias.append("Queda disponible de inmediato para asignarlo a un chofer"
+                         + (" (sin rampla)." if alta["tipo"] == "CAMION_RIGIDO" else "."))
     if alta["similares"]:
         consecuencias.append("Atención: se parece a " + ", ".join(alta["similares"])
                              + " (difiere en un carácter que el OCR suele confundir). Verifique la patente.")
@@ -855,8 +877,21 @@ def _aplicar_vehiculo_registrar(ctx: _Contexto, p: dict, plan: Plan, actor: str)
 
 
 def _aplicar_chofer_vehiculo(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
-    from atlas_core.catalogo_vehiculos import asociar_chofer_a_vehiculo_confirmado
+    from atlas_core.catalogo_vehiculos import (
+        ErrorCatalogoVehiculos, asociar_chofer_a_vehiculo_confirmado, confirmar_tipo_camion_rigido_heredado,
+    )
     from atlas_core.operaciones_conversacionales import _plan_impacto_focal
+    if plan.datos.get("reclasificar"):
+        # Misma escritura protegida por el respaldo de la capa: si la asociación
+        # falla, el catálogo vuelve a su estado anterior.
+        try:
+            confirmar_tipo_camion_rigido_heredado(
+                ctx.archivos["vehiculos"], patente=str(p["patente"]), actor=actor,
+                fuente_decision=f"ACCION_OPERACIONAL:{ctx.token}", fecha=ctx.reloj(),
+                observaciones=str(p.get("referencia", "")),
+            )
+        except ErrorCatalogoVehiculos as error:
+            raise ErrorAccionOperacional("CONFLICTO", str(error)) from error
     asociar_chofer_a_vehiculo_confirmado(
         ctx.archivos["vehiculos"], patente=str(p["patente"]), actor=actor,
         fuente_decision=f"ACCION_OPERACIONAL:{ctx.token}", fecha=ctx.reloj(),
@@ -4086,8 +4121,10 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      {"chofer": _P("id", True), "alias": _P("texto", True, max_largo=120), "referencia": _REF},
                      _plan_chofer_alias, _aplicar_chofer_alias),
     DefinicionAccion("CHOFER_ASIGNAR_VEHICULO", OPERACIONAL_REVERSIBLE,
-                     "Asocia un chofer a un vehículo CONFIRMADO y ACTIVO (evidencia append-only).",
-                     {"chofer": _P("id", True), "patente": _P("patente", True), "referencia": _REF},
+                     "Asocia un chofer a un vehículo CONFIRMADO y ACTIVO (evidencia append-only): tracto, rampla o "
+                     "camión rígido (sin rampla).",
+                     {"chofer": _P("id", True), "patente": _P("patente", True),
+                      "rol": _P("enum", opciones=("TRACTO", "RAMPLA", "CAMION_RIGIDO")), "referencia": _REF},
                      _plan_chofer_vehiculo, _aplicar_chofer_vehiculo),
     DefinicionAccion("VEHICULO_REGISTRAR", OPERACIONAL_REVERSIBLE,
                      "Da de alta un vehículo nuevo de la empresa (tracto, rampla o camión rígido) CONFIRMADO y ACTIVO.",

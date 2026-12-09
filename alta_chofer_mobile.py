@@ -18,7 +18,8 @@ Escribe SOLO dos registros nuevos, nunca reemplaza uno existente:
 ficha documental: la cuenta Mobile la crea después el administrador de la
 empresa desde Atlas Desktop, en Cloud (D1 es la autoridad de esas cuentas), y
 este procedimiento no deja una credencial local paralela.
-Chofer nuevo con ``--tracto``/``--rampla`` (Atlas Desktop, Catálogos › Choferes):
+Chofer nuevo con ``--tracto``/``--rampla`` o ``--camion-rigido`` (Atlas Desktop, Catálogos › Choferes;
+el camión rígido va solo, sin rampla):
 en el MISMO turno, después de la ficha, asocia cada vehículo con la acción
 oficial ``CHOFER_ASIGNAR_VEHICULO`` (preview + ejecución, evidencia append-only,
 auditoría del registro de acciones). Sólo vehículos existentes CONFIRMADOS y
@@ -171,14 +172,14 @@ def comprobar_duplicados(datos: dict[str, str], choferes: dict, usuarios: dict, 
     return propios[0] if existente else rut
 
 
-_TIPO_ROL = {"tracto": "TRACTO", "rampla": "CARRO"}
-
-
-def normalizar_vehiculos(tracto: str = "", rampla: str = "") -> dict[str, str]:
-    """``{"tracto": PATENTE, "rampla": PATENTE}`` con las indicadas (patente canónica)."""
+def normalizar_vehiculos(tracto: str = "", rampla: str = "", camion_rigido: str = "") -> dict[str, str]:
+    """``{"tracto": PATENTE, "rampla": PATENTE}`` o ``{"camion_rigido": PATENTE}`` con las indicadas
+    (patente canónica). Un camión rígido circula sin tracto ni rampla."""
     from atlas_core.catalogo_vehiculos import normalizar_patente_vehiculo
+    if str(camion_rigido or "").strip() and (str(tracto or "").strip() or str(rampla or "").strip()):
+        raise ErrorAlta("COMBINACION_INCOMPATIBLE", "Un camión rígido se asigna solo: sin tracto ni rampla.")
     vehiculos = {}
-    for rol, valor in (("tracto", tracto), ("rampla", rampla)):
+    for rol, valor in (("tracto", tracto), ("rampla", rampla), ("camion_rigido", camion_rigido)):
         texto = str(valor or "").strip()
         if not texto:
             continue
@@ -189,24 +190,27 @@ def normalizar_vehiculos(tracto: str = "", rampla: str = "") -> dict[str, str]:
     return vehiculos
 
 
-def comprobar_vehiculos(raiz: Path, vehiculos: dict[str, str]) -> None:
+def comprobar_vehiculos(raiz: Path, vehiculos: dict[str, str], rut: str = "") -> dict[str, dict]:
     """Cada patente debe ser un vehículo existente CONFIRMADO y ACTIVO de su tipo
-    (la misma precondición que ``CHOFER_ASIGNAR_VEHICULO``): el alta no crea vehículos."""
+    (la misma revisión que ``CHOFER_ASIGNAR_VEHICULO``): el alta no crea vehículos.
+    Un tracto heredado sin confirmar puede elegirse como camión rígido: se confirma
+    su tipo al asignarlo. Devuelve la revisión de cada rol."""
     if not vehiculos:
-        return
+        return {}
+    from atlas_core.asignacion_vehiculos import ErrorAsignacion, revisar_asignacion
     from atlas_core.catalogo_vehiculos import cargar_catalogo_vehiculos
     try:
         catalogo = cargar_catalogo_vehiculos(raiz / "catalogos_privados" / "vehiculos.json")
     except Exception as error:  # noqa: BLE001 - ausente o ilegible: no hay vehículo que asignar
         raise ErrorAlta("VEHICULOS_NO_DISPONIBLES", "No se pudo leer el catálogo de vehículos; no se escribió nada.",
                         SALIDA_SIN_ESCRITOR) from error
+    revisiones = {}
     for rol, patente in vehiculos.items():
-        vehiculo = next((v for v in catalogo.vehiculos if v.patente_canonica == patente), None)
-        if vehiculo is None or vehiculo.estado_calidad != "CONFIRMADO" or vehiculo.estado_vigencia != "ACTIVO":
-            raise ErrorAlta("VEHICULO_NO_DISPONIBLE",
-                            f"La patente {patente} no es un vehículo confirmado y activo de la empresa.")
-        if vehiculo.tipo != _TIPO_ROL[rol]:
-            raise ErrorAlta("TIPO_VEHICULO_INCORRECTO", f"La patente {patente} no es un {rol}.")
+        try:
+            revisiones[rol] = revisar_asignacion(catalogo.vehiculos, rut=rut, patente=patente, rol=rol)
+        except ErrorAsignacion as error:
+            raise ErrorAlta(error.codigo, error.detalle) from error
+    return revisiones
 
 
 class _EscritorDelAlta:
@@ -234,7 +238,7 @@ def asignar_vehiculos(raiz: Path, chofer_id: str, vehiculos: dict[str, str], esc
     hechos: dict[str, dict] = {}
     for rol, patente in vehiculos.items():
         _exigir_vigente(escritor)
-        preview = capa.previsualizar("CHOFER_ASIGNAR_VEHICULO", {"chofer": chofer_id, "patente": patente},
+        preview = capa.previsualizar("CHOFER_ASIGNAR_VEHICULO", {"chofer": chofer_id, "patente": patente, "rol": rol},
                                      actor=actor, referencia=f"ALTA_CHOFER:{chofer_id}")
         if preview.get("estado") == "SIN_CAMBIOS":
             hechos[rol] = {"patente": patente, "estado": "SIN_CAMBIOS"}
@@ -362,23 +366,25 @@ def verificar_alta(raiz: Path, datos: dict[str, str], password: str | None,
 def ejecutar(raiz: Path, *, usuario: str, rut: str, nombre: str, empresa: str = "", solo_validar: bool = False,
              existente: bool = False, pedir: Callable[[str], str] = getpass.getpass, fabrica_escritor=escritor_oficial,
              adquirir: Callable = adquirir_con_espera, solo_chofer: bool = False, tracto: str = "", rampla: str = "",
-             actor: str = "ALTA_CHOFER") -> dict:
+             camion_rigido: str = "", actor: str = "ALTA_CHOFER") -> dict:
     raiz = Path(raiz)
     if solo_chofer and existente:
         raise ErrorAlta("OPCIONES_INCOMPATIBLES", "--solo-chofer registra un chofer nuevo; no se combina con --chofer-existente.")
-    vehiculos = normalizar_vehiculos(tracto, rampla)
+    vehiculos = normalizar_vehiculos(tracto, rampla, camion_rigido)
     if vehiculos and existente:
-        raise ErrorAlta("OPCIONES_INCOMPATIBLES", "--tracto/--rampla sólo acompañan el alta de un chofer nuevo.")
+        raise ErrorAlta("OPCIONES_INCOMPATIBLES", "--tracto/--rampla/--camion-rigido sólo acompañan el alta de un chofer nuevo.")
     actor = actor_alta(actor)
     datos = normalizar_datos(usuario=usuario, rut=rut, nombre=nombre, sin_usuario=solo_chofer)
     empresa = validar_empresa(raiz, empresa)
     ruta_choferes, ruta_usuarios = _rutas(raiz)
     choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
     chofer_id = comprobar_duplicados(datos, choferes, usuarios, existente=existente)
-    comprobar_vehiculos(raiz, vehiculos)
+    revisiones = comprobar_vehiculos(raiz, vehiculos, normalizar_rut(chofer_id))
+    reclasificados = sorted(r["patente"] for r in revisiones.values() if r["reclasificar"])
     resumen = {"usuario": datos["usuario"], "chofer_id": chofer_id, "nombre": datos["nombre"], "empresa_cloud": empresa,
                "modo": "SOLO_CHOFER" if solo_chofer else "CHOFER_EXISTENTE" if existente else "CHOFER_NUEVO",
-               **({"vehiculos": vehiculos} if vehiculos else {})}
+               **({"vehiculos": vehiculos} if vehiculos else {}),
+               **({"confirmar_camion_rigido": reclasificados} if reclasificados else {})}
     if solo_validar:
         return {**resumen, "resultado": "VALIDO_SIN_ESCRIBIR"}
     password = None if solo_chofer else pedir_password(datos["usuario"], pedir)
@@ -394,7 +400,7 @@ def ejecutar(raiz: Path, *, usuario: str, rut: str, nombre: str, empresa: str = 
                 ocupado = motivo in ("ESCRITOR_OCUPADO", "ESCRITOR_LOCAL_OCUPADO") or getattr(escritor, "ocupado", False)
                 raise ErrorAlta(motivo, "No se obtuvo el escritor; no se escribió nada.", SALIDA_OCUPADO if ocupado else SALIDA_SIN_ESCRITOR)
             choferes, usuarios = _leer(ruta_choferes), _leer(ruta_usuarios)
-            comprobar_vehiculos(raiz, vehiculos)  # bajo el turno: el catálogo pudo cambiar al alinear
+            comprobar_vehiculos(raiz, vehiculos, normalizar_rut(chofer_id))  # bajo el turno: el catálogo pudo cambiar al alinear
             chofer_id = aplicar_alta(raiz, datos, password_hash, escritor, existente=existente, actor=actor)
             verificacion = verificar_alta(raiz, datos, password, choferes, usuarios, chofer_id=chofer_id, existente=existente,
                                           solo_chofer=solo_chofer)
@@ -425,6 +431,9 @@ def main(argv: list[str] | None = None) -> int:
                         help="el chofer ya está activo en el catálogo: sólo se crea la credencial (no escribe choferes.json)")
     parser.add_argument("--tracto", default="", help="patente de un tracto CONFIRMADO y ACTIVO a asignar al chofer nuevo")
     parser.add_argument("--rampla", default="", help="patente de una rampla (carro) CONFIRMADA y ACTIVA a asignar al chofer nuevo")
+    parser.add_argument("--camion-rigido", default="",
+                        help="patente de un camión rígido (sin rampla) a asignar al chofer nuevo; no se combina con "
+                             "--tracto/--rampla. Un tracto heredado sin confirmar queda confirmado como camión rígido")
     parser.add_argument("--actor", default="ALTA_CHOFER",
                         help="etiqueta declarada; con identidad exigida se registra la persona de la sesión")
     parser.add_argument("--solo-chofer", action="store_true",
@@ -441,7 +450,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         resultado = ejecutar(resolver_raiz_atlas(args.raiz_atlas), usuario=args.usuario, rut=args.rut, nombre=args.nombre,
                              empresa=args.empresa, solo_validar=args.solo_validar, existente=args.chofer_existente,
-                             solo_chofer=args.solo_chofer, tracto=args.tracto, rampla=args.rampla, actor=args.actor,
+                             solo_chofer=args.solo_chofer, tracto=args.tracto, rampla=args.rampla,
+                             camion_rigido=args.camion_rigido, actor=args.actor,
                              **opciones)
         salida = SALIDA_OK
     except ErrorAlta as error:

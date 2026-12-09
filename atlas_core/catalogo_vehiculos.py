@@ -571,6 +571,76 @@ def asociar_chofer_a_vehiculo_confirmado(
         return vehiculo
 
 
+def es_tracto_heredado_sin_confirmar(vehiculo: Vehiculo) -> bool:
+    """Tracto que sólo existe por la migración del catálogo antiguo: nadie
+    confirmó su tipo ni lo asignó (ninguna evidencia CONFIRMACION_HUMANA). Es
+    el único vehículo cuyo tipo puede confirmarse como camión rígido."""
+    return (
+        vehiculo.tipo == TipoVehiculo.TRACTO.value
+        and vehiculo.estado_calidad == "CONFIRMADO" and vehiculo.estado_vigencia == "ACTIVO"
+        and vehiculo.procedencia == "CATALOGO_LEGACY"
+        and not vehiculo.confirmado_por and not vehiculo.fecha_confirmacion
+        and not any(e.tipo == "CONFIRMACION_HUMANA" for e in vehiculo.evidencias)
+    )
+
+
+def confirmar_tipo_camion_rigido_heredado(
+    ruta: str | Path, *, patente: str, actor: str, fuente_decision: str,
+    fecha: datetime, observaciones: str = "",
+) -> Vehiculo:
+    """Asignación de camiones rígidos (09/12/2026), caso real BKYK63: la
+    migración registró como TRACTO, sin confirmación humana, camiones que
+    circulan sin rampla. Una persona confirma que es un CAMION_RIGIDO: mismo
+    campo documental (``patente_tracto``), nunca otro tipo ni otro campo.
+
+    Sólo para ``es_tracto_heredado_sin_confirmar``; un tipo que ya confirmó una
+    persona nunca se cambia aquí. APPEND-ONLY: agrega la evidencia
+    CONFIRMACION_HUMANA (con ``tipo_anterior``) y conserva ``vehiculo_id``,
+    alias, procedencia y evidencias previas."""
+    if not actor.strip():
+        raise ErrorCatalogoVehiculos("actor obligatorio")
+    if not fuente_decision.strip():
+        raise ErrorCatalogoVehiculos("fuente_decision obligatoria")
+    if fecha.tzinfo is None:
+        raise ErrorCatalogoVehiculos("fecha debe incluir zona horaria")
+    canonica = _validar_patente(patente)
+    instante = fecha.astimezone(timezone.utc).isoformat()
+    ruta = Path(ruta)
+    with bloqueo_sesion(ruta.parent, "catalogo_vehiculos"):
+        cargado = cargar_catalogo_vehiculos(ruta)
+        if cargado.formato != "V1":
+            raise ErrorCatalogoVehiculos("esta operación sólo escribe catálogos V1")
+        existente = next((v for v in cargado.vehiculos if v.patente_canonica == canonica), None)
+        if existente is None or not es_tracto_heredado_sin_confirmar(existente):
+            raise ErrorCatalogoVehiculos("sólo un tracto heredado sin confirmación humana puede confirmarse como camión rígido")
+        evidencia = EvidenciaVehiculo(
+            tipo="CONFIRMACION_HUMANA", identificador_fuente=fuente_decision.strip(), referencia_hash="",
+            campos_observados={"patente": canonica, "tipo": TipoVehiculo.CAMION_RIGIDO.value,
+                               "tipo_anterior": existente.tipo, "observacion": observaciones.strip()},
+            fecha=instante, actor_proceso=actor.strip(), resultado="SOPORTA",
+        )
+        EvidenciaVehiculo.desde_dict(evidencia.a_dict())
+        vehiculo = Vehiculo(
+            vehiculo_id=existente.vehiculo_id, patente_canonica=canonica, tipo=TipoVehiculo.CAMION_RIGIDO.value,
+            estado_calidad=existente.estado_calidad, estado_vigencia=existente.estado_vigencia,
+            aliases=existente.aliases, evidencias=(*existente.evidencias, evidencia),
+            procedencia=existente.procedencia, confirmado_por=actor.strip(), fecha_confirmacion=instante,
+            observaciones=observaciones.strip() or existente.observaciones,
+            fecha_creacion=existente.fecha_creacion, fecha_modificacion=instante,
+        )
+        _validar_vehiculo(vehiculo)
+        contenido = {
+            "version": VERSION_FORMATO,
+            "vehiculos": [
+                *(v.a_dict() for v in cargado.vehiculos if v.patente_canonica != canonica),
+                vehiculo.a_dict(),
+            ],
+        }
+        cargar_catalogo_vehiculos(contenido)
+        escribir_json_atomico(ruta, contenido)
+        return vehiculo
+
+
 # ---------------------------------------------------------------------
 # Bloque V1 -- INTEGRIDAD DEL CATÁLOGO: catálogo != verdad automática.
 #

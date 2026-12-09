@@ -87,7 +87,8 @@ def _plan_impacto_focal(*, raiz: Path, rut_chofer: str, tipo_humano: str, patent
     choferes = cargar_catalogo_json(raiz / "catalogos_privados" / "choferes.json")
     vehiculos = list(cargar_catalogo_vehiculos(raiz / "catalogos_privados" / "vehiculos.json").homologables())
     ids_retirar = set()
-    tipo_catalogo = "CARRO" if tipo_humano == "RAMPLA" else "TRACTO"
+    # El camión rígido ocupa el campo del tracto; se busca su propia asignación.
+    tipo_catalogo = {"RAMPLA": "CARRO", "CAMION_RIGIDO": "CAMION_RIGIDO"}.get(tipo_humano, "TRACTO")
     for decision in candidatas:
         doc = decision.get("documento") or {}; nombre = str(doc.get("archivo", "")); fila = filas.get(nombre)
         if fila is None:

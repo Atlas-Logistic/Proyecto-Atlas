@@ -94,7 +94,7 @@ def test_tipo_invalido(valor):
 # --- alta correcta ------------------------------------------------------------
 
 @pytest.mark.parametrize("tipo, canonico, asignable", [("tracto", "TRACTO", True), ("rampla", "CARRO", True),
-                                                       ("camion_rigido", "CAMION_RIGIDO", False)])
+                                                       ("camion_rigido", "CAMION_RIGIDO", True)])
 def test_alta_registra_confirmado_activo_con_la_accion_oficial(flota, tipo, canonico, asignable):
     otros = [v.a_dict() for v in cargar_catalogo_vehiculos(flota / "catalogos_privados" / "vehiculos.json").vehiculos]
     escritores = []
