@@ -1,0 +1,170 @@
+﻿[
+    {
+        "caso":  "CASA simulacion",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA actualizacion",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA destino",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA confirmacion incorrecta rechazada",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA confirmacion incorrecta conserva PULL",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA reversion",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA identidad intacta",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA estados de tareas originales",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA inyectar despues_motor",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla despues_motor deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla despues_motor conserva identidad",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA inyectar despues_asar",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla despues_asar deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla despues_asar conserva identidad",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA inyectar fallar_recuperacion",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA recuperacion fallida queda bloqueada",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA PULL queda pausado si recuperacion falla",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA reintentar recuperacion",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla fallar_recuperacion deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "CASA falla fallar_recuperacion conserva identidad",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA simulacion",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA actualizacion",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA destino",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA confirmacion incorrecta rechazada",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA confirmacion incorrecta conserva PULL",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA reversion",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA identidad intacta",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA estados de tareas originales",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA inyectar despues_motor",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla despues_motor deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla despues_motor conserva identidad",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA inyectar despues_asar",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla despues_asar deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla despues_asar conserva identidad",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA inyectar fallar_recuperacion",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA recuperacion fallida queda bloqueada",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA PULL queda pausado si recuperacion falla",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA reintentar recuperacion",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla fallar_recuperacion deja version compatible",
+        "ok":  true
+    },
+    {
+        "caso":  "OFICINA falla fallar_recuperacion conserva identidad",
+        "ok":  true
+    }
+]
