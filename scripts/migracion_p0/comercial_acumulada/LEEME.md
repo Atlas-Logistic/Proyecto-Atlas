@@ -43,3 +43,49 @@ Los respaldos y estado se guardan en `%LOCALAPPDATA%\Atlas\respaldo-comercial-*`
 ## Validación aislada del mecanismo
 
 `validar.ps1` crea dos repositorios y raíces sintéticos, una tarea PULL sintética activa y otra deshabilitada en `\AtlasPruebaComercial\`, usa el mismo ZIP, y elimina esas tareas al terminar. Resultado final: **42/42** comprobaciones aprobadas. Comprueba actualización y reversión en CASA y OFICINA, fallas tras Motor y tras Desktop, falla de recuperación, tarea activa pausada durante la falla, reintento de recuperación, huellas, identidad sintética y restauración de los estados de tareas. No se ejecutan pruebas funcionales B1 o Mobile ni se conecta a Cloud. El resultado y el registro completos se conservan en `C:/Atlas/pruebas/kit-comercial-20261209/`.
+
+## Cierre técnico (09/12/2026, Claude Code tras traspaso de Codex)
+
+- Las 42/42 comprobaciones corresponden al código final: la corrida que produjo `evidencia/resultado_aislado.json` (registro `C:/Atlas/pruebas/kit-comercial-20261209/ensayo-cierre.log`, 09:29:54–09:30:55) comenzó después de la última modificación de `actualizar.ps1` (09:29:42) y `validar.ps1` (09:29:46); después sólo cambió este `LEEME.md`. No se repitieron pruebas. Tras la validación no quedan tareas `\AtlasPruebaComercial\` ni estado comercial en el perfil real.
+- Respaldo privado reverificado: Drive informa visibilidad `PRIVATE`, único permiso del propietario, 8 867 873 bytes; SHA-256 del archivo en `G:` idéntico al indicado.
+- Precondiciones vigentes al cierre: `integracion/motor-comercial-20261207` remoto = `c23d52c`, `integracion/desktop-comercial-20261209` remoto = `a2e7daf`; CASA instalada en Motor `bf8012c` + asar `A47EE184` (OFICINA no comprobada desde CASA).
+
+### Comandos exactos por equipo
+
+El kit debe ejecutarse desde un clon propio, fuera del Motor (el script mueve el Motor). Usar PowerShell, con Atlas cerrado y sin operadores:
+
+```powershell
+# 1. Kit (ambos equipos)
+git clone --branch kit/actualizacion-comercial-20261209 --single-branch https://github.com/Atlas-Logistic/Proyecto-Atlas.git C:\Atlas\kit-comercial-20261209
+git -C C:\Atlas\kit-comercial-20261209 log -1 --format=%H   # debe ser el commit de cierre de esta rama
+$k = 'C:\Atlas\kit-comercial-20261209\scripts\migracion_p0\comercial_acumulada'
+
+# 2. Paquete (ambos equipos): copiar desde Drive y verificar la huella completa
+New-Item -ItemType Directory -Force C:\Atlas\distribucion-20261209 | Out-Null
+Copy-Item 'G:\Mi unidad\Atlas_plataforma\distribucion\desktop\2026-12-09\desktop-a2e7daf-b10bec00.zip' C:\Atlas\distribucion-20261209\
+$zip = 'C:\Atlas\distribucion-20261209\desktop-a2e7daf-b10bec00.zip'
+(Get-FileHash $zip -Algorithm SHA256).Hash -eq '2E5EFDD33472CA7189DAC56E244702A158FA4DB0A45C82AE50EBB636EDE7D55A'   # debe decir True
+```
+
+CASA (base Motor `bf8012c` + asar `A47EE184`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo CASA -Paquete "$zip"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo CASA -Paquete "$zip" -Aplicar -Confirmo ACTUALIZAR-COMERCIAL
+# Reversión (simular, luego aplicar) y recuperación tras falla:
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo CASA -Operacion Revertir
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo CASA -Operacion Revertir -Aplicar -Confirmo RECUPERAR-COMERCIAL
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo CASA -Operacion Recuperar -Aplicar -Confirmo RECUPERAR-COMERCIAL
+```
+
+OFICINA (base Motor `230b6af` + asar `04AB6DD7`; reversión a `bf8012c` + `A47EE184`, nunca a `230b6af`):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo OFICINA -Paquete "$zip"
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo OFICINA -Paquete "$zip" -Aplicar -Confirmo ACTUALIZAR-COMERCIAL
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo OFICINA -Operacion Revertir
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo OFICINA -Operacion Revertir -Aplicar -Confirmo RECUPERAR-COMERCIAL
+powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo OFICINA -Operacion Recuperar -Aplicar -Confirmo RECUPERAR-COMERCIAL
+```
+
+Revertir y Recuperar exigen el estado `%LOCALAPPDATA%\Atlas\actualizacion_comercial_20261209.json` creado por la actualización en ese mismo equipo. La simulación exige el registro de identidad MBT activo e idéntico en ambas raíces del equipo; si se detiene por esto u otra precondición, no continuar. Atlas queda cerrado después de cada operación hasta la revisión posterior del punto 4.
