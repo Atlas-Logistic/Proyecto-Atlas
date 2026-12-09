@@ -95,3 +95,19 @@ Ver `docs/evidencia` del Desktop y la sección del mismo nombre en
   12 fallos (previos, idénticos). Las 22 de diferencia son las nuevas.
 - Integral P0 con Desktop empaquetado: `scripts/validacion_multiempresa/validar_desasignacion_p0.py`
   (+ `informe_desasignacion.py`).
+- Resultado integral: 50/50 (MBT P0 + Andes, identidad exigida, Worker Cloud 33f90c4 local, Desktop
+  empaquetado con asar candidato 2E7E35FB = instalado 2A22180B + 3 archivos de Desktop ec50547):
+  - retiro de tracto, rampla y camión rígido con revisión sin escribir;
+  - chofer sin vehículo;
+  - tracto + rampla → rígido → tracto + rampla;
+  - TRAC11 liberado asignado a otro chofer sin traspaso;
+  - retiros de lo ajeno rechazados sin escribir;
+  - supervisor sin sección y negado en Desktop y en el Motor;
+  - Andes retira lo suyo y no alcanza MBT;
+  - acceso cruzado rechazado en ambos sentidos;
+  - evidencias append-only, auditoría con la persona real, publicada = trabajo;
+  - publicación a Mobile sin los retirados;
+  - custodia distintos 0 con versión nueva, PULL 0;
+  - guía del 05/12 con el mismo equipo en el informe antes y después de los retiros;
+  - reales intactos.
+  Evidencia: `Atlas-Viajes-Desktop/docs/evidencia/validacion_desasignacion_p0*_20261209.json`.
