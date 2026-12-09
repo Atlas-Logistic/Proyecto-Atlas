@@ -500,10 +500,57 @@ def activar_guarda(contexto: ContextoEmpresa, *, alta: bool = False) -> None:
         # En la carpeta local de MBT sólo se comparten los runtimes de OCR.
         propias = [_norm(contexto.raiz), _norm(base_local(contexto.empresa_id)), _norm(local / "runtime")]
         vetadas = [_norm(_base_empresas(contexto.raiz_mbt)), _norm(contexto.raiz_mbt), _norm(local)]
+    # P0: la raíz de TRABAJO local de cada empresa (su raiz_publicada.json). La propia es tan propia como la
+    # publicada (el proceso se redirige a ella al importar atlas_core, después de esta puerta); las de las
+    # demás empresas quedan vetadas como sus raíces publicadas.
+    vetadas += [_norm(t) for t in _raices_trabajo_ajenas(contexto.empresa_id)]
+    raices = [_norm(contexto.raiz)]
+    trabajo = _raiz_trabajo_propia(contexto)
+    if trabajo is not None:
+        t = _norm(trabajo)
+        if any(_dentro(t, v) or _dentro(v, t) for v in vetadas + [raices[0]]):
+            raise ErrorAislamiento("RAIZ_TRABAJO_INVALIDA", f"{contexto.empresa_id}: {os.fspath(trabajo)}")
+        raices.append(t)
+        propias.insert(1, t)
     _guarda = {"empresa_id": contexto.empresa_id, "cloud_id": contexto.cloud_id, "propias": propias, "vetadas": vetadas,
+               "raices": raices,
                "registro": _norm(_base_empresas(contexto.raiz_mbt)) if alta and not contexto.es_mbt else None}
     sys.addaudithook(_gancho)
     _instalar_sondas()
+
+
+def _raiz_trabajo_declarada(empresa_id: str) -> tuple[str, str] | None:
+    """(trabajo, publicada) del ``raiz_publicada.json`` local de una empresa, o None. Sólo lectura."""
+    from atlas_core.raiz_publicada import ARCHIVO, configuracion
+    c = configuracion(base_local(empresa_id) / ARCHIVO)
+    return (c["raiz_trabajo"], c["raiz_publicada"]) if c else None
+
+
+def _raiz_trabajo_propia(contexto: ContextoEmpresa) -> Path | None:
+    """La raíz de trabajo de la empresa del proceso, sólo si su configuración corresponde a SU raíz publicada
+    (la misma condición con que raiz_publicada.redirigir_proceso redirige)."""
+    from atlas_core.raiz_publicada import misma_ruta
+    declarada = _raiz_trabajo_declarada(contexto.empresa_id)
+    if declarada is None or not misma_ruta(declarada[1], contexto.raiz):
+        return None
+    return Path(declarada[0])
+
+
+def _raices_trabajo_ajenas(empresa_id: str) -> list[str]:
+    """Raíces de trabajo declaradas por las DEMÁS empresas de este equipo (MBT y cada carpeta local de empresa),
+    sin exigir que su configuración sea coherente: ante la duda, se vetan."""
+    otras = [] if empresa_id == EMPRESA_MBT else [EMPRESA_MBT]
+    try:
+        nombres = sorted(os.listdir(base_local(EMPRESA_MBT) / "empresas"))
+    except OSError:
+        nombres = []
+    for nombre in nombres:
+        try:
+            if nombre != empresa_id and validar_empresa_id(nombre):
+                otras.append(nombre)
+        except ErrorAislamiento:
+            continue
+    return [d[0] for d in map(_raiz_trabajo_declarada, otras) if d is not None]
 
 
 def _envolver_sonda(original, nombre: str):
@@ -529,8 +576,9 @@ def multiempresa_activa(raiz: str | os.PathLike) -> bool:
 
 
 def exigir_raiz_de_proceso(raiz: str | os.PathLike) -> None:
-    """Con guarda activa, ``raiz`` debe ser exactamente la de la empresa del proceso."""
-    if _guarda is not None and _norm(raiz) != _guarda["propias"][0]:
+    """Con guarda activa, ``raiz`` debe ser exactamente una raíz de la empresa del proceso: la suya o, en P0,
+    su raíz de trabajo local (la que declara su propio raiz_publicada.json para esa raíz)."""
+    if _guarda is not None and _norm(raiz) not in _guarda.get("raices", _guarda["propias"][:1]):
         raise ErrorAislamiento("RAIZ_DE_OTRA_EMPRESA", f"{_guarda['empresa_id']}: {os.fspath(raiz)}")
 
 
