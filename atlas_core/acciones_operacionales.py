@@ -151,6 +151,22 @@ def _rechazo(error: ErrorAccionOperacional, **extra) -> dict[str, object]:
     return {"estado": "RECHAZADA", "codigo": error.codigo, "mensaje": str(error), **extra}
 
 
+def _exigir_permiso_accion(definicion) -> None:
+    """Acción con permiso propio: con identidad exigida, la persona de la sesión
+    del proceso debe tenerlo; sin sesión (proceso de sistema) no se ejecuta.
+    Sin exigencia de identidad, como siempre."""
+    if not definicion.permiso:
+        return
+    from atlas_core import identidad
+    sesion = identidad.sesion_proceso()
+    if sesion is None:
+        if identidad.exigencia_activa():
+            raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{definicion.nombre} requiere una sesión con {definicion.permiso}")
+        return
+    if not identidad.tiene(sesion, definicion.permiso):
+        raise ErrorAccionOperacional("PERMISO_DENEGADO", f"{sesion.get('rol')} no tiene {definicion.permiso}")
+
+
 # --------------------------------------------------------------- parámetros
 
 _CONTROL = re.compile(r"[\x00-\x1f\x7f]")
@@ -434,6 +450,10 @@ class DefinicionAccion:
     # Exige el lease global de escritor (el mismo del PULL Cloud) durante
     # respaldo, aplicación y restauración.
     escritor_global: bool = False
+    # Permiso de identidad propio de la acción (además del de su punto de
+    # entrada): p. ej. dar de alta un vehículo exige gestionar la empresa
+    # aunque se pida por un canal de corrección (CLI de acciones, B1).
+    permiso: str = ""
 
 
 def _afectados_por_guias(ctx: _Contexto, guias: set[str], *, limite: int = 50) -> dict[str, object]:
@@ -785,6 +805,53 @@ def _plan_chofer_vehiculo(ctx: _Contexto, p: dict) -> Plan:
         revalidaciones=["RETIRO_FOCAL_VEHICULO_DESCONOCIDO", "RECONCILIAR_BANDEJA"],
         archivos=("vehiculos", "bandeja"), datos={"rut": rut_normalizado, "tipo": tipo},
     )
+
+
+def _plan_vehiculo_registrar(ctx: _Contexto, p: dict) -> Plan:
+    """Alta autónoma de un vehículo (Catálogos › Vehículos): misma validación que
+    la revisión previa (`atlas_core.alta_vehiculos`), releída bajo el turno."""
+    from atlas_core.alta_vehiculos import ErrorAltaVehiculo, validar_alta_en_ruta
+    from atlas_core.catalogo_vehiculos import normalizar_patente_vehiculo
+    try:
+        alta = validar_alta_en_ruta(ctx.archivos["vehiculos"], p["patente"], p["tipo"])
+    except ErrorAltaVehiculo as error:
+        raise ErrorAccionOperacional(error.codigo, error.detalle) from error
+    patente = str(alta["patente"])
+    guias = {str(f.get("numero_guia", "")).strip() for f in ctx.filas()
+             if patente in (normalizar_patente_vehiculo(str(f.get("patente_tracto", ""))),
+                            normalizar_patente_vehiculo(str(f.get("patente_rampla", ""))))}
+    consecuencias = [f"Registra {patente} como {alta['tipo_texto']} CONFIRMADO y ACTIVO de la empresa, con la "
+                     "confirmación de esta persona (evidencia append-only en el catálogo de vehículos)."]
+    if alta["tipo"] in ("TRACTO", "CARRO"):
+        consecuencias.append("Queda disponible de inmediato para asignarlo a un chofer.")
+    if alta["similares"]:
+        consecuencias.append("Atención: se parece a " + ", ".join(alta["similares"])
+                             + " (difiere en un carácter que el OCR suele confundir). Verifique la patente.")
+    return Plan(
+        entidad={"tipo": "VEHICULO", "id": patente, "patente": patente},
+        valor_actual=None,
+        valor_propuesto={"patente": patente, "tipo": alta["tipo"], "estado_calidad": "CONFIRMADO",
+                         "estado_vigencia": "ACTIVO"},
+        estado_base={"patente": patente, "tipo": alta["tipo"], "similares": alta["similares"]},
+        sin_cambios=False,
+        afectados=_afectados_por_guias(ctx, guias),
+        consecuencias=consecuencias,
+        revalidaciones=["RECONCILIAR_BANDEJA"],
+        archivos=("vehiculos", "bandeja"), datos={"tipo": alta["tipo"], "similares": alta["similares"]},
+    )
+
+
+def _aplicar_vehiculo_registrar(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core.catalogo_vehiculos import ErrorCatalogoVehiculos, confirmar_vehiculo
+    try:
+        vehiculo = confirmar_vehiculo(
+            ctx.archivos["vehiculos"], patente=str(plan.entidad["patente"]), tipo=str(plan.datos["tipo"]),
+            actor=actor, fuente_decision=f"ACCION_OPERACIONAL:{ctx.token}", fecha=ctx.reloj(),
+            observaciones=str(p.get("referencia", "")),
+        )
+    except ErrorCatalogoVehiculos as error:
+        raise ErrorAccionOperacional("CONFLICTO", str(error)) from error
+    return {"despues": {**plan.valor_propuesto, "vehiculo_id": vehiculo.vehiculo_id}, "reconciliar": True}
 
 
 def _aplicar_chofer_vehiculo(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
@@ -4022,6 +4089,11 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      "Asocia un chofer a un vehículo CONFIRMADO y ACTIVO (evidencia append-only).",
                      {"chofer": _P("id", True), "patente": _P("patente", True), "referencia": _REF},
                      _plan_chofer_vehiculo, _aplicar_chofer_vehiculo),
+    DefinicionAccion("VEHICULO_REGISTRAR", OPERACIONAL_REVERSIBLE,
+                     "Da de alta un vehículo nuevo de la empresa (tracto, rampla o camión rígido) CONFIRMADO y ACTIVO.",
+                     {"patente": _P("patente", True), "tipo": _P("enum", True, opciones=("TRACTO", "CARRO", "CAMION_RIGIDO")),
+                      "referencia": _REF},
+                     _plan_vehiculo_registrar, _aplicar_vehiculo_registrar, permiso="usuarios.gestionar"),
     DefinicionAccion("OBRA_REGISTRAR", OPERACIONAL_REVERSIBLE, "Registra una obra nueva (identidad global OBSERVADA).",
                      {"cliente_id": _P("id", True), "nombre_obra": _P("texto", True, max_largo=200),
                       "alias_documental": _P("texto", max_largo=200), "referencia": _REF},
@@ -5259,6 +5331,7 @@ class CapaAccionesOperacionales:
             raise ErrorAccionOperacional("ACCION_INVALIDA", "acción no reconocida por la capa canónica")
         if definicion.riesgo == DESTRUCTIVA:
             raise ErrorAccionOperacional("ACCION_PROHIBIDA", "acción destructiva fuera del alcance de esta capa")
+        _exigir_permiso_accion(definicion)
         return definicion
 
     def _planificar(self, definicion: DefinicionAccion, parametros: dict) -> Plan:

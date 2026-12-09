@@ -84,7 +84,7 @@ _GRUPOS = {
               "reprocesar_lote_reparador atlas",
     CONFIGURAR: "migrar_destinos_globales migrar_observaciones_a_eventos migrar_relaciones_operacionales "
                 "importar_base_local_osm reconciliar_estado_derivado",
-    GESTIONAR: "alta_chofer_mobile alta_mobile_lote crear_usuario_mobile migrar_usuario_mobile_cloud",
+    GESTIONAR: "alta_chofer_mobile alta_mobile_lote crear_usuario_mobile migrar_usuario_mobile_cloud alta_vehiculo",
     SISTEMA: "sincronizar_mobile_cloud sincronizar_mobile servidor_mobile mantener_pendientes_tecnicos registrar_credencial "
              "alta_empresa atlas_core.alta_empresa atlas_core.estado_confirmado atlas_core.autorizacion_pull usuarios_atlas "
              # Lanzados por el arranque y el PULL sin usuario (iniciar_atlas.ps1, pull_pc_nuevo.ps1 ejecuta
@@ -711,6 +711,21 @@ _sesion_proceso: dict | None = None
 def sesion_proceso() -> dict | None:
     """Sesión validada por la puerta (``None`` si la empresa no exige identidad)."""
     return _sesion_proceso
+
+
+def exigencia_activa() -> bool:
+    """¿La empresa del proceso exige identidad? Falla cerrado (True) si su
+    registro existe pero no se puede leer; sin empresa resoluble, False."""
+    try:
+        ctx = contexto()
+    except ae.ErrorAislamiento:
+        return False
+    if not ruta_registro(ctx).is_file():
+        return False
+    try:
+        return leer_registro(ctx).get("exigir_identidad") is True
+    except Exception:  # noqa: BLE001 - ilegible: como la puerta, cerrado
+        return True
 
 
 def actor_operacion(declarado: str) -> str:
