@@ -147,6 +147,10 @@ class _Servidor(http.server.BaseHTTPRequestHandler):
                 self.wfile.write(datos[:len(datos) // 2])
                 self.wfile.flush()
                 self.connection.shutdown(socket.SHUT_RDWR)
+            elif self.modo == "pausa":
+                self.wfile.write(datos[:1000])
+                self.wfile.flush()
+                _Servidor.parar.wait(10)
             elif self.modo == "goteo":
                 for i in range(0, len(datos), 512):
                     self.wfile.write(datos[i:i + 512])
@@ -199,6 +203,26 @@ class ServidorHttpReal(unittest.TestCase):
             duracion = ec.time.monotonic() - inicio
         self.assertIsInstance(error.exception.__cause__, ec.DescargaExcedida)
         self.assertLess(duracion, 3.0)  # el socket (120 s) nunca habría vencido
+
+
+    def test_pausa_del_enlace_vence_por_inactividad_y_reintenta(self):
+        _Servidor.modo = "pausa"
+        self.c.ESPERAS_REINTENTO = ()
+        self.c.timeout = 0.1
+        with patch.object(ec, "INACTIVIDAD_DESCARGA", 0.5):
+            inicio = ec.time.monotonic()
+            with self.assertRaises(eo.ErrorEscritorOperativo) as error:
+                self.c.descargar("4" * 64)
+        self.assertTrue(ec.es_transitorio(error.exception))
+        self.assertLess(ec.time.monotonic() - inicio, 5.0)
+
+    def test_subida_conserva_inactividad_de_120_s(self):
+        with patch("urllib.request.urlopen", return_value=Respuesta([], None, [0.0])) as abrir:
+            self.c.subir("5" * 64, b"x", "lease")
+            self.assertEqual(abrir.call_args.kwargs["timeout"], 120.0)
+        with patch("urllib.request.urlopen", return_value=Respuesta([b"x"], 1, [0.0])) as abrir:
+            self.c.descargar("6" * 64)
+            self.assertEqual(abrir.call_args.kwargs["timeout"], ec.INACTIVIDAD_DESCARGA)
 
 
 class AvanceDeAlineacion(RelevoEstadoConfirmado):
