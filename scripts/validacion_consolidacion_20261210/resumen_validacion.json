@@ -1,0 +1,157 @@
+{
+  "fecha": "2026-12-10T14:50:53.271Z",
+  "mundo": "C:\\Atlas\\pruebas\\consolidacion-20261210\\mundo-motor",
+  "carpetaMotor": "C:\\Atlas\\pruebas\\consolidacion-20261210\\motor-copia",
+  "asarPrueba": "2A74D1FB555D9648DDADE442DD701ACD6FA76F9ADF6C956806690268AFF4852E",
+  "exe": "C:\\Atlas\\pruebas\\consolidacion-20261210\\app-zip\\Atlas Viajes.exe",
+  "exeActualizado": "C:\\Atlas\\pruebas\\consolidacion-20261210\\app-zip-actualizada\\Atlas Viajes.exe",
+  "pasos": [
+    {
+      "paso": "preparación: exigir_identidad=true en MBT y Norte; Motor integrado",
+      "carpetaMotor": "C:\\Atlas\\pruebas\\consolidacion-20261210\\motor-copia",
+      "asarPrueba": "2A74D1FB555D9648DDADE442DD701ACD6FA76F9ADF6C956806690268AFF4852E",
+      "asarReal": "04AB6DD77645D2D853D9E3546D51BEF39C767E57D8A66D95E380F081AABCCF61",
+      "exeOriginal": "C:\\Atlas\\pruebas\\consolidacion-20261210\\app-zip\\Atlas Viajes.exe"
+    },
+    {
+      "paso": "A. Motor real: sesiones por empresa; una sesión no vale en la otra; contraseña ajena rechazada",
+      "cruceMbtEnNorte": "SESION_INVALIDA",
+      "cruceNorteEnMbt": "SESION_INVALIDA"
+    },
+    {
+      "paso": "B1. ana@MBT escrita: sesión Motor en la carpeta de MBT mientras está abierta y cerrada al salir; contraseña recordada",
+      "titulo": "[MBT · Ana Prueba] Atlas — Registro de viajes",
+      "durante": {
+        "mbt": 1,
+        "norte": 0
+      },
+      "despues": {
+        "mbt": 0,
+        "norte": 0
+      }
+    },
+    {
+      "paso": "B2. ana@MBT con contraseña RECORDADA abre sesión mediante el Motor real",
+      "titulo": "[MBT · Ana Prueba] Atlas — Registro de viajes",
+      "durante": {
+        "mbt": 1,
+        "norte": 0
+      },
+      "despues": {
+        "mbt": 0,
+        "norte": 0
+      }
+    },
+    {
+      "paso": "C1. mismo usuario en dos empresas: dos cuentas y sesiones Motor en carpetas separadas (Norte en SOLO CONSULTA)",
+      "titulo": "[Norte (ficticia) · Ana Prueba] Atlas — Registro de viajes — SOLO CONSULTA",
+      "durante": {
+        "mbt": 0,
+        "norte": 1
+      },
+      "despues": {
+        "mbt": 0,
+        "norte": 0
+      }
+    },
+    {
+      "paso": "C2. cuatro cuentas de dos empresas, ids distintos sha256(empresa+usuario)",
+      "cuentas": [
+        {
+          "id": "9201fe63fd41e4e155623229",
+          "empresa": "transportes-norte",
+          "usuario": "carla.prueba",
+          "con_contrasena": false
+        },
+        {
+          "id": "9e2f59f0d872f1979f8b126a",
+          "empresa": "transportes-norte",
+          "usuario": "bruno.prueba",
+          "con_contrasena": true
+        },
+        {
+          "id": "b091af569c81e55b7078fdee",
+          "empresa": "transportes-norte",
+          "usuario": "ana.prueba",
+          "con_contrasena": true
+        },
+        {
+          "id": "61a1536c8db0249f8b196478",
+          "empresa": "mbt",
+          "usuario": "ana.prueba",
+          "con_contrasena": true
+        }
+      ]
+    },
+    {
+      "paso": "C3. rol «administrador» antiguo: el Motor lo rechaza, no hay sesión ni cuenta recordada",
+      "mensaje": "El Motor no reconoce a este usuario. Un rol «administrador» antiguo debe pasar a «administrador_empresa»."
+    },
+    {
+      "paso": "C4. cifrado de ana@MBT trasplantado a ana@Norte: rechazado y borrado, sin sesión; origen intacto"
+    },
+    {
+      "paso": "D1. otro ejecutable en otra carpeta: cuentas recordadas de ambas empresas entran vía Motor",
+      "exeActual": "C:\\Atlas\\pruebas\\consolidacion-20261210\\app-zip-actualizada\\Atlas Viajes.exe",
+      "tBruno": "[Norte (ficticia) · Bruno Prueba] Atlas — Registro de viajes — SOLO CONSULTA",
+      "tAna": "[MBT · Ana Prueba] Atlas — Registro de viajes"
+    },
+    {
+      "paso": "D2. cambio de contraseña: recordada rechazada y borrada; la nueva abre sesión Motor"
+    },
+    {
+      "paso": "D3. revocación: ni Desktop ni Motor abren sesión; la recordada se borra",
+      "motor": "CREDENCIALES_INVALIDAS"
+    },
+    {
+      "paso": "E1. ninguna contraseña en claro en el mundo (cuentas, perfil Chromium, sesiones y fallos del Motor)",
+      "archivosRevisados": 174,
+      "sesiones": {
+        "mbt": 0,
+        "norte": 0
+      }
+    },
+    {
+      "paso": "E2. lo real intacto: asar instalado, LOCALAPPDATA\\Atlas (acceso, configuración, sesiones Motor), sin procesos de prueba",
+      "asar": "04AB6DD77645D2D853D9E3546D51BEF39C767E57D8A66D95E380F081AABCCF61"
+    }
+  ],
+  "cuentasFinal": {
+    "version": 1,
+    "ultima": "61a1536c8db0249f8b196478",
+    "cuentas": [
+      {
+        "id": "61a1536c8db0249f8b196478",
+        "empresa": "mbt",
+        "nombre_empresa": "MBT",
+        "usuario": "ana.prueba",
+        "contrasena_protegida": "<cifrado>",
+        "actualizado": "2026-12-10T14:50:23.696Z"
+      },
+      {
+        "id": "9e2f59f0d872f1979f8b126a",
+        "empresa": "transportes-norte",
+        "nombre_empresa": "Norte (ficticia)",
+        "usuario": "bruno.prueba",
+        "contrasena_protegida": null,
+        "actualizado": "2026-12-10T14:50:40.474Z"
+      },
+      {
+        "id": "b091af569c81e55b7078fdee",
+        "empresa": "transportes-norte",
+        "nombre_empresa": "Norte (ficticia)",
+        "usuario": "ana.prueba",
+        "contrasena_protegida": "<cifrado>",
+        "actualizado": "2026-12-10T14:49:37.606Z"
+      },
+      {
+        "id": "9201fe63fd41e4e155623229",
+        "empresa": "transportes-norte",
+        "nombre_empresa": "Norte (ficticia)",
+        "usuario": "carla.prueba",
+        "contrasena_protegida": null,
+        "actualizado": "2026-12-10T14:49:14.217Z"
+      }
+    ]
+  }
+}

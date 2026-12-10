@@ -1,0 +1,14 @@
+{
+ "motor-230b6af": {
+  "mbt": "RECHAZO SIN_MOTOR",
+  "transportes-norte": "RECHAZO SIN_MOTOR"
+ },
+ "motor-f638430": {
+  "mbt": "OK mbt/operacion",
+  "transportes-norte": "OK transportes-norte/consulta"
+ },
+ "motor-copia": {
+  "mbt": "OK mbt/operacion",
+  "transportes-norte": "OK transportes-norte/consulta"
+ }
+}
