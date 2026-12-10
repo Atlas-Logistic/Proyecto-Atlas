@@ -25,19 +25,22 @@ Mediciones acotadas, sólo lectura y sin lease (curl, 11:00, en concurrencia con
 
 1. `urlopen(timeout=max(timeout,120))` es por operación de socket: un cuerpo que gotea nunca vence, sin plazo total por objeto (× 4 intentos).
 2. `alinear` no registraba nada mientras restauraba decenas de MB: el log del ciclo quedaba detenido en el aviso del diario 9145 y se interpretó como bloqueo, lo que llevó a terminar procesos que estaban avanzando.
-3. Un cuerpo truncado (`IncompleteRead` o menos bytes que `Content-Length`) no se reintentaba: terminaba como huella distinta (`EstadoNoVerificado`) o como excepción no clasificada.
+3. Pausas reales del enlace: el PULL vivo registró en `reintentos_cloud.jsonl` cuatro reintentos de `descargar_objeto` entre 10:56 y 11:06 (3 `TimeoutError` y 1 `RemoteDisconnected`), todos recuperados en el segundo intento. Cada pausa esperaba 120 s sin datos antes de reintentar, lo que explica los huecos de 3–4 min entre archivos.
+4. Un cuerpo truncado (`IncompleteRead` o menos bytes que `Content-Length`) no se reintentaba: terminaba como huella distinta (`EstadoNoVerificado`) o como excepción no clasificada.
 
 ## Corrección (sólo cliente Motor, `atlas_core/estado_confirmado.py`)
 
 - `ClienteEstado._crudo` en `GET`: lectura por bloques con `read1`, plazo total finito `60 s + bytes/8 KB/s` (tope 30 min, también sin `Content-Length`), tamaño exacto contra `Content-Length` y máximo de 95 MB del Worker. Plazo vencido (`DescargaExcedida`) y truncado (`DescargaTruncada`, `IncompleteRead`) son **transitorios**: se usan los reintentos acotados ya existentes (0,5/1,5/4 s), y si se agotan se aplica el cierre seguro existente (`EstadoNoVerificado`, sin escritura y con el lease liberado). Con 95 KB/s, un JPEG de 3,5 MB tiene un plazo de unos 490 s y tarda unos 37 s.
-- `PUT` sin cambios. No cambia el protocolo, las rutas, las cabeceras ni el Worker: es compatible con `33f90c4` y con Workers anteriores, y aplica igual en CASA y OFICINA.
+- Inactividad de socket de las descargas `GET`: 60 s en vez de 120 s, lo que reduce a la mitad el costo de cada pausa del enlace. Las subidas `PUT` conservan 120 s.
+- `PUT` sin otros cambios. No cambia el protocolo, las rutas, las cabeceras ni el Worker: es compatible con `33f90c4` y con Workers anteriores, y aplica igual en CASA y OFICINA.
 - `alinear`: aviso al empezar (`alineando N archivo(s) con la marca Cloud vX`) y al terminar (duración, restaurados y borrados) en el log del ciclo. Además, `%LOCALAPPDATA%\Atlas\cache\estado_confirmado\alineacion_progreso.json` (versión, total, hechos, ruta actual, bytes recibidos/esperados, pid, `EN_CURSO`/`TERMINADA`) se reescribe por archivo y cada 10 s durante una descarga. **Diagnóstico sin terminar procesos**: si `actualizado` avanza, el ciclo está trabajando. El orden de restauración y la lógica de cuarentena, borrado y verificación final no cambian.
 
 ## Validación (sintética, aislada)
 
-- `tests/test_descarga_objetos_p0.py`: plazo finito y creciente; descarga lenta dentro del plazo con avisos monótonos; goteo que excede el plazo → transitorio con 4 intentos acotados; truncado → reintento y éxito; `IncompleteRead` transitorio; sin `Content-Length`; un aviso que falla no interrumpe; `PUT` intacto. Con **servidor HTTP real** (`http.client`): descarga exacta, conexión cortada a mitad (transitoria) y goteo real que vence en menos de 3 s por plazo total (el socket de 120 s nunca habría vencido). `alinear` deja `TERMINADA` con `hechos == total` y los dos avisos; la falla de descarga mantiene `ESTADO_NO_VERIFICADO` sin escribir.
+- `tests/test_descarga_objetos_p0.py`: plazo finito y creciente; descarga lenta dentro del plazo con avisos monótonos; goteo que excede el plazo → transitorio con 4 intentos acotados; truncado → reintento y éxito; `IncompleteRead` transitorio; sin `Content-Length`; un aviso que falla no interrumpe; `PUT` intacto (inactividad de 120 s); `GET` con 60 s. Con **servidor HTTP real** (`http.client`): descarga exacta, conexión cortada a mitad (transitoria) pausa tras las cabeceras que vence por inactividad (transitoria) y goteo real que vence en menos de 3 s por plazo total (el socket de 120 s nunca habría vencido). `alinear` deja `TERMINADA` con `hechos == total` y los dos avisos; la falla de descarga mantiene `ESTADO_NO_VERIFICADO` sin escribir.
 - Las 10 pruebas nuevas **fallan con `230b6af`** y aprueban con la corrección.
-- Regresiones de custodia, escritor, PULL, aislamiento, actualización y atomicidad (ver el cierre en COORDINACION.md).
+- Regresiones, archivo por archivo (23 archivos: custodia, escritor, PULL, aislamiento, actualización, atomicidad B1, registro de ciclo, revalidación): todas aprobadas salvo `test_escritor_operativo.py::test_heartbeat_renueva_mientras_el_pull_sigue_activo`, que falla igual en `230b6af`; es una prueba de temporización preexistente.
+- Base CASA `f638430`: el cherry-pick aplica con un único conflicto trivial de imports (`gzip` + `http.client`). Las pruebas nuevas y las de reintentos y dataset aprueban (60) con `ATLAS_DATA_DIR` sintético. Sin esa variable, la puerta de identidad de `f638430` lee el registro MBT real y rechaza `pytest` (`ENTRADA_NO_CLASIFICADA`).
 
 ## No hecho / fuera de alcance
 

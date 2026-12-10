@@ -110,6 +110,10 @@ PLAZO_BASE_DESCARGA = 60.0                 # s, además del tiempo por tamaño
 PLAZO_MAXIMO_DESCARGA = 30 * 60.0          # s; también sin Content-Length
 AVISO_PROGRESO_DESCARGA = 10.0             # s entre avisos de una descarga
 MAX_BYTES_OBJETO = 95 * 1024 * 1024       # MAX_BYTES_OBJETO_ESTADO del Worker
+# Inactividad del socket en descargas (no en subidas, que siguen con 120 s):
+# el Worker entrega cabeceras en <1 s; OFICINA registró pausas del enlace que
+# sólo se reintentaban tras 120 s sin datos.
+INACTIVIDAD_DESCARGA = 60.0
 
 log = logging.getLogger(__name__)
 
@@ -481,7 +485,8 @@ class ClienteEstado:
         ruta = "objetos-gzip" if comprimido else "objetos"
         request = urllib.request.Request(_url(self.base_url, f"/api/motor/estado/{ruta}/{sha}"), method=method, data=data, headers=headers)
         try:
-            with urllib.request.urlopen(request, timeout=max(self.timeout, 120.0)) as response:
+            espera = max(self.timeout, INACTIVIDAD_DESCARGA if method == "GET" else 120.0)
+            with urllib.request.urlopen(request, timeout=espera) as response:
                 if method != "GET":
                     return response.read()
                 return self._leer_cuerpo(response, sha)
