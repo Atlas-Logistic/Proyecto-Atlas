@@ -1,0 +1,7 @@
+﻿[17:01:09] Archivos del Motor que cambian: atlas_core/decisiones_pendientes.py, atlas_core/edicion_ficha_b1.py, atlas_core/rutas/cache_geocodificacion.py, atlas_core/transaccion_lote.py, docs/P0_LOTE_B1_CACHE_GEOCODIFICACION_20261210.md, docs/REVISIONES_DESTINO_EQUIVALENTES_493365.md, scripts/validacion_diario_remoto/validar_lote_cache.py, tests/test_lote_b1_cache_geocodificacion.py, tests/test_preguntas_destino_equivalentes_493365.py
+[17:01:14] Custodia previa: v3222, 1709 archivos, 0 distintos; unico abierto 9145 exacto y permanente
+[17:01:15] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261210_170115.md
+[17:01:15] Notas locales de COORDINACION.md reaplicadas
+[17:01:16] Motor nuevo: quien-soy -> SIN_SESION (puerta e identidad operativas); lote con cache fusionable y destinos equivalentes presentes
+[17:01:21] Custodia tras mover el Motor: v3222, 1709 archivos, 0 distintos; unico abierto 9145 exacto y permanente
+[17:01:21] INSTALADA: Motor 98aaf4c verificado; Desktop 2A74D1FB intacto y cerrado.
