@@ -4,4 +4,5 @@ Verificacion posterior CASA 10/12/2026
 - Identidad MBT exigir_identidad=true en G: y raiz de trabajo (registros identicos); quien-soy -> SIN_SESION (77)
 - Primer PULL con 5e5bef1: pull_20261210_144009_16364.log FIN codigo 0 (14:40:17), 9145 en revision permanente sha 8874c525...d756
 - Custodia tras el ciclo: v3173, 1696 archivos, 0 distintos, protocolo_minimo 2, unico diario abierto 9145
-- Respaldo: rama origin/respaldo/antes-casa-consolidada-20261210-143837 = f638430; carpeta %LOCALAPPDATA%\Atlas\respaldo-casa-consolidada-20261210-143836
+- Respaldo: rama origin/respaldo/antes-casa-consolidada-20261210-143837 = f638430; carpeta %LOCALAPPDATA%\Atlas\respaldo-casa-consolidada-20261210-143836- Verificacion humana (Javier): inicio de sesion, credenciales recordadas y PDF correctos
+- Con Desktop abierto: PULL pull_20261210_144409_22184 FIN 0 (14:44:17), cedido false; custodia v3173 0 distintos; sin pendientes
