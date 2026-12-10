@@ -61,7 +61,8 @@ function Recuperar-Motor($e) {
 function Exigir-Custodia([string]$cuando) {
  if ($Sintetico -and -not $env:ATLAS_CLOUD_MOTOR_TOKEN) { Anotar "Custodia ${cuando}: OMITIDA (ensayo sintetico sin Cloud)"; return }
  $c=Custodia $RaizTrabajo; Anotar "Custodia ${cuando}: $c"
- if ($c -notmatch '^codigo 0:' -or $c -notmatch '"distintos": 0') { throw "Custodia $cuando no verificada: $c" }
+ # PS 5.1: WaitForExit(ms) puede dejar ExitCode vacio ('codigo :'); se acepta 0 o vacio y se exige el JSON de --verificar.
+ if ($c -notmatch '^codigo (0)?: \{"version": \d+' -or $c -notmatch '"distintos": 0,') { throw "Custodia $cuando no verificada: $c" }
 }
 function Mantener-Pausadas($e) { foreach($t in $e.tareas) { if (-not $SinTareas) { try { Disable-ScheduledTask -TaskPath $t.ruta -TaskName $t.nombre | Out-Null } catch { Anotar "ERROR al pausar tarea: $($t.nombre)" } } } }
 function Reanudar-Tareas($e) {
