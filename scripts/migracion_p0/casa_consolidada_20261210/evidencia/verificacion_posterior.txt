@@ -1,0 +1,7 @@
+Verificacion posterior CASA 10/12/2026
+- Motor C:\Atlas\Proyecto-Atlas HEAD 5e5bef1f659bbf931422c3aff906a0d27568a2db (rama casa/asociacion-manual-mobile-20261126)
+- app.asar 2A74D1FB555D9648DDADE442DD701ACD6FA76F9ADF6C956806690268AFF4852E; consulta_python.py 36B58BD4...; Electron 31.7.7
+- Identidad MBT exigir_identidad=true en G: y raiz de trabajo (registros identicos); quien-soy -> SIN_SESION (77)
+- Primer PULL con 5e5bef1: pull_20261210_144009_16364.log FIN codigo 0 (14:40:17), 9145 en revision permanente sha 8874c525...d756
+- Custodia tras el ciclo: v3173, 1696 archivos, 0 distintos, protocolo_minimo 2, unico diario abierto 9145
+- Respaldo: rama origin/respaldo/antes-casa-consolidada-20261210-143837 = f638430; carpeta %LOCALAPPDATA%\Atlas\respaldo-casa-consolidada-20261210-143836

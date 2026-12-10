@@ -1,0 +1,73 @@
+
+### INICIO {"en": "2026-12-10T14:40:09", "pid": 16364, "ppid": 21616, "argv": ["--raiz-atlas", "C:\\AtlasTrabajo\\Atlas"]}
+{
+  "encontrados": 0,
+  "leaseados": [],
+  "persistidos": [],
+  "confirmados": [],
+  "fallidos": {},
+  "procesados": [],
+  "omitidos_por_bloqueo": [],
+  "errores_procesamiento": {},
+  "detenido_por_escritor": false,
+  "reconciliacion_bandeja": {
+    "ejecutada": false,
+    "pendientes": 0
+  },
+  "errores_recepcion": [],
+  "omitidos_error_persistido": [],
+  "cedido": false,
+  "recuperacion_turnos": {
+    "recuperados": [],
+    "en_revision": [
+      {
+        "diario": ".atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json",
+        "sha256": "8874c5256c1a81224722096227c4a08061ecdb4c08d6ab410d6d3842f0ced756",
+        "escritor_id": "pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b",
+        "epoca": 9145,
+        "bloqueos": [
+          {
+            "codigo": "CONTENIDO_NO_CUSTODIADO",
+            "rutas": [
+              "catalogos_privados/registro_relaciones_diario",
+              "operacion/actual"
+            ]
+          }
+        ],
+        "permanente": true
+      }
+    ],
+    "omitidos": 1
+  },
+  "licencias_mobile": {
+    "encontrados": 0,
+    "incorporados": [],
+    "vehiculos": [],
+    "sin_vincular": [],
+    "errores": []
+  },
+  "extraccion_licencias": {
+    "pendientes": 0,
+    "extraidas": [],
+    "errores": []
+  },
+  "identificacion_patentes": {
+    "pendientes": 0,
+    "asociados": [],
+    "por_clasificar": [],
+    "errores": []
+  },
+  "vencimientos_vehiculo": {
+    "pendientes": 0,
+    "extraidos": [],
+    "errores": [],
+    "activados": []
+  },
+  "asignaciones_vehiculo": {
+    "publicadas": 10,
+    "ramplas_publicadas": 9,
+    "cambios": 0
+  }
+}
+
+### FIN {"en": "2026-12-10T14:40:17", "codigo": 0}

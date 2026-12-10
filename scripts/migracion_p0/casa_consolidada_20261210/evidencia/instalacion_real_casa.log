@@ -1,0 +1,13 @@
+﻿[14:38:30] Base f638430 + 2E7E35FB + 36B58BD4; paquetes verificados; remoto 6ab267e/f638430; tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[14:38:31] Ultimo ciclo PULL pull_20261210_143809_22828.log: FIN codigo 0 (2026-12-10T14:38:18)
+[14:38:36] Custodia v3173: 1696 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[14:38:37] Tareas pausadas: Atlas PULL PC nuevo - DESHABILITADO
+[14:38:38] Ultimo ciclo PULL pull_20261210_143809_22828.log: FIN codigo 0 (2026-12-10T14:38:18)
+[14:38:43] Custodia v3173: 1696 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[14:38:43] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261210_143843.md
+[14:38:43] Notas locales de COORDINACION.md reaplicadas
+[14:38:43] Motor en 5e5bef1
+[14:38:44] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[14:38:49] Motor nuevo: custodia v3173 con 0 distintos
+[14:38:49] Desktop en 2A74D1FB (bc804ce)
+[14:38:50] INSTALADA: Motor 5e5bef1 verificado antes de Desktop 2A74D1FB; tareas restituidas; Desktop permanece cerrado.
