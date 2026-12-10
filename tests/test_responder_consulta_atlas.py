@@ -254,9 +254,9 @@ def test_cuantas_incidencias_documentales_hay_lee_repositorio_canonico(tmp_path)
     r = responder_consulta_atlas(
         "¿Cuántas incidencias documentales hay?", ruta_viajes=ruta_viajes, ruta_incidencias=ruta_incidencias,
     )
-    assert r.estado == ESTADO_OK
-    assert r.resultado.consulta_interpretada.dominio == DOMINIO_INCIDENCIAS_DOCUMENTALES
-    assert "2 incidencias documentales registradas" in r.texto_respuesta
+    assert r.estado == ESTADO_FUENTE_NO_DISPONIBLE
+    assert r.resultado is None
+    assert "suspendidas temporalmente" in r.texto_respuesta
     assert "22" not in r.texto_respuesta
 
 
@@ -270,8 +270,9 @@ def test_incidencias_con_archivo_ausente_es_cero_real(tmp_path):
     r = responder_consulta_atlas(
         "¿Cuántas incidencias documentales hay?", ruta_viajes=ruta_viajes, ruta_incidencias=ruta_incidencias_inexistente,
     )
-    assert r.estado == ESTADO_SIN_RESULTADOS
-    assert r.resultado.resultado == 0
+    assert r.estado == ESTADO_FUENTE_NO_DISPONIBLE
+    assert r.resultado is None
+    assert "suspendidas temporalmente" in r.texto_respuesta
 
 
 # --- Bloque B1 V2.1 (regresión "3 -> 0 sin cambio real de datos") --
@@ -285,7 +286,7 @@ def test_incidencias_sin_ruta_indicada_nunca_afirma_cero_con_confianza(tmp_path)
     assert r.estado == ESTADO_FUENTE_NO_DISPONIBLE
     assert r.resultado is None
     assert "0" not in r.texto_respuesta
-    assert "no significa que no existan" in r.texto_respuesta
+    assert "suspendidas temporalmente" in r.texto_respuesta
 
 
 # --- Bloque UNIVERSAL V1 -- dominio EVENTOS de extremo a extremo ---
@@ -594,3 +595,55 @@ def test_caso4_a_cuantas_empresas_ha_entregado_nahuelnir_extremo_a_extremo(tmp_p
     assert r.estado == ESTADO_OK
     assert r.resultado.resultado == 2
     assert "2 clientes" in r.texto_respuesta
+
+
+def test_suspension_no_lee_ni_modifica_historico(tmp_path, monkeypatch):
+    from atlas_core import responder_consulta_atlas as modulo
+    ruta = tmp_path / 'viajes.csv'
+    _escribir_viajes(ruta, [_fila()])
+    incidencia = tmp_path / 'incidencias.json'
+    incidencia.write_text('{"version_formato":1,"incidencias":[{"clasificacion":"DOCUMENTAL_CONFIRMADA"}]}', encoding='utf-8')
+    anterior = incidencia.read_bytes()
+    def prohibida(*args, **kwargs):
+        raise AssertionError('la consulta suspendida no debe leer incidencias')
+    monkeypatch.setattr(modulo, '_cargar_incidencias', prohibida)
+    for pregunta in ('cuantas incidencias documentales hay', 'errores documentales de la guia 123456'):
+        r = modulo.responder_consulta_atlas(pregunta, ruta_viajes=ruta, ruta_incidencias=incidencia)
+        assert r.estado == ESTADO_FUENTE_NO_DISPONIBLE
+        assert r.resultado is None
+        assert 'suspendidas temporalmente' in r.texto_respuesta
+    assert incidencia.read_bytes() == anterior
+
+
+def test_suspension_ambas_empresas(tmp_path):
+    for empresa in ('empresa_a', 'empresa_b'):
+        carpeta = tmp_path / empresa
+        carpeta.mkdir()
+        ruta = carpeta / 'viajes.csv'
+        _escribir_viajes(ruta, [_fila()])
+        incidencia = carpeta / 'incidencias.json'
+        incidencia.write_text('{}', encoding='utf-8')
+        r = responder_consulta_atlas('errores documentales', ruta_viajes=ruta, ruta_incidencias=incidencia)
+        assert r.estado == ESTADO_FUENTE_NO_DISPONIBLE and r.resultado is None
+        assert incidencia.read_text(encoding='utf-8') == '{}'
+
+
+def test_consulta_gestion_documentales_pendientes_no_cae_en_incidencias_operacionales(tmp_path):
+    from atlas_core.gestion_incidencias_conversacional import responder_consulta_incidencias_conversacional
+    ruta = tmp_path / 'viajes.csv'
+    _escribir_viajes(ruta, [_fila()])
+    r = responder_consulta_incidencias_conversacional('incidencias documentales pendientes', raiz=tmp_path, ruta_viajes=ruta)
+    assert r['estado'] == ESTADO_FUENTE_NO_DISPONIBLE
+    assert r['resultado'] is None
+    assert 'suspendidas temporalmente' in r['texto_respuesta']
+
+
+def test_cli_b1_devuelve_suspension_sin_soporte(tmp_path, capsys):
+    from atlas_core.cli_consulta_atlas import main
+    ruta = tmp_path / 'viajes.csv'
+    _escribir_viajes(ruta, [_fila()])
+    assert main(['cuantas incidencias documentales hay', '--viajes', str(ruta), '--incidencias', str(tmp_path / 'sin-archivo.json')]) == 0
+    salida = json.loads(capsys.readouterr().out)
+    assert salida['estado'] == ESTADO_FUENTE_NO_DISPONIBLE
+    assert salida.get('resultado') is None
+    assert 'suspendidas temporalmente' in salida['texto_respuesta']

@@ -99,6 +99,14 @@ class RespuestaConsultaAtlas:
     opciones_aclaracion: tuple[str, ...] = ()
 
 
+def respuesta_incidencias_suspendida() -> RespuestaConsultaAtlas:
+    return RespuestaConsultaAtlas(
+        estado=ESTADO_FUENTE_NO_DISPONIBLE,
+        texto_respuesta=("Las consultas de incidencias documentales est\u00e1n suspendidas temporalmente "
+                         "mientras se verifica la evidencia. Los registros hist\u00f3ricos se conservan."),
+    )
+
+
 _NOMBRE_FILTRO_LEGIBLE = {
     "chofer": "chofer", "cliente": "cliente", "obra": "obra", "destino": "destino",
     "comuna": "comuna", "material": "material", "tipo_carga": "tipo de carga",
@@ -808,22 +816,7 @@ def responder_consulta_atlas(
         return RespuestaConsultaAtlas(estado=ESTADO_CONSULTA_INVALIDA, texto_respuesta=str(error))
 
     if consulta.dominio == DOMINIO_INCIDENCIAS_DOCUMENTALES:
-        if ruta_incidencias is None:
-            # Bloque B1 V2.1 -- nunca afirmar "0 incidencias" con la
-            # misma confianza que un repositorio real y vacío: el
-            # llamador ni siquiera indicó dónde está el repositorio
-            # (Desktop sin raíz Atlas resuelta, o un proceso
-            # desactualizado que todavía no pasa `--incidencias`).
-            _registro.debug("Dominio INCIDENCIAS_DOCUMENTALES sin ruta_incidencias -- fuente no disponible")
-            return RespuestaConsultaAtlas(
-                estado=ESTADO_FUENTE_NO_DISPONIBLE,
-                texto_respuesta=(
-                    "No pude verificar las incidencias documentales -- no se indicó dónde está el "
-                    "repositorio en este entorno. Esto no significa que no existan."
-                ),
-            )
-        incidencias = _cargar_incidencias(ruta_incidencias)
-        resultado = ejecutar_consulta_incidencias_documentales(consulta, incidencias)
+        return respuesta_incidencias_suspendida()
     elif consulta.dominio == DOMINIO_EVENTOS:
         if raiz_atlas is None:
             # Bloque UNIVERSAL V1 (Bloque 14 del ticket) -- mismo
