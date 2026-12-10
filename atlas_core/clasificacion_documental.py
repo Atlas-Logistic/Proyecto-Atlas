@@ -28,23 +28,18 @@ class EvaluacionIncidencia:
 def evaluar_incidencia(incidencia: IncidenciaDocumental, fila: Mapping[str, object] | None = None,
                        confirmaciones: Iterable[object] = ()) -> EvaluacionIncidencia:
     """Clasifica sin inferir culpa desde ausencia, catálogo o decisión operativa."""
-    if any(getattr(c, "incidencia_id", "") == incidencia.incidencia_id
-           and getattr(c, "clasificacion", "") == ClasificacionDocumental.DOCUMENTAL_CONFIRMADA.value
-           for c in confirmaciones):
+    from atlas_core.incidencias_documentales import incidencia_documental_verificada
+    if incidencia_documental_verificada(incidencia.a_dict()):
         return EvaluacionIncidencia(ClasificacionDocumental.DOCUMENTAL_CONFIRMADA, True,
-                                    "CONFIRMACION_DOCUMENTAL_HUMANA_EXPLICITA")
-    if incidencia.clasificacion != ClasificacionDocumental.NO_VERIFICABLE.value:
-        clasificacion = ClasificacionDocumental(incidencia.clasificacion)
-        return EvaluacionIncidencia(clasificacion, clasificacion is ClasificacionDocumental.DOCUMENTAL_CONFIRMADA,
+                                    "EVIDENCIA_DOCUMENTAL_Y_OPERACIONAL")
+    if incidencia.clasificacion == ClasificacionDocumental.ATLAS_EXTRACCION_ERRONEA.value:
+        return EvaluacionIncidencia(ClasificacionDocumental.ATLAS_EXTRACCION_ERRONEA, False,
                                     "CLASIFICACION_EXPLICITA")
     rut_vigente = str((fila or {}).get("rut_chofer", "")).strip()
     if incidencia.tipo_incidencia == TIPO_RUT_DOCUMENTAL_AUSENTE:
         if not incidencia.numero_guia.isdigit():
             return EvaluacionIncidencia(ClasificacionDocumental.NO_VERIFICABLE, False,
                                         "IDENTIDAD_DE_GUIA_AUSENTE_NO_PERMITE_VERIFICACION")
-        if rut_vigente not in _AUSENTES:
-            return EvaluacionIncidencia(ClasificacionDocumental.ATLAS_EXTRACCION_ERRONEA, False,
-                                        "AUSENCIA_OBSOLETA_EXTRACCION_VIGENTE_CON_RUT")
         return EvaluacionIncidencia(ClasificacionDocumental.NO_VERIFICABLE, False,
                                     "AUSENCIA_EN_EXTRACCION_NO_PRUEBA_AUSENCIA_DOCUMENTAL")
     # Ni siquiera un RUT estructuralmente inválido prueba, por sí solo, que

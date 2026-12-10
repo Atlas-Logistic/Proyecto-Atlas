@@ -1,0 +1,7 @@
+﻿# WIP: atribucion documental incompleta — NO INSTALAR
+
+Prototipo de investigacion. Las declaraciones de evidencia no verifican el original, la identidad, la fuente independiente ni el aislamiento entre empresas. El ledger de confirmacion puede seguir produciendo una marca sin evidencia; acciones de error documental y comuna pueden presentar datos procesados como impresos. No hay flujo integrado seguro ni validacion de todas las salidas B1. No mezclar con la retirada temporal.
+
+Pruebas previas: 90 pasaron y 6 fallaron en Motor: test_ausencia_ocr_con_rut_vigente_es_hallazgo_atlas_no_incidencia_vigente; test_count_incidencias_cuenta_registros_no_viajes; test_count_incidencias_avisa_cuando_varias_guias_comparten_viaje; test_confirmacion_humana_explicita_proyecta_documental_confirmada_e_idempotente; test_confirmacion_conserva_historial_tras_relectura; test_simulacion_cinco_confirmaciones_sube_solo_cinco_sin_hardcodear_produccion. Desktop: 24 pasaron y 3 fallaron: P0 estricto: la pestaña documental omite Atlas y no verificable; acepta tanto un array plano como {incidencias:[...]}; un problema de captura/lectura nunca aparece, aunque llegara por error. Las expectativas antiguas precisan revision de contrato; no se declaran errores preexistentes.
+
+Las pruebas del prototipo usan valores sinteticos. Pendiente validar casos verdaderos y OCR, fuentes y permisos, UI y canal B1, regresiones e integracion. No instalar.

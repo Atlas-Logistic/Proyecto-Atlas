@@ -1279,7 +1279,9 @@ def ejecutar_consulta_incidencias_documentales(
             f"ejecutar_consulta_incidencias_documentales sólo resuelve el dominio "
             f"{DOMINIO_INCIDENCIAS_DOCUMENTALES!r}."
         )
-    registros = list(incidencias)
+    from atlas_core.incidencias_documentales import incidencia_documental_verificada
+    registros = [r for r in incidencias if incidencia_documental_verificada(dict(r))]
+    no_verificadas = len(incidencias) - len(registros)
     guia = consulta.filtros.get("numero_guia")
     if guia is not None:
         registros = [r for r in registros if str(r.get("numero_guia", "")).strip() == str(guia).strip()]
@@ -1288,9 +1290,9 @@ def ejecutar_consulta_incidencias_documentales(
         str(r.get("numero_transporte", "")).strip()
         for r in registros if str(r.get("numero_transporte", "")).strip()
     }
-    advertencias: tuple[str, ...] = ()
+    advertencias: tuple[str, ...] = (("Existen registros sin evidencia documental suficiente; no se cuentan como errores confirmados.",) if no_verificadas else ())
     if transportes and len(transportes) != len(registros):
-        advertencias = (f"Corresponden a {len(transportes)} viaje{'s' if len(transportes) != 1 else ''}.",)
+        advertencias += (f"Corresponden a {len(transportes)} viaje{'s' if len(transportes) != 1 else ''}.",)
     return ResultadoConsultaAtlas(
         consulta_interpretada=consulta, resultado=len(registros), unidades=unidades,
         total_coincidencias=len(registros), viajes_soporte=tuple(registros),

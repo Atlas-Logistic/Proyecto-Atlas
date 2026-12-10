@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from enum import Enum
@@ -131,6 +132,12 @@ class IncidenciaDocumental:
     clasificacion: str = ClasificacionDocumental.NO_VERIFICABLE.value
     vigente_documental: str = "SI"
     procedencia: tuple[str, ...] = ()
+    valor_extraido_atlas: str = ""
+    valor_comprobado_original: str = ""
+    original_sha256: str = ""
+    original_referencia: str = ""
+    verificado_por: str = ""
+    evidencia_operacional_independiente: str = ""
 
     def a_dict(self) -> dict[str, object]:
         datos = asdict(self)
@@ -141,7 +148,7 @@ class IncidenciaDocumental:
     @classmethod
     def desde_dict(cls, datos: dict[str, object]) -> "IncidenciaDocumental":
         campos = set(cls.__dataclass_fields__)
-        obligatorios = campos - {"clasificacion", "vigente_documental", "procedencia"}
+        obligatorios = campos - {"clasificacion", "vigente_documental", "procedencia", "valor_extraido_atlas", "valor_comprobado_original", "original_sha256", "original_referencia", "verificado_por", "evidencia_operacional_independiente"}
         faltantes = obligatorios - set(datos)
         if faltantes:
             raise ErrorIncidenciasDocumentales(f"incidencia incompleta, faltan: {sorted(faltantes)}")
@@ -150,11 +157,32 @@ class IncidenciaDocumental:
         valores["procedencia"] = tuple(valores.get("procedencia") or ())
         valores.setdefault("clasificacion", ClasificacionDocumental.NO_VERIFICABLE.value)
         valores.setdefault("vigente_documental", "SI")
+        for campo in ("valor_extraido_atlas", "valor_comprobado_original", "original_sha256", "original_referencia", "verificado_por", "evidencia_operacional_independiente"):
+            valores.setdefault(campo, "")
         return cls(**{
             campo: valores[campo] if campo in {"evidencia", "procedencia"} else str(valores[campo])
             for campo in campos
         })
 
+
+
+def evidencia_documental_suficiente(datos: dict[str, object]) -> bool:
+    """La atribuci?n requiere una transcripci?n visual y fuente operacional independiente."""
+    def valor(nombre: str) -> str:
+        return str(datos.get(nombre) or "").strip()
+    observado, canonico = valor("valor_comprobado_original"), valor("valor_canonico")
+    actor = valor("verificado_por")
+    return bool(
+        observado and canonico and observado == valor("valor_documental") and observado != canonico
+        and re.fullmatch(r"[0-9a-fA-F]{64}", valor("original_sha256"))
+        and valor("original_referencia") and actor and actor.upper() != "ATLAS_AUTOMATICO"
+        and valor("evidencia_operacional_independiente")
+    )
+
+
+def incidencia_documental_verificada(datos: dict[str, object]) -> bool:
+    return (datos.get("clasificacion") == ClasificacionDocumental.DOCUMENTAL_CONFIRMADA.value
+            and evidencia_documental_suficiente(datos))
 
 def _id_incidencia(*, numero_guia: str, campo: str, valor_documental: str, valor_canonico: str) -> str:
     base = "|".join([numero_guia, campo, valor_documental, valor_canonico])
@@ -181,6 +209,9 @@ class AlmacenIncidenciasDocumentales:
         fuente_resolucion: str = "", actor: str = "", decision_id: str = "",
         clasificacion: ClasificacionDocumental | str = ClasificacionDocumental.NO_VERIFICABLE,
         vigente_documental: bool = True, procedencia: Iterable[str] = (),
+        valor_extraido_atlas: str = "", valor_comprobado_original: str = "",
+        original_sha256: str = "", original_referencia: str = "", verificado_por: str = "",
+        evidencia_operacional_independiente: str = "",
     ) -> IncidenciaDocumental:
         if tipo_incidencia.strip() in MOTIVOS_NUNCA_INCIDENCIA:
             raise ErrorIncidenciasDocumentales(
@@ -198,6 +229,13 @@ class AlmacenIncidenciasDocumentales:
         if fecha.tzinfo is None:
             raise ErrorIncidenciasDocumentales("fecha debe incluir zona horaria")
         clasificacion_normalizada = ClasificacionDocumental(clasificacion).value
+        if clasificacion_normalizada == ClasificacionDocumental.DOCUMENTAL_CONFIRMADA.value and not evidencia_documental_suficiente({
+            "valor_documental": valor_documental, "valor_canonico": valor_canonico,
+            "valor_comprobado_original": valor_comprobado_original, "original_sha256": original_sha256,
+            "original_referencia": original_referencia, "verificado_por": verificado_por,
+            "evidencia_operacional_independiente": evidencia_operacional_independiente,
+        }):
+            clasificacion_normalizada = ClasificacionDocumental.NO_VERIFICABLE.value
         incidencia = IncidenciaDocumental(
             incidencia_id=_id_incidencia(
                 numero_guia=numero_guia, campo=campo,
@@ -212,6 +250,10 @@ class AlmacenIncidenciasDocumentales:
             clasificacion=clasificacion_normalizada,
             vigente_documental="SI" if vigente_documental else "NO",
             procedencia=tuple(str(x) for x in procedencia),
+            valor_extraido_atlas=valor_extraido_atlas.strip(),
+            valor_comprobado_original=valor_comprobado_original.strip(), original_sha256=original_sha256.strip(),
+            original_referencia=original_referencia.strip(), verificado_por=verificado_por.strip(),
+            evidencia_operacional_independiente=evidencia_operacional_independiente.strip(),
         )
         with bloqueo_sesion(self.ruta.parent, "incidencias_documentales"):
             incidencias = self._leer()
