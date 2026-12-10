@@ -1,0 +1,2 @@
+﻿[16:58:38] Archivos del Motor que cambian: atlas_core/decisiones_pendientes.py, atlas_core/edicion_ficha_b1.py, atlas_core/rutas/cache_geocodificacion.py, atlas_core/transaccion_lote.py, docs/P0_LOTE_B1_CACHE_GEOCODIFICACION_20261210.md, docs/REVISIONES_DESTINO_EQUIVALENTES_493365.md, scripts/validacion_diario_remoto/validar_lote_cache.py, tests/test_lote_b1_cache_geocodificacion.py, tests/test_preguntas_destino_equivalentes_493365.py
+[16:58:38] SIMULACION: base, destino remoto, Desktop e identidad verificados; no se modifico nada

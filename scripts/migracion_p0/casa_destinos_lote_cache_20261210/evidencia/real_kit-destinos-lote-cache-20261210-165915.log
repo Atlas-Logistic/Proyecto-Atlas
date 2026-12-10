@@ -1,0 +1,7 @@
+﻿[16:59:17] Archivos del Motor que cambian: atlas_core/decisiones_pendientes.py, atlas_core/edicion_ficha_b1.py, atlas_core/rutas/cache_geocodificacion.py, atlas_core/transaccion_lote.py, docs/P0_LOTE_B1_CACHE_GEOCODIFICACION_20261210.md, docs/REVISIONES_DESTINO_EQUIVALENTES_493365.md, scripts/validacion_diario_remoto/validar_lote_cache.py, tests/test_lote_b1_cache_geocodificacion.py, tests/test_preguntas_destino_equivalentes_493365.py
+[16:59:22] Custodia previa: codigo : {"version": 3222, "protocolo_minimo": 2, "archivos": 1709, "distintos": 0, "ejemplos": [], "diarios_abiertos": [".atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json"]}
+[16:59:25] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261210_165925.md
+[16:59:25] Notas locales de COORDINACION.md reaplicadas
+[16:59:26] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261210_165926.md
+[16:59:26] Notas locales de COORDINACION.md reaplicadas
+[16:59:27] Falla: Motor devuelto a 5e5bef1, Desktop cerrado.

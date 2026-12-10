@@ -1,0 +1,15 @@
+{
+    "equipo":  "CASA",
+    "motor":  "C:\\Atlas\\Proyecto-Atlas",
+    "rama":  "casa/asociacion-manual-mobile-20261126",
+    "motor_antes":  "5e5bef1f659bbf931422c3aff906a0d27568a2db",
+    "motor_destino":  "98aaf4c26f25e18312b315e361923dfe7bf9e3bc",
+    "asar":  "2a74d1fb555d9648ddade442dd701acd6fa76f9adf6c956806690268aff4852e",
+    "estado":  "REVERTIDA",
+    "tareas":  [
+                   {
+                       "nombre":  "Atlas PULL PC nuevo - DESHABILITADO",
+                       "ruta":  "\\"
+                   }
+               ]
+}

@@ -57,12 +57,56 @@ function Recuperar-Motor($e) {
  if ((Git rev-parse HEAD) -ne $MotorBueno) { throw 'Motor de recuperacion incorrecto' }
  Exigir-Desktop; Identidad-Activa
 }
-# Custodia (lectura contra Cloud): obligatoria en el equipo real; en ensayo SOLO_DATOS_SINTETICOS sin token se omite y se anota.
+$Diario9145='.atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json'
+$Sha9145='8874c5256c1a81224722096227c4a08061ecdb4c08d6ab410d6d3842f0ced756'
+# Mismo helper que casa_consolidada_20261210: PS 5.1 necesita tomar el Handle para que ExitCode no quede vacio.
+function Python-Json([string[]]$argumentos, [int]$Segundos, [hashtable]$Entorno=@{}) {
+ $salida=Join-Path $env:TEMP ('atlas-destinos-lote-' + [guid]::NewGuid().ToString('N'))
+ $previos=@{}; foreach($k in $Entorno.Keys) { $previos[$k]=[Environment]::GetEnvironmentVariable($k,'Process'); [Environment]::SetEnvironmentVariable($k,$Entorno[$k],'Process') }
+ try {
+  $p=Start-Process -FilePath $Python -ArgumentList $argumentos -WorkingDirectory $Motor -NoNewWindow -PassThru -RedirectStandardOutput "$salida.out" -RedirectStandardError "$salida.err"
+  $null=$p.Handle
+  if (-not $p.WaitForExit($Segundos*1000)) { try { $p.Kill() } catch {}; return @{codigo=-1; json=$null; texto="SIN RESPUESTA en $Segundos s"} }
+  $p.WaitForExit()
+  $lineas=@((Get-Content -LiteralPath "$salida.out","$salida.err" -ErrorAction SilentlyContinue) | Where-Object { "$_".Trim().StartsWith('{') })
+  $j=$null; if ($lineas.Count) { try { $j=$lineas[-1] | ConvertFrom-Json } catch {} }
+  return @{codigo=$p.ExitCode; json=$j; texto=($lineas -join ' ')}
+ } finally {
+  foreach($k in $previos.Keys) { [Environment]::SetEnvironmentVariable($k,$previos[$k],'Process') }
+  Remove-Item -LiteralPath "$salida.out","$salida.err" -ErrorAction SilentlyContinue
+ }
+}
+function Contar([object]$v) { if ($null -eq $v) { return 0 }; if ($v -is [array]) { return $v.Count }; if ($v -is [int] -or $v -is [long]) { return [int]$v }; return @($v.PSObject.Properties).Count }
+# Custodia con la CLI oficial clasificada (solo lectura): 0 distintos, unico diario abierto = 9145 exacto y permanente.
+# Obligatoria en el equipo real; en ensayo SOLO_DATOS_SINTETICOS sin token se omite y se anota.
 function Exigir-Custodia([string]$cuando) {
  if ($Sintetico -and -not $env:ATLAS_CLOUD_MOTOR_TOKEN) { Anotar "Custodia ${cuando}: OMITIDA (ensayo sintetico sin Cloud)"; return }
- $c=Custodia $RaizTrabajo; Anotar "Custodia ${cuando}: $c"
- # PS 5.1: WaitForExit(ms) puede dejar ExitCode vacio ('codigo :'); se acepta 0 o vacio y se exige el JSON de --verificar.
- if ($c -notmatch '^codigo (0)?: \{"version": \d+' -or $c -notmatch '"distintos": 0,') { throw "Custodia $cuando no verificada: $c" }
+ $entorno=@{ATLAS_DATA_DIR=$RaizPublicada; LOCALAPPDATA=$LocalAppData}
+ for ($i=1; $i -le 2; $i++) {
+  $c=Python-Json @('-B','-X','utf8','-m','atlas_core.estado_confirmado','--verificar','--raiz-atlas',"`"$RaizTrabajo`"") 600 $entorno
+  $abiertos=@($c.json.diarios_abiertos)
+  if ($c.codigo -eq 0 -and $c.json -and (Contar $c.json.distintos) -eq 0 -and $abiertos.Count -eq 1 -and $abiertos[0] -eq $Diario9145) {
+   $rev=Leer-Json (Join-Path $LocalAppData 'Atlas\cache\estado_confirmado\diarios_en_revision.json')
+   $d=if ($rev) { $rev.$Diario9145 } else { $null }
+   if (-not $d -or $d.sha256 -ne $Sha9145 -or $d.permanente -ne $true -or @($rev.PSObject.Properties).Count -ne 1) { throw "Custodia ${cuando}: 9145 no exacto/permanente en diarios_en_revision.json" }
+   Anotar "Custodia ${cuando}: v$($c.json.version), $($c.json.archivos) archivos, 0 distintos; unico abierto 9145 exacto y permanente"
+   return
+  }
+  Anotar "Custodia ${cuando} intento ${i}: codigo $($c.codigo) $($c.texto)"
+ }
+ throw "Custodia $cuando no verificada"
+}
+# Compuerta del Motor nuevo: identidad (CLI clasificada responde SIN_SESION, codigo 77) y codigo de ambas correcciones cargado.
+function Compuerta-Motor {
+ if ((Git rev-parse HEAD) -ne $MotorNuevo) { throw 'Motor nuevo no quedo en HEAD' }
+ $q=Python-Json @('-B','-X','utf8','usuarios_atlas.py','quien-soy') 120 @{ATLAS_DATA_DIR=$RaizPublicada; LOCALAPPDATA=$LocalAppData}
+ # Ensayo sintetico: su registro minimo responde REGISTRO_ILEGIBLE; basta la puerta activa (77). Equipo real: SIN_SESION exacto.
+ $esperado=if ($Sintetico) { $q.codigo -eq 77 } else { $q.codigo -eq 77 -and $q.json -and $q.json.codigo -eq 'SIN_SESION' }
+ if (-not $esperado) { throw "Identidad del Motor nuevo no responde como se espera: codigo $($q.codigo) $($q.texto)" }
+ $lote=Get-Content -LiteralPath (Join-Path $Motor 'atlas_core\transaccion_lote.py') -Raw
+ $dp=Get-Content -LiteralPath (Join-Path $Motor 'atlas_core\decisiones_pendientes.py') -Raw
+ if ($lote -notmatch 'FUSIONABLES = \{"cache/geocodificacion/geocodificacion_cache\.json"' -or $dp -notmatch 'def fusionar_preguntas_destino_equivalentes') { throw 'El Motor instalado no contiene ambas correcciones' }
+ Anotar 'Motor nuevo: quien-soy -> SIN_SESION (puerta e identidad operativas); lote con cache fusionable y destinos equivalentes presentes'
 }
 function Mantener-Pausadas($e) { foreach($t in $e.tareas) { if (-not $SinTareas) { try { Disable-ScheduledTask -TaskPath $t.ruta -TaskName $t.nombre | Out-Null } catch { Anotar "ERROR al pausar tarea: $($t.nombre)" } } } }
 function Reanudar-Tareas($e) {
@@ -124,7 +168,7 @@ try {
  Mover-Motor $MotorNuevo $rama
  if ($PruebaFalla -eq 'despues_motor') { throw 'PRUEBA: falla tras Motor' }
  Exigir-Desktop; Identidad-Activa
- Anotar ("Imports del Motor: " + (Probar-Imports))
+ Compuerta-Motor
  Exigir-Custodia 'tras mover el Motor'
  if (@(Comparar-Huellas $antes (Huellas-Completas)).Count) { throw 'Datos cambiaron durante actualizacion' }
  $e.estado='INSTALADA'; Escribir-Json $Estado $e
