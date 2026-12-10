@@ -1,0 +1,20 @@
+{
+ "ruta": "C:/Atlas/pruebas/consolidacion-casa-20261210/sal_493365/actual/decisiones_pendientes.json",
+ "contador_cabecera": 2,
+ "resumen": "2 destinos",
+ "casos_badge": 2,
+ "tarjetas": [
+  {
+   "viaje": "?",
+   "tarjetas": [
+    "DESTINO_NO_RESUELTO:493365"
+   ]
+  },
+  {
+   "viaje": "?",
+   "tarjetas": [
+    "DESTINO_NO_RESUELTO:493368"
+   ]
+  }
+ ]
+}

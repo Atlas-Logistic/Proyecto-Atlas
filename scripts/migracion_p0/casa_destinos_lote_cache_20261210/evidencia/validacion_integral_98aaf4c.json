@@ -1,0 +1,268 @@
+{
+  "commit": "98aaf4c",
+  "checks": [
+    {
+      "check": "raíz de trabajo preparada desde la copia real de CASA",
+      "ok": true,
+      "detalle": {
+        "raiz_trabajo": "C:\\Atlas\\pruebas\\consolidacion-casa-20261210\\evidencia\\integral\\mundo\\pc-x\\Trabajo\\Atlas",
+        "raiz_publicada": "C:\\Atlas\\pruebas\\consolidacion-casa-20261210\\evidencia\\integral\\mundo\\pc-x\\Drive\\Atlas",
+        "copiada": true,
+        "configuracion": "C:\\Atlas\\pruebas\\consolidacion-casa-20261210\\evidencia\\integral\\mundo\\pc-x\\local\\Atlas\\raiz_publicada.json"
+      }
+    },
+    {
+      "check": "custodia sembrada",
+      "ok": true,
+      "detalle": {
+        "sembrado": true,
+        "version": null,
+        "confirmados": 219,
+        "version_final": 5
+      }
+    },
+    {
+      "check": "geocodificación ORS disponible para el Motor (como producción)",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "la raíz trae la caché real de geocodificación",
+      "ok": true,
+      "detalle": {
+        "claves": 640,
+        "custodiada_en_la_siembra": false
+      }
+    },
+    {
+      "check": "valores de partida (materiales vacíos en 493358/493359)",
+      "ok": true,
+      "detalle": {
+        "493358": "",
+        "493359": "",
+        "493307": "B HORMIGON 10MM 6M A630-420H(N)"
+      }
+    },
+    {
+      "check": "Desktop empaquetado abre conectado al Motor del commit",
+      "ok": true,
+      "detalle": "98aaf4c"
+    },
+    {
+      "check": "L1: vista previa del lote real (2 materiales + 2 destinos)",
+      "ok": true,
+      "detalle": "{\"ok\": true, \"estado\": \"PREVIEW_PENDIENTE\", \"accion\": \"FICHA_EDITAR\", \"preview\": {\"tipo\": \"FICHA_EDITAR\", \"cambios\": [{\"numero_guia\": \"493358\", \"archivo\": \"493358.jpeg\", \"campos\": [\"descripcion_material\"], \"antes\": \"\", \"despues\": \"B HORMIGON 8MM 6M A630-420H (N)\", \"accion\": \"DOCUMENTO_CORREGIR_CAMPO\", \"consecuencias\": [\"El tipo de carga pasa de NO DETERMINADO a BARRAS.\", \"El valor queda protegido en el ledger: un reproceso/OCR no lo revierte.\", \"No cambian el documento original, su lectura OCR, "
+    },
+    {
+      "check": "L1: confirmado ENTERO durante el PULL (antes: «cambiaron... geocodificacion_cache.json»)",
+      "ok": true,
+      "detalle": {
+        "estado": "EJECUTADA",
+        "mensaje": "Listo: 4 de 4 cambios aplicados y verificados, publicados juntos. Quedaron registrados y protegidos; se recalcularon el viaje, la ruta y las revisiones afectadas.",
+        "aplicados": 4,
+        "tiempos_s": {
+          "recuperacion_previa": 0,
+          "escritor": 0,
+          "preparar_copia": 0.96,
+          "acciones": 6.07,
+          "derivados_y_reporte": 12.48,
+          "validar": 0.22,
+          "confirmar_y_publicar": 0.97,
+          "total": 20.86
+        },
+        "fusion": {
+          "cache/geocodificacion/geocodificacion_cache.json": "FUSIONADO"
+        },
+        "vista_previa_s": 7.3,
+        "confirmar_s": 36.2
+      }
+    },
+    {
+      "check": "L1: materiales confirmados en Cloud",
+      "ok": true,
+      "detalle": {
+        "493358": "B HORMIGON 8MM 6M A630-420H (N)",
+        "493359": "B HORMIGON 12MM 6M A630-420H (N)"
+      }
+    },
+    {
+      "check": "L1: destinos confirmados en Cloud",
+      "ok": true,
+      "detalle": {
+        "493358": {
+          "direccion": "CAMINO A MELIPILLA 1O800",
+          "comuna": "MAIPU"
+        },
+        "493359": {
+          "direccion": "CAMINO A MELIPILLA 1O800",
+          "comuna": "MAIPU"
+        }
+      }
+    },
+    {
+      "check": "L1: 4 correcciones auditadas una sola vez",
+      "ok": true,
+      "detalle": [
+        "6951c5e3eeed442f940119ef2a7c3c86",
+        "b48cff2606ad437d99747d6a2a18962f",
+        "496403665697430088d85e784348e4e9",
+        "098e60ece03f4408a7e83bd4d1ef8e9e"
+      ]
+    },
+    {
+      "check": "L1: tiempo real de confirmación desglosado por etapa",
+      "ok": true,
+      "detalle": {
+        "vista_previa_s": 7.3,
+        "confirmar_s": 36.2,
+        "recuperacion_previa": 0,
+        "escritor": 0,
+        "preparar_copia": 0.96,
+        "acciones": 6.07,
+        "derivados_y_reporte": 12.48,
+        "validar": 0.22,
+        "confirmar_y_publicar": 0.97,
+        "total": 20.86
+      }
+    },
+    {
+      "check": "L1: el PULL sigue: código 0 y cada envío confirmado una vez",
+      "ok": true,
+      "detalle": {
+        "pull_concurrente": 0,
+        "cedido": {
+          "fase": "envios"
+        },
+        "envios": {
+          "envio-900701": 1,
+          "envio-900702": 1,
+          "envio-900703": 1,
+          "envio-900704": 1,
+          "envio-900705": 1,
+          "envio-900706": 1
+        },
+        "salida": ""
+      }
+    },
+    {
+      "check": "L1: caché = la previa + lo geocodificado por el lote y por el PULL (nada perdido)",
+      "ok": true,
+      "detalle": {
+        "antes": 640,
+        "despues": 641,
+        "nuevas": [
+          "openrouteservice|v2:pais=CL|CAMINO A MELIPILLA 1O800 MAIPU CHILE|pais=CL|unidad=13119|contexto=13"
+        ]
+      }
+    },
+    {
+      "check": "L2: lote de 493307 (guía Mobile) confirmado entero",
+      "ok": true,
+      "detalle": {
+        "estado": "EJECUTADA",
+        "mensaje": "Listo: 2 de 2 cambios aplicados y verificados, publicados juntos. Quedaron registrados y protegidos; se recalcularon el viaje, la ruta y las revisiones afectadas.",
+        "aplicados": 2,
+        "tiempos_s": {
+          "recuperacion_previa": 0,
+          "escritor": 0,
+          "preparar_copia": 1.7,
+          "acciones": 1.89,
+          "derivados_y_reporte": 12.14,
+          "validar": 0.23,
+          "confirmar_y_publicar": 0.84,
+          "total": 16.96
+        },
+        "fusion": {},
+        "vista_previa_s": 3.8,
+        "confirmar_s": 20.8,
+        "previa": "PREVIEW_PENDIENTE"
+      }
+    },
+    {
+      "check": "L3: cambio operacional ajeno durante la preparación -> lote BLOQUEADO",
+      "ok": true,
+      "detalle": {
+        "estado": "FALLIDA",
+        "mensaje": "No apliqué ningún cambio: los datos cambiaron mientras se preparaba el lote (operacion/actual/analisis_completo_guias.csv); no se aplicó nada. El lote se aplica completo o no se aplica; los datos quedaron exactamente como estaban. Revisa la ficha y vuelve a confirmar.",
+        "aplicados": 0,
+        "tiempos_s": {
+          "recuperacion_previa": 0,
+          "escritor": 0,
+          "preparar_copia": 1.1,
+          "acciones": 1.5,
+          "derivados_y_reporte": 12.06,
+          "validar": 0.23,
+          "confirmar_y_publicar": 0.43,
+          "total": 15.46
+        },
+        "fusion": null,
+        "previa": "PREVIEW_PENDIENTE"
+      }
+    },
+    {
+      "check": "L3: nada aplicado en Cloud (dataset, ledger, bandeja, estado, caché; registro salvo vistas previas)",
+      "ok": true,
+      "detalle": {
+        "cambiados": [
+          "operacion/actual/acciones_operacionales.json"
+        ],
+        "vistas_previas_registradas_sin_aplicar": {
+          "cc1ce953d4754421b227da6d483f2e6c": "PREVIEW",
+          "b66d7c3ce5f2485aafbc9391e9aa5794": "PREVIEW"
+        }
+      }
+    },
+    {
+      "check": "L3: sin auditoría nueva del lote bloqueado",
+      "ok": true,
+      "detalle": 6
+    },
+    {
+      "check": "L4: PULL posterior con código 0",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "L4: caché custodiada = local y sin pérdidas",
+      "ok": true,
+      "detalle": {
+        "local": 641
+      }
+    },
+    {
+      "check": "L4: sin filas duplicadas en el dataset confirmado",
+      "ok": true,
+      "detalle": []
+    },
+    {
+      "check": "L4: ningún diario abierto",
+      "ok": true,
+      "detalle": []
+    },
+    {
+      "check": "L4: Drive = estado confirmado (salvo lo que la siembra del mundo ya dejaba fuera)",
+      "ok": true,
+      "detalle": {
+        "distintos": [],
+        "nuevos_fuera": [],
+        "fuera_inicial": [
+          "cache/busqueda_web/busqueda_web_cache.json",
+          "cache/busqueda_web/busqueda_web_tavily_cache.json",
+          "cache/geocodificacion/geocodificacion_cache.json",
+          "cache/telemetria/telemetria_cache.json",
+          "operacion/mobile/envios/01dd4274-c266-4dde-a868-8ce286ee6306/original.jpg"
+        ]
+      }
+    },
+    {
+      "check": "L4: Desktop muestra los valores del lote",
+      "ok": true,
+      "detalle": "{\"ok\": true, \"estado\": \"FICHA\", \"accion\": \"FICHA_CONSULTA\", \"solo_lectura\": true, \"mensaje\": \"Ficha de la guía 493358: 1 guía, 1 dato en conflicto. Solo lectura: no se cambió nada.\", \"ficha\": {\"version\": 1, \"consulta\": {\"tipo\": \"GUIA\", \"numero\": \"493358\"}, \"guias\": [{\"documento\": {\"archivo\": \"493358.jpeg\", \"numero_guia\": \"493358\", \"numero_transporte\": \"0000375705\"}, \"viaje_indice\": 0, \"en_reporte\": true, \"original\": {\"archivo\": \"493358.jpeg\", \"disponible_para_abrir\": true}, \"revisiones_pendientes\": 0, \"campos\": [{\"campo\": \"numero_guia\", \"etiqueta\": \"N° de guía\", \"grupo\": \"Documento\", \"nivel\": "
+    },
+    {
+      "check": "L4: sin copias de preparación abandonadas",
+      "ok": true,
+      "detalle": []
+    }
+  ]
+}
