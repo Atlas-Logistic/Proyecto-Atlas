@@ -114,7 +114,9 @@ def test_confirmar_tarjeta_por_el_canal_desktop_aplica_y_cierra_la_tarjeta(mundo
     final = _confirmar_con_turno(mundo["raiz"], f"@revision:{decision_id} sí", conversacion=conversacion)
     assert final["estado"] == "EJECUTADA", final
     assert "Ruta recalculada" in final["mensaje"]
-    assert final["revision_tarjeta"] == {"decision_id": decision_id, "resuelta": True, "pendientes": []}
+    assert final["revision_tarjeta"] == {"decision_id": decision_id, "resuelta": True, "pendientes": [],
+                                         "ruta_pendiente": ""}
+    assert "ruta_pendiente" not in final
     assert "quedó resuelta" in final["mensaje"]
     assert ruta == [("SANTA ISABEL 585", "LAMPA")]
     assert not [d for d in _pendientes(mundo) if d["decision_id"] == decision_id]
@@ -153,21 +155,40 @@ def test_si_sin_propuesta_explica_que_falta_y_no_aplica_nada(mundo, ruta):
 
 def test_ruta_que_sigue_sin_calcularse_explica_lo_que_falta(mundo, monkeypatch):
     import atlas_core.destino_operacional as destino_modulo
-    monkeypatch.setattr(destino_modulo, "calcular_ruta_operacional",
-                        lambda *a, **k: {"estado_ruta": "PENDIENTE", "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"})
+    monkeypatch.setattr(destino_modulo, "calcular_ruta_operacional", lambda *a, **k: {
+        "estado_ruta": "PENDIENTE", "motivo": "GEOCODIFICACION_CONTRADICE_COMUNA_CONFIRMADA",
+        "comuna_resuelta": "Santiago"})
     decision_id = _tarjeta_destino(mundo)
     b1 = _operador(mundo["raiz"])
-    assert b1.atender("t", f"@revision:{decision_id} SANTA ISABEL 585, LAMPA")["estado"] == "PREVIEW_PENDIENTE"
+    assert b1.atender("t", f"@revision:{decision_id} SANTA ISABEL 585 SANTIAGO LAMPA")["estado"] == "PREVIEW_PENDIENTE"
     final = b1.atender("t", f"@revision:{decision_id} sí")
     assert final["estado"] == "EJECUTADA", final
+    # Nunca «ruta recalculada» ni «resuelta» a secas: la causa y qué hacer.
+    assert "se ubicó en Santiago y no en LAMPA" in final["ruta_pendiente"]
+    assert "la ruta no se pudo calcular" in final["mensaje"] and "sin km" in final["mensaje"]
     tarjeta = final["revision_tarjeta"]
-    pendientes = [d for d in _pendientes(mundo) if d["documento"]["archivo"] == ARCHIVO]
-    if pendientes:
-        # La causa sigue: la respuesta la nombra y la bandeja la conserva.
-        assert tarjeta["resuelta"] is False and tarjeta["pendientes"]
-        assert "sigue con revisión pendiente" in final["mensaje"]
-    else:
-        assert tarjeta["resuelta"] is True
+    restantes = [d for d in _pendientes(mundo) if d["documento"]["archivo"] == ARCHIVO]
+    # Política 2B: no se repregunta una dirección confirmada; la causa no se oculta.
+    assert not restantes
+    assert tarjeta["resuelta"] is True and tarjeta["ruta_pendiente"]
+    assert "la ruta sigue pendiente" in final["mensaje"]
+
+
+def test_lote_de_ficha_dice_si_la_ruta_no_se_calculo(mundo, monkeypatch):
+    import atlas_core.destino_operacional as destino_modulo
+    from atlas_core.edicion_ficha_b1 import codificar_lote
+    monkeypatch.setattr(destino_modulo, "calcular_ruta_operacional", lambda *a, **k: {
+        "estado_ruta": "PENDIENTE", "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"})
+    _tarjeta_destino(mundo)
+    b1 = _operador(mundo["raiz"])
+    lote = codificar_lote([{"archivo": ARCHIVO, "numero_guia": GUIA, "campo": "direccion_entrega", "valor": "CAMINO A MELIPILLA 1O800"},
+                           {"archivo": ARCHIVO, "numero_guia": GUIA, "campo": "localidad_entrega", "valor": "MAIPU"}])
+    assert b1.atender("f", lote)["estado"] == "PREVIEW_PENDIENTE"
+    final = b1.atender("f", "sí")
+    assert final["estado"] == "EJECUTADA", final
+    assert "se recalcularon el viaje, la ruta" not in final["mensaje"]
+    assert f"la ruta de la guía {GUIA} no se pudo calcular" in final["mensaje"]
+    assert final["resultado"]["rutas_pendientes"][0]["numero_guia"] == GUIA
 
 
 def test_con_ruta_calculada_la_tarjeta_conserva_el_estado_como_antes(mundo, monkeypatch):

@@ -477,6 +477,26 @@ def _escritor_del_lote(capa, items: list[dict]):
     return _EscritorPrestado(escritor), escritor
 
 
+def _rutas_pendientes_del_lote(operador, items, resultados, tokens) -> list[tuple[str, str]]:
+    """(guía, causa) de cada destino del lote aplicado cuya ruta quedó sin calcular."""
+    import json
+    from atlas_core.b1_operador import ruta_pendiente_de_destino
+    destinos = [i for posicion, i in enumerate(items) if i.get("accion") == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL"
+                and posicion < len(resultados) and str(resultados[posicion][-1]).startswith("Aplicado")]
+    if not destinos:
+        return []
+    try:
+        ledger = json.loads(operador.capa._ctx.archivos["ledger_decisiones"].read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    salida = []
+    for item in destinos:
+        causa = ruta_pendiente_de_destino(ledger, str(item["guia"]), str(item.get("archivo") or ""), set(tokens or []))
+        if causa:
+            salida.append((str(item["guia"]), causa))
+    return salida
+
+
 def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
     """Todo o nada (P0 atomicidad B1): el lote se ejecuta y valida completo en
     una copia aislada y se publica en un solo punto de confirmación (ver
@@ -487,7 +507,7 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
                                              resolver_inciertos)
     items = pendiente["items"]
     total = len(items)
-    filas, aplicados, detenido, indice, publicacion = [], 0, None, None, None
+    filas, aplicados, detenido, indice, publicacion, tokens = [], 0, None, None, None, []
     escritor_propio = None
     transaccion = TransaccionLote(operador.capa.raiz, documentos={i["archivo"] for i in items},
                                   reloj=operador.capa._reloj)
@@ -582,11 +602,18 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
             return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
                     "resultado": {"aplicados": 0, "publicacion": publicacion, "tiempos_s": tiempos},
                     "mensaje": "Esos cambios ya estaban aplicados; no se volvió a escribir nada."}
+        # P0 10/12 (493358/493364): una dirección confirmada cuya ruta no se
+        # pudo calcular se dice, con su causa; nunca «se recalculó la ruta».
+        rutas = _rutas_pendientes_del_lote(operador, items, resultados, tokens)
+        recalculo = ("se recalcularon el viaje, la ruta y las revisiones afectadas." if not rutas else
+                     "se recalcularon el viaje y las revisiones afectadas, pero "
+                     + " ".join(f"la ruta de la guía {g} no se pudo calcular: {causa}" for g, causa in rutas)
+                     + " Ese viaje queda sin km hasta corregir la dirección.")
         return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
-                "resultado": {"aplicados": aplicados, "publicacion": publicacion, "tiempos_s": tiempos},
+                "resultado": {"aplicados": aplicados, "publicacion": publicacion, "tiempos_s": tiempos,
+                              "rutas_pendientes": [{"numero_guia": g, "explicacion": c} for g, c in rutas]},
                 "mensaje": (f"Listo: {aplicados} de {total} {'cambio aplicado' if total == 1 else 'cambios aplicados'} "
-                            "y verificados, publicados juntos. Quedaron registrados y protegidos; se recalcularon el "
-                            "viaje, la ruta y las revisiones afectadas."
+                            f"y verificados, publicados juntos. Quedaron registrados y protegidos; {recalculo}"
                             + (" La copia local termina de alinearse en el próximo turno." if pendientes else ""))}
     return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "tablas": tabla, "resultado": {"aplicados": 0, "tiempos_s": tiempos},
             "mensaje": (f"No apliqué ningún cambio: {detenido}. El lote se aplica completo o no se aplica; los datos "

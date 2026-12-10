@@ -537,6 +537,48 @@ def resumen_revision(decision: Mapping[str, object]) -> dict:
             "motivos": list(decision.get("motivos") or []), "explicacion": explicar_revision(decision)}
 
 
+def explicar_ruta_pendiente(ruta: Mapping[str, object], destino: Mapping[str, object] | None = None) -> str:
+    """Por qué la ruta de un destino confirmado no se calculó y qué hacer
+    (P0 10/12: 493358/493364 quedaron sin km y sin explicación)."""
+    motivo = str((ruta or {}).get("motivo") or "")
+    base = motivo.split("(", 1)[0]
+    comuna = str((destino or {}).get("comuna") or "").strip()
+    if base == "GEOCODIFICACION_CONTRADICE_COMUNA_CONFIRMADA":
+        donde = str((ruta or {}).get("comuna_resuelta") or "otra comuna")
+        return (f"la dirección se ubicó en {donde}{f' y no en {comuna}' if comuna else ''}; revisa que no incluya "
+                "el nombre de otra comuna (por ejemplo «SANTIAGO») o indica una referencia vial.")
+    if base == "MULTIPLES_UBICACIONES_DISPERSAS":
+        return ("la dirección coincide con varios lugares distintos; revisa el número (por ejemplo una letra O "
+                "en lugar de un cero) o agrega una referencia vial.")
+    if base == "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA":
+        return "ningún proveedor encontró la dirección; revisa cómo está escrita o agrega una referencia vial."
+    if base == "GEOCODIFICACION_DEMASIADO_GENERICA":
+        return "la dirección sólo se ubicó de forma genérica; falta calle y número."
+    if base == "PLANTA_ORIGEN_DESCONOCIDA":
+        return "la guía no tiene planta de origen confirmada; corrige primero la planta de origen."
+    return f"no se pudo calcular con seguridad ({motivo or 'sin detalle del proveedor'})."
+
+
+def ruta_pendiente_de_destino(ledger: Mapping[str, object], numero_guia: str, archivo: str = "",
+                              tokens: set[str] | None = None) -> str:
+    """Explicación si la ÚLTIMA corrección de destino de esa guía dejó la ruta
+    sin calcular (sin conservar la histórica); "" si se calculó."""
+    for entrada in reversed(list((ledger or {}).get("aplicaciones") or [])):
+        if not isinstance(entrada, Mapping) or entrada.get("accion") != "CORREGIR_DESTINO_OPERACIONAL":
+            continue
+        documento = entrada.get("documento") or {}
+        if str(documento.get("numero_guia") or "") != str(numero_guia) or (
+                archivo and str(documento.get("archivo") or "") != archivo):
+            continue
+        if tokens is not None and str(entrada.get("decision_id") or "").split(":", 1)[-1] not in tokens:
+            continue
+        ruta = entrada.get("ruta_operacional") or {}
+        if entrada.get("conservar_estado_operacional") or str(ruta.get("estado_ruta") or "") == "RUTA_CALCULADA":
+            return ""
+        return explicar_ruta_pendiente(ruta, entrada.get("destino_operacional") or {})
+    return ""
+
+
 MENSAJE_SIN_PREVIEW = ("No se aplicó ningún cambio: no hay una vista previa vigente para confirmar (pudo "
                        "reemplazarse por otra instrucción, expirar o haberse aplicado ya). Escribe la corrección "
                        "otra vez para preparar una nueva vista previa.")
@@ -2747,8 +2789,16 @@ class OperadorB1:
         restantes = [d for d in decisiones if d.get("decision_id") == decision_id or (
             documento and str((d.get("documento") or {}).get("archivo") or "") == documento)]
         if not restantes:
-            return {**respuesta, "mensaje": f"{respuesta.get('mensaje', '')} La revisión de la tarjeta quedó resuelta.".strip(),
-                    "revision_tarjeta": {"decision_id": decision_id, "resuelta": True, "pendientes": []}}
+            if respuesta.get("ruta_pendiente"):
+                # Política 2B: no se vuelve a preguntar una dirección que la persona
+                # ya confirmó; la causa de la ruta se dice aquí, no se oculta.
+                cierre = (" La tarjeta de Revisión se cerró porque confirmaste el destino; la ruta sigue pendiente "
+                          "hasta corregir la dirección.")
+            else:
+                cierre = " La revisión de la tarjeta quedó resuelta."
+            return {**respuesta, "mensaje": f"{respuesta.get('mensaje', '')}{cierre}".strip(),
+                    "revision_tarjeta": {"decision_id": decision_id, "resuelta": True, "pendientes": [],
+                                         "ruta_pendiente": respuesta.get("ruta_pendiente", "")}}
         faltan = " ".join(f"{explicar_revision(d)}" for d in restantes[:3])
         return {**respuesta, "mensaje": f"{respuesta.get('mensaje', '')} La guía sigue con revisión pendiente: {faltan}".strip(),
                 "revision_tarjeta": {"decision_id": decision_id, "resuelta": False,
@@ -4006,14 +4056,25 @@ class OperadorB1:
                     mensaje = (f"Destino operacional guardado y verificado. Ruta recalculada: "
                                f"{despues.get('distancia_km')} km.")
                 else:
-                    mensaje = ("Destino operacional guardado y verificado. La ruta anterior se descartó y la nueva "
-                               "queda pendiente: no se pudo calcular con seguridad para esta dirección.")
+                    import json
+                    try:
+                        ledger = json.loads(self.capa._ctx.archivos["ledger_decisiones"].read_text(encoding="utf-8"))
+                    except (OSError, ValueError):
+                        ledger = {}
+                    causa = ruta_pendiente_de_destino(ledger, str(pendiente["parametros"].get("numero_guia") or ""),
+                                                      str(pendiente["parametros"].get("archivo") or ""))
+                    mensaje = ("Destino operacional guardado y verificado, pero la ruta no se pudo calcular: "
+                               + (causa or "no se pudo calcular con seguridad para esta dirección.")
+                               + " El viaje queda sin km hasta corregir la dirección.")
                 if not reporte.get("regenerado"):
                     mensaje += " No se pudo actualizar el viaje; vuelve a cargar Atlas."
                 if not pendiente["parametros"].get("conservar_estado") and not (resultado.get("reconciliacion") or {}).get("ejecutado"):
                     mensaje += " No se pudo actualizar la bandeja de revisiones."
-                return {"estado": "EJECUTADA", "accion": pendiente["accion"], "resultado": resultado,
-                        "mensaje": mensaje}
+                salida = {"estado": "EJECUTADA", "accion": pendiente["accion"], "resultado": resultado,
+                          "mensaje": mensaje}
+                if not pendiente["parametros"].get("conservar_estado") and despues.get("ruta") != "CALCULADA":
+                    salida["ruta_pendiente"] = mensaje.split("calcular: ", 1)[-1]
+                return salida
             return {"estado": "EJECUTADA", "accion": pendiente["accion"], "resultado": resultado,
                     "mensaje": _describir_resultado(resultado)}
         if estado_capa == "PREVIEW_OBSOLETO" or resultado.get("codigo") in {"PREVIEW_EXPIRADO", "TOKEN_DESCONOCIDO"}:
