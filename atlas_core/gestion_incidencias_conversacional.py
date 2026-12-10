@@ -372,6 +372,14 @@ def responder_consulta_incidencias_conversacional(
       rango explícito) -> se delega TAL CUAL a `responder_consulta_atlas`,
       el motor genérico de "Pregúntale a Atlas" ya existente."""
     normalizado = normalizar_texto_atlas(texto)
+    # Las incidencias documentales no son incidencias operacionales de gestion.
+    # Enviar siempre al canal documental, incluso si se pregunta por pendientes.
+    if re.search(r"\b(?:INCIDENCIAS?|ERRORES?) DOCUMENTALES?\b", normalizado):
+        from atlas_core.responder_consulta_atlas import respuesta_incidencias_suspendida
+        respuesta = respuesta_incidencias_suspendida()
+        return {"origen": "DELEGADO_RESPONDER_CONSULTA_ATLAS", "estado": respuesta.estado,
+                "texto_respuesta": respuesta.texto_respuesta,
+                "opciones_aclaracion": list(respuesta.opciones_aclaracion), "resultado": respuesta.resultado}
     if _PATRON_NO_REVISADO.search(normalizado):
         return {"origen": "INCIDENCIAS_NO_REVISADAS", **_consulta_no_revisados(texto, raiz=raiz, ruta_viajes=ruta_viajes)}
 
