@@ -187,13 +187,14 @@ def previsualizar(raiz, conversacion: str, texto: str, *, actor: str, sesion: st
     ``{"estado": "REQUIERE_TURNO"}`` si necesita el canal con turno."""
     from atlas_core.b1_operador import (OperadorB1, es_cancelacion, es_confirmacion,
                                         es_confirmacion_discrepancia, NOMBRE_ESTADO)
+    orden = _sin_contexto_revision(texto)
     from atlas_core.instantanea_b1 import (manifiesto_confirmado_local, carpeta_estado_confirmado,
                                            preparar_lectura_confirmada)
     inicio = time.monotonic()
     raiz = Path(os.path.abspath(raiz))
-    if es_confirmacion(texto) or es_confirmacion_discrepancia(texto):
+    if es_confirmacion(orden) or es_confirmacion_discrepancia(orden):
         return {'estado': 'REQUIERE_TURNO', 'motivo': 'CONFIRMACION'}
-    if es_cancelacion(texto):
+    if es_cancelacion(orden):
         propia = leer_propuesta(raiz, actor, sesion, conversacion)
         if propia is None:
             return {'estado': 'REQUIERE_TURNO', 'motivo': 'SIN_PROPUESTA_PROPIA'}
@@ -272,6 +273,15 @@ def previsualizar(raiz, conversacion: str, texto: str, *, actor: str, sesion: st
         shutil.rmtree(contenedor, ignore_errors=True)
 
 
+def _sin_contexto_revision(texto: str) -> str:
+    """P0 10/12 (493365): en una tarjeta de Revisión Desktop antepone
+    «@revision:<id>» también al «sí»/«no». Confirmar o cancelar se decide
+    sobre lo que la persona escribió; sin esto la confirmación de toda
+    tarjeta descartaba su propia propuesta y respondía «nada pendiente»."""
+    from atlas_core.b1_operador import separar_contexto_revision
+    return separar_contexto_revision(texto)[1]
+
+
 def _tokens(valor) -> set[str]:
     """Todo token de preview que la conversación referencia (individual o lote)."""
     encontrados: set[str] = set()
@@ -327,7 +337,8 @@ def importar_propuesta(operador, conversacion: str, texto: str, *, sesion: str) 
     propia = leer_propuesta(operador.raiz, actor, sesion, conversacion)
     if propia is None:
         return None
-    if not (es_confirmacion(texto) or es_confirmacion_discrepancia(texto)):
+    orden = _sin_contexto_revision(texto)
+    if not (es_confirmacion(orden) or es_confirmacion_discrepancia(orden)):
         # Una instrucción nueva reemplaza la propuesta, como reemplazaba el pendiente.
         descartar_propuesta(operador.raiz, actor, sesion, conversacion)
         return None

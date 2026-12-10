@@ -499,6 +499,49 @@ def es_correccion_por_guia_y_transporte(texto: str) -> bool:
             or bool(_obra_suelta(resto)) or bool(_obra_suelta(resto, _DIRECCION_SUELTA)))
 
 
+# Qué falta en cada revisión, en palabras de operación (mismo sentido que el
+# texto de la tarjeta en Desktop). Sólo describe; nunca decide ni corrige.
+_FALTA_POR_MOTIVO = {
+    "MULTIPLES_UBICACIONES_DISPERSAS": "la dirección leída coincide con varios lugares dispersos; falta la dirección exacta (calle, número y comuna).",
+    "DESTINO_SIN_DATO": "la guía no trae dirección de entrega; falta la dirección real (calle, número y comuna).",
+    "DESTINO_DOCUMENTAL_AUSENTE": "no se leyó el destino (DESPACHAR A); falta la dirección y la comuna.",
+    "GEOCODIFICACION_CONTRADICE_COMUNA_DOCUMENTAL": "la dirección se ubica en una comuna distinta a la del documento; falta la dirección y comuna correctas.",
+    "GEOCODIFICACION_DEMASIADO_GENERICA": "la dirección sólo se ubicó de forma genérica; falta una dirección más precisa.",
+    "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA": "ningún proveedor ubicó la dirección; falta una dirección reconocible o una referencia vial.",
+    "DESTINO_REVISAR": "no se pudo calcular la ruta con el destino actual; falta una dirección correcta.",
+    "DESTINO_CONTRADICE_CATALOGO_CONFIRMADO": "la dirección difiere de la ya confirmada para la obra; falta indicar cuál es la correcta.",
+    "CORRECCION_MANUAL_LOGISTICA": "falta la dirección correcta del destino.",
+    "PESO_NO_DISPONIBLE": "no se leyó el peso; falta el peso en kilos.",
+    "FECHA_ALEJADA_RECEPCION": "la fecha leída está muy alejada de la recepción; falta confirmar o corregir la fecha de emisión.",
+    "CLIENTE_AUSENTE": "la guía no trae cliente legible; falta la razón social.",
+    "OBRA_SIN_RELACION_CONFIRMADA_UNICA": "la obra se conoce, pero falta confirmar este destino.",
+}
+
+
+def explicar_revision(decision: Mapping[str, object]) -> str:
+    """Qué problema tiene una tarjeta y qué dato falta, en una frase."""
+    contexto = decision.get("contexto") if isinstance(decision.get("contexto"), Mapping) else {}
+    guia = _guia_revision(decision) or "sin folio"
+    if decision.get("tipo") == "DESTINO_NO_RESUELTO" and contexto.get("falta") == "UBICACION_RUTEABLE":
+        return f"Guía {guia}: el destino está confirmado, pero falta una ubicación precisa para calcular la ruta."
+    for motivo in decision.get("motivos") or []:
+        if motivo in _FALTA_POR_MOTIVO:
+            return f"Guía {guia}: {_FALTA_POR_MOTIVO[motivo]}"
+    campo = str(decision.get("campo") or "el dato").replace("_", " ")
+    return f"Guía {guia}: revisión {str(decision.get('tipo') or '').replace('_', ' ').lower()} sobre {campo}."
+
+
+def resumen_revision(decision: Mapping[str, object]) -> dict:
+    return {"decision_id": decision.get("decision_id"), "tipo": decision.get("tipo"), "campo": decision.get("campo"),
+            "numero_guia": _guia_revision(decision), "valor_documental": decision.get("valor_documental"),
+            "motivos": list(decision.get("motivos") or []), "explicacion": explicar_revision(decision)}
+
+
+MENSAJE_SIN_PREVIEW = ("No se aplicó ningún cambio: no hay una vista previa vigente para confirmar (pudo "
+                       "reemplazarse por otra instrucción, expirar o haberse aplicado ya). Escribe la corrección "
+                       "otra vez para preparar una nueva vista previa.")
+
+
 def separar_contexto_revision(texto: str) -> tuple[str, str]:
     """("decision_id", instrucción) si el texto viene de una tarjeta de Revisión."""
     m = _REVISION.match(str(texto or "").strip())
@@ -554,7 +597,42 @@ def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str |
             return frase.format(guia=identificador, valor=original[m.start("v"):m.end("v")].strip())
     if suelto is not None and suelto.match(plano):
         return frase.format(guia=identificador, valor=original)
+    if regla is _REVISION_CAMPOS["despachar_a_crudo"]:
+        direccion = direccion_escrita_sola(original)
+        if direccion:
+            return frase.format(guia=identificador, valor=direccion)
     return None
+
+
+# P0 10/12 (493365): en una tarjeta de destino, la dirección escrita sola
+# («SANTA ISABEL 585, LAMPA» o «Santa Isabel 585 Lampa») es la corrección del
+# dato que la tarjeta revisa. Se exige calle con número y comuna: separada por
+# coma o, sin coma, sólo si las últimas palabras son EXACTAMENTE una comuna
+# oficial (nunca difusa). Otra cosa sigue pidiendo aclaración.
+_OTRO_DATO = re.compile(r"\b(?:PESO|FECHA|PATENTE|TRACTO|RAMPLA|CHOFER|CONDUCTOR|RUT|CLIENTE|OBRA|MATERIAL|"
+                        r"FOLIO|TRANSPORTE|PLANTA|ORIGEN|KG|KILOS)\b")
+
+
+def direccion_escrita_sola(texto: str) -> str:
+    original = " ".join(str(texto or "").split()).strip(" .;")
+    plano = _plano(original)
+    if not original or len(original) > 200 or _OTRO_DATO.search(plano) or not re.search(r"[A-Z]{2,}", plano):
+        return ""
+    if "," in original:
+        calle, comuna = (v.strip() for v in original.rsplit(",", 1))
+        return original if re.search(r"\d", calle) and re.search(r"[A-Za-zÁÉÍÓÚÑáéíóúñ]{3,}", comuna) else ""
+    from atlas_core.territorio_chile import ESTADO_COMUNA_EXACTA, normalizar_comuna
+    palabras = original.split()
+    for n in (3, 2, 1):
+        if len(palabras) <= n:
+            continue
+        calle, comuna = " ".join(palabras[:-n]), " ".join(palabras[-n:])
+        if not re.search(r"\d", calle) or re.search(r"\d", comuna):
+            continue
+        resultado = normalizar_comuna(comuna)
+        if resultado.estado == ESTADO_COMUNA_EXACTA and resultado.comuna:
+            return f"{calle}, {comuna}"
+    return ""
 
 
 def aclaracion_revision(decision: Mapping[str, object]) -> str:
@@ -568,12 +646,15 @@ def aclaracion_revision(decision: Mapping[str, object]) -> str:
         dato = _REVISION_NO_SOPORTADO.get(campo, "este dato")
         return (f"Desde esta tarjeta B1 todavía no corrige {dato} de la guía {guia}. "
                 "Usa las opciones de la tarjeta. No se corrigió nada.")
-    return (f"No entendí la corrección de {regla[3]} de la guía {guia}. Escribe, por ejemplo: «{regla[4]}». "
+    dato = regla[3]
+    ejemplo = ("AV. EJEMPLO 123, MAIPU» (calle, número y comuna) o «el destino es AV. EJEMPLO 123, MAIPU"
+               if regla is _REVISION_CAMPOS["despachar_a_crudo"] else regla[4])
+    return (f"No entendí la corrección de {dato} de la guía {guia}. Escribe, por ejemplo: «{ejemplo}». "
             "No se corrigió nada.")
 
 
 def ajustar_a_revision(intencion: Intencion, decision: Mapping[str, object], instruccion: str,
-                       archivos_dataset: set[str] | None = None) -> str:
+                       archivos_dataset: set[str] | None = None, *, ruta_vigente: bool = True) -> str:
     """Limita la intención a la guía y al dato de la tarjeta y fija el
     documento exacto (sólo si la tarjeta nombra un archivo que existe en el
     dataset; tarjetas antiguas traen sólo "original.jpg" y se resuelven por
@@ -616,7 +697,15 @@ def ajustar_a_revision(intencion: Intencion, decision: Mapping[str, object], ins
     else:
         if archivo and (archivos_dataset is None or archivo in archivos_dataset):
             p["archivo"] = archivo
-        if (decision.get("tipo") == "DESTINO_NO_RESUELTO" or not guia.isdigit()) and intencion.accion in {"DOCUMENTO_ASIGNAR_OBRA", "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL"}:
+        # P0 10/12 (493365): si la guía NO tiene ruta calculada, la dirección
+        # escrita en su tarjeta DESTINO_NO_RESUELTO recalcula la ruta, igual que
+        # la misma corrección desde B1 principal o la ficha; conservar dejaba la
+        # ruta PENDIENTE sin km y retiraba la tarjeta sin resolver su causa. Con
+        # una ruta ya calculada, sin folio, o al corregir sólo la obra, se
+        # conserva el estado como antes (la ruta histórica requiere comprobación).
+        conserva = (not guia.isdigit()) or (decision.get("tipo") == "DESTINO_NO_RESUELTO" and (
+            intencion.accion == "DOCUMENTO_ASIGNAR_OBRA" or ruta_vigente))
+        if conserva and intencion.accion in {"DOCUMENTO_ASIGNAR_OBRA", "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL"}:
             p["conservar_estado"] = True
         p["referencia"] = f"Revisión de Atlas, {_guia_legible(guia)}: {' '.join(str(instruccion).split())}"[:500]
     return ""
@@ -2594,12 +2683,14 @@ class OperadorB1:
                 oferta_obra = self._tomar_oferta_obra(estado, conversacion_id)
                 if es_confirmacion_discrepancia(texto):
                     self._olvidar_investigacion(estado, conversacion_id)
-                    return self._confirmar(estado, conversacion_id, discrepancia_rut=True)
+                    return self._resultado_en_tarjeta(
+                        decision_id, self._confirmar(estado, conversacion_id, discrepancia_rut=True))
                 if es_confirmacion(texto):
                     self._olvidar_investigacion(estado, conversacion_id)
                     siguiente = ((estado.get("conversaciones", {}).get(conversacion_id) or {}).get("pendiente") or {}).get("siguiente")
                     resultado = self._confirmar(estado, conversacion_id)
-                    return self._continuar_correccion(estado, conversacion_id, siguiente, resultado)
+                    return self._resultado_en_tarjeta(
+                        decision_id, self._continuar_correccion(estado, conversacion_id, siguiente, resultado))
                 if es_cancelacion(texto):
                     self._olvidar_investigacion(estado, conversacion_id)
                     tenia = (estado.get("conversaciones", {}).get(conversacion_id) or {}).get("pendiente")
@@ -2623,6 +2714,45 @@ class OperadorB1:
                 return self._instruccion(estado, conversacion_id, texto)
         except SesionOcupadaError:
             return {"estado": "RECHAZADA", "mensaje": "Otra operación de esta conversación está en curso."}
+
+    def _resultado_en_tarjeta(self, decision_id: str, respuesta: dict) -> dict:
+        """P0 10/12 (493365): la confirmación hecha desde una tarjeta de
+        Revisión dice siempre qué pasó con ESA tarjeta, leyendo la bandeja ya
+        regenerada: resuelta, o qué sigue faltando. Nunca un «nada pendiente»
+        mudo. Fuera de una tarjeta, la respuesta no cambia."""
+        if not decision_id or respuesta.get("estado") not in {"EJECUTADA", "SIN_PREVIEW_PENDIENTE"}:
+            return respuesta
+        try:
+            decisiones = [d for d in self.capa._ctx.decisiones() if isinstance(d, dict)
+                          and str(d.get("estado", "PENDIENTE")).upper() == "PENDIENTE"]
+        except Exception:  # noqa: BLE001 -- sin bandeja legible no se afirma nada sobre la tarjeta
+            return respuesta
+        tarjeta = next((d for d in decisiones if d.get("decision_id") == decision_id), None)
+        if respuesta.get("estado") == "SIN_PREVIEW_PENDIENTE":
+            if tarjeta is None:
+                mensaje = ("No se aplicó ningún cambio ahora: esta revisión ya no está pendiente. "
+                           "Actualiza Revisión de Atlas.")
+            else:
+                mensaje = ("No se aplicó ningún cambio: esta tarjeta no tiene una corrección preparada para "
+                           f"confirmar. Falta: {explicar_revision(tarjeta)} Escribe el dato correcto en la tarjeta "
+                           "para preparar la vista previa.")
+            return {**respuesta, "mensaje": mensaje,
+                    "revision_tarjeta": {"decision_id": decision_id, "resuelta": tarjeta is None, "pendientes": (
+                        [] if tarjeta is None else [resumen_revision(tarjeta)])}}
+        documento = None
+        for fuente in (respuesta.get("preview") or {}, respuesta.get("resultado") or {}):
+            entidad = fuente.get("entidad") if isinstance(fuente, dict) else None
+            if isinstance(entidad, dict) and entidad.get("id"):
+                documento = str(entidad["id"])
+        restantes = [d for d in decisiones if d.get("decision_id") == decision_id or (
+            documento and str((d.get("documento") or {}).get("archivo") or "") == documento)]
+        if not restantes:
+            return {**respuesta, "mensaje": f"{respuesta.get('mensaje', '')} La revisión de la tarjeta quedó resuelta.".strip(),
+                    "revision_tarjeta": {"decision_id": decision_id, "resuelta": True, "pendientes": []}}
+        faltan = " ".join(f"{explicar_revision(d)}" for d in restantes[:3])
+        return {**respuesta, "mensaje": f"{respuesta.get('mensaje', '')} La guía sigue con revisión pendiente: {faltan}".strip(),
+                "revision_tarjeta": {"decision_id": decision_id, "resuelta": False,
+                                     "pendientes": [resumen_revision(d) for d in restantes]}}
 
     def _decision_aprobacion_natural(self, estado: dict, conversacion_id: str, texto: str, orden: dict) -> dict:
         """«Aprueba la estadía del viaje X» / «Rechaza la doble vuelta de la
@@ -2961,7 +3091,32 @@ class OperadorB1:
                 return {"estado": "ACLARACION_REQUERIDA", "mensaje": "La tarjeta no identifica un documento único y vigente. No se corrigió nada."}
             intencion = Intencion("DOCUMENTO_CORREGIR_NUMERO_GUIA", {"numero_guia": _guia_revision(decision), "numero_guia_corregido": canonica.split(":", 1)[1]})
             return self._instruccion(estado, conversacion_id, canonica, revision=(decision, texto), intencion_revision=intencion)
-        return self._instruccion(estado, conversacion_id, canonica, revision=(decision, texto))
+        respuesta = self._instruccion(estado, conversacion_id, canonica, revision=(decision, texto))
+        if respuesta.get("estado") == "PREVIEW_PENDIENTE":
+            # Qué pasará con la tarjeta: se comprueba al confirmar, sobre la bandeja regenerada.
+            respuesta = {**respuesta, "mensaje": (
+                f"{respuesta.get('mensaje', '')} Al confirmar se actualizan los datos y la bandeja: esta tarjeta "
+                "se cierra si el problema queda resuelto; si no, te diré qué falta.").strip()}
+        return respuesta
+
+    def _ajustar_revision(self, intencion: Intencion, revision: tuple[Mapping[str, object], str]) -> str:
+        filas = self.capa._ctx.filas()
+        archivo = str((revision[0].get("documento") or {}).get("archivo") or "").strip()
+        propia = [f for f in filas if str(f.get("archivo") or "").strip() == archivo]
+        # Ruta vigente = la que el reporte publica para la guía (con el ledger proyectado).
+        ruta_vigente = True
+        if len(propia) == 1:
+            import json
+            from atlas_core.destino_operacional import proyectar_destino
+            try:
+                ledger = json.loads(self.capa._ctx.archivos["ledger_decisiones"].read_text(encoding="utf-8"))
+                vigente = proyectar_destino(propia[0], ledger if isinstance(ledger, dict) else {"aplicaciones": []})
+            except Exception:  # noqa: BLE001 -- sin proyección fiable, se conserva como antes
+                vigente = None
+            if vigente is not None:
+                ruta_vigente = bool(str(vigente.get("distancia_km") or "").strip())
+        return ajustar_a_revision(intencion, revision[0], revision[1],
+                                  {str(f.get("archivo", "")) for f in filas}, ruta_vigente=ruta_vigente)
 
     def _instruccion(self, estado: dict, conversacion_id: str, texto: str,
                      revision: tuple[Mapping[str, object], str] | None = None, intencion_revision: Intencion | None = None) -> dict:
@@ -2984,8 +3139,7 @@ class OperadorB1:
             return {"estado": "RECHAZADA", "codigo": "CONTRATO_INTERPRETACION", "mensaje": str(error)}
         if revision is not None:
             rechazo = (aclaracion_revision(revision[0]) if intencion is None
-                       else ajustar_a_revision(intencion, revision[0], revision[1],
-                                               {str(f.get("archivo", "")) for f in self.capa._ctx.filas()}))
+                       else self._ajustar_revision(intencion, revision))
             if rechazo:
                 self._fijar_pendiente(estado, conversacion_id, None)
                 return {"estado": "ACLARACION_REQUERIDA", "candidatos": [], "mensaje": rechazo}
@@ -3766,7 +3920,7 @@ class OperadorB1:
     def _confirmar(self, estado: dict, conversacion_id: str, *, discrepancia_rut: bool = False) -> dict:
         pendiente = (estado.get("conversaciones", {}).get(conversacion_id) or {}).get("pendiente")
         if not pendiente:
-            return {"estado": "SIN_PREVIEW_PENDIENTE", "mensaje": "No hay ninguna operación pendiente de confirmar."}
+            return {"estado": "SIN_PREVIEW_PENDIENTE", "aplicado": False, "mensaje": MENSAJE_SIN_PREVIEW}
         if pendiente.get("accion") == ACCION_CHOFER_OPERACIONAL:
             return self._confirmar_chofer_operacional(estado, conversacion_id, pendiente, discrepancia_rut)
         if pendiente.get("accion") == "FICHA_EDITAR":

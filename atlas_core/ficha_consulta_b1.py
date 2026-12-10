@@ -216,7 +216,7 @@ def _entrega_de(viaje: dict[str, str] | None, numero_guia: str) -> dict:
 
 
 def _ficha_guia(fila: dict[str, str], viaje: dict[str, str] | None, viaje_indice: int | None,
-                revisiones: int) -> dict:
+                revisiones: list[dict]) -> dict:
     archivo = str(fila.get("archivo") or "")
     numero_guia = _limpio(fila.get("numero_guia"))
     reporte = _documento_reporte(viaje, archivo)
@@ -240,7 +240,8 @@ def _ficha_guia(fila: dict[str, str], viaje: dict[str, str] | None, viaje_indice
         "viaje_indice": viaje_indice,
         "en_reporte": bool(reporte),
         "original": {"archivo": archivo, "disponible_para_abrir": bool(archivo)},
-        "revisiones_pendientes": revisiones,
+        "revisiones_pendientes": len(revisiones),
+        "revisiones": revisiones,
         "campos": campos,
     }
 
@@ -301,8 +302,13 @@ def _peso_total(item: dict, guias: list[dict]) -> dict:
     return _campo_con_fuentes(item["campo"], item["etiqueta"], item["grupo"], "VIAJE", fuentes)
 
 
-def _revisiones_por_archivo(decisiones: list[dict]) -> dict[str, int]:
-    conteo: dict[str, int] = {}
+def _revisiones_por_archivo(decisiones: list[dict]) -> dict[str, list[dict]]:
+    """Revisiones PENDIENTES de cada documento, con qué problema tienen y qué
+    falta (P0 10/12: la ficha ya no muestra sólo un número). La tarjeta va
+    completa para que Desktop la presente y la resuelva por el mismo canal
+    que Revisión de Atlas («@revision:<decision_id>»)."""
+    from atlas_core.b1_operador import explicar_revision
+    conteo: dict[str, list[dict]] = {}
     for decision in decisiones:
         if str(decision.get("estado", "PENDIENTE")).upper() != "PENDIENTE":
             continue
@@ -310,7 +316,7 @@ def _revisiones_por_archivo(decisiones: list[dict]) -> dict[str, int]:
         archivos = {str(decision.get("archivo") or "").strip(), str(documento.get("archivo") or "").strip()}
         archivos |= {str(d.get("archivo") or "").strip() for d in decision.get("documentos") or [] if isinstance(d, dict)}
         for archivo in archivos - {""}:
-            conteo[archivo] = conteo.get(archivo, 0) + 1
+            conteo.setdefault(archivo, []).append({**decision, "explicacion": explicar_revision(decision)})
     return conteo
 
 
@@ -373,13 +379,13 @@ def construir_ficha(tipo: str, numero: str, *, filas: list[dict[str, str]], viaj
         indice = propios[0] if len(propios) == 1 else None
         viaje = elegidos[indice] if indice is not None else None
         if fila is not None:
-            guia = _ficha_guia(fila, viaje, indice, revisiones.get(archivo, 0))
+            guia = _ficha_guia(fila, viaje, indice, revisiones.get(archivo, []))
             guia["en_extraccion"] = True
             return guia
         # Documento del reporte sin fila en la extracción: se muestra igual,
         # sólo con lo que el reporte trae.
         documento = _documento_reporte(viaje, archivo) or {"archivo": archivo}
-        guia = _ficha_guia({"archivo": archivo}, viaje, indice, revisiones.get(archivo, 0))
+        guia = _ficha_guia({"archivo": archivo}, viaje, indice, revisiones.get(archivo, []))
         guia["en_extraccion"] = False
         guia["campos"] = [_campo_con_fuentes(c["campo"], c["etiqueta"], c["grupo"], "GUIA",
                                              [(FUENTE_REPORTE, _limpio(documento.get(c["campo"])))],
