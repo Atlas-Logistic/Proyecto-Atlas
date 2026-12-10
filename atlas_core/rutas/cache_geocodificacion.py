@@ -22,11 +22,14 @@ dirección normalizado -- igual que ``huella_direccion`` en
 from __future__ import annotations
 
 import json
+import logging
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
 from atlas_core.almacenamiento_portable import (
+    SesionOcupadaError,
     bloqueo_sesion,
     escribir_json_atomico,
     ruta_cache,
@@ -42,6 +45,12 @@ from atlas_core.rutas.proveedor import ProveedorRutas
 
 VERSION_FORMATO = 1
 NOMBRE_ARCHIVO_PREDETERMINADO = "geocodificacion_cache.json"
+# P0 10/12/2026: un lote B1 sostiene este lock mientras confirma su fusión de
+# la caché; quien geocodifica en paralelo espera un poco y, si sigue ocupado,
+# no memoriza esa respuesta (se volverá a consultar), nunca falla por ello.
+ESPERA_LOCK_SEGUNDOS = 2.0
+
+log = logging.getLogger(__name__)
 
 
 def _normalizar_direccion(direccion: str) -> str:
@@ -110,12 +119,21 @@ class RepositorioCacheGeocodificacion:
         resultado: ResultadoGeocodificacion,
         contexto: ContextoGeocodificacion | None = None,
     ) -> None:
-        with bloqueo_sesion(self.ruta.parent, "geocodificacion"):
-            contenido = self._leer()
-            contenido.setdefault("consultas", {})[
-                _clave(proveedor_nombre, proveedor_version, direccion, contexto)
-            ] = _dict_desde_resultado(resultado)
-            self._escribir(contenido)
+        limite = time.monotonic() + ESPERA_LOCK_SEGUNDOS
+        while True:
+            try:
+                with bloqueo_sesion(self.ruta.parent, "geocodificacion"):
+                    contenido = self._leer()
+                    contenido.setdefault("consultas", {})[
+                        _clave(proveedor_nombre, proveedor_version, direccion, contexto)
+                    ] = _dict_desde_resultado(resultado)
+                    self._escribir(contenido)
+                return
+            except SesionOcupadaError:
+                if time.monotonic() >= limite:
+                    log.warning("Caché de geocodificación ocupada; no se memoriza %r", direccion)
+                    return
+                time.sleep(0.05)
 
     def _leer(self) -> dict:
         if not self.ruta.exists():
