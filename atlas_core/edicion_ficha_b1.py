@@ -23,9 +23,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import contextlib
 import json
+import logging
 import re
+import time
 
+log = logging.getLogger(__name__)
 MARCADOR = "@ficha-lote:"
 VERSION_LOTE = 1
 MAXIMO_CAMBIOS = 200
@@ -487,28 +491,47 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
     escritor_propio = None
     transaccion = TransaccionLote(operador.capa.raiz, documentos={i["archivo"] for i in items},
                                   reloj=operador.capa._reloj)
+    # P0 10/12: tiempo real de la confirmación por etapa, en la respuesta.
+    tiempos: dict[str, float] = {}
+    inicio = time.perf_counter()
+
+    @contextlib.contextmanager
+    def etapa(nombre: str):
+        t0 = time.perf_counter()
+        try:
+            yield
+        finally:
+            tiempos[nombre] = round(tiempos.get(nombre, 0.0) + time.perf_counter() - t0, 2)
+
     try:
-        completar_pendientes(operador.capa.raiz)
-        resolver_inciertos(operador.capa.raiz)
-        prestado, escritor_propio = _escritor_del_lote(operador.capa, items)
-        transaccion.preparar()
+        with etapa("recuperacion_previa"):
+            completar_pendientes(operador.capa.raiz)
+            resolver_inciertos(operador.capa.raiz)
+        with etapa("escritor"):
+            prestado, escritor_propio = _escritor_del_lote(operador.capa, items)
+        with etapa("preparar_copia"):
+            transaccion.preparar()
         capa = transaccion.capa(operador.capa, escritor=prestado)
         with transaccion.aislada(), capa.derivados_diferidos() as diferidos:
-            filas, aplicados, tokens, indice, detenido = _ejecutar_items(
-                capa, items, actor=actor, origen=origen, usuario=operador.usuario)
+            with etapa("acciones"):
+                filas, aplicados, tokens, indice, detenido = _ejecutar_items(
+                    capa, items, actor=actor, origen=origen, usuario=operador.usuario)
             if detenido is None:
                 # P0 redundancia: reconciliación, revalidación, Mobile y reporte
                 # UNA vez sobre el estado final conjunto del lote.
-                derivados = capa.completar_derivados_diferidos(diferidos)
+                with etapa("derivados_y_reporte"):
+                    derivados = capa.completar_derivados_diferidos(diferidos)
                 reporte = derivados.get("reporte")
                 if isinstance(reporte, dict) and not reporte.get("regenerado"):
                     detenido = f"el reporte del lote no se pudo generar ({reporte.get('error') or 'sin detalle'})"
         if detenido is None:
-            problemas = transaccion.validar(tokens)
+            with etapa("validar"):
+                problemas = transaccion.validar(tokens)
             if problemas:
                 detenido = "la validación del lote completo falló (" + "; ".join(problemas[:3]) + ")"
         if detenido is None:
-            publicacion = transaccion.publicar()
+            with etapa("confirmar_y_publicar"):
+                publicacion = transaccion.publicar()
     except ErrorTransaccion as error:
         detenido = str(error)
         if error.codigo == "CONFIRMACION_INCIERTA":
@@ -520,7 +543,7 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
             except EstadoNoVerificado:
                 pass
             return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "codigo": error.codigo,
-                    "resultado": {"aplicados": None},
+                    "resultado": {"aplicados": None, "tiempos_s": tiempos},
                     "tablas": [{"tipo": "ficha_lote_resultado", "resumen": "",
                                 "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"],
                                 "filas": [[i["guia"], " + ".join(CAMPOS_EDITABLES[c] for c in i["campos"]),
@@ -535,6 +558,9 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
         transaccion.descartar()
         if escritor_propio is not None:
             escritor_propio.cerrar()
+        tiempos["total"] = round(time.perf_counter() - inicio, 2)
+        log.info("Lote de ficha %s: %s en %s", transaccion.id[:12], "publicado" if detenido is None else "detenido",
+                 tiempos)
     operador._fijar_pendiente(estado, conversacion_id, None)
     resultados = []
     for posicion, item in enumerate(items):
@@ -554,15 +580,15 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
         pendientes = (publicacion or {}).get("pendientes_locales") or []
         if aplicados == 0:
             return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
-                    "resultado": {"aplicados": 0, "publicacion": publicacion},
+                    "resultado": {"aplicados": 0, "publicacion": publicacion, "tiempos_s": tiempos},
                     "mensaje": "Esos cambios ya estaban aplicados; no se volvió a escribir nada."}
         return {"estado": "EJECUTADA", "accion": FICHA_EDITAR, "tablas": tabla,
-                "resultado": {"aplicados": aplicados, "publicacion": publicacion},
+                "resultado": {"aplicados": aplicados, "publicacion": publicacion, "tiempos_s": tiempos},
                 "mensaje": (f"Listo: {aplicados} de {total} {'cambio aplicado' if total == 1 else 'cambios aplicados'} "
                             "y verificados, publicados juntos. Quedaron registrados y protegidos; se recalcularon el "
                             "viaje, la ruta y las revisiones afectadas."
                             + (" La copia local termina de alinearse en el próximo turno." if pendientes else ""))}
-    return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "tablas": tabla, "resultado": {"aplicados": 0},
+    return {"estado": "FALLIDA", "accion": FICHA_EDITAR, "tablas": tabla, "resultado": {"aplicados": 0, "tiempos_s": tiempos},
             "mensaje": (f"No apliqué ningún cambio: {detenido}. El lote se aplica completo o no se aplica; los datos "
                         "quedaron exactamente como estaban. Revisa la ficha y vuelve a confirmar.")}
 

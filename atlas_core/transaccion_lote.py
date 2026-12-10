@@ -25,6 +25,20 @@ Ahora un lote se publica todo o nada:
    recuperación de custodia es todo o nada). Sin custodia activa (equipo sin
    lease Cloud) el punto de confirmación es un diario local de la
    transacción que :func:`completar_pendientes` termina.
+
+Derivados fusionables (P0 10/12/2026, guía 493307 en OFICINA y viaje
+0000375705 en CASA): la caché de geocodificación no es estado operacional
+sino una memoria de respuestas del proveedor que cualquier proceso amplía.
+Antes no se copiaba a la preparación: una corrección de dirección
+geocodificaba de nuevo por red, creaba el archivo en la copia y, al publicar,
+ese archivo «aparecía» ya existente en la raíz real, de modo que el lote se
+rechazaba SIEMPRE con «los datos cambiaron mientras se preparaba el lote»,
+sin ninguna concurrencia real. Ahora se copia (las consultas aciertan como en
+la raíz), no participa de la comparación de conflictos y, al publicar, sólo
+sus entradas nuevas se fusionan con la caché real VIGENTE -- conservando lo
+que otro proceso haya agregado mientras tanto -- y viajan custodiadas en el
+mismo punto de confirmación, bajo el lock de la propia caché. Cualquier otro
+archivo sigue exigiendo la base exacta.
 """
 from __future__ import annotations
 
@@ -53,6 +67,13 @@ PUBLICABLES = ("reportes/", "respaldos/")
 # la transacción y no es entrada de ninguna acción.
 VOLATILES = frozenset({"operacion/actual/b1_operador_conversaciones.json",
                        "operacion/actual/b1_observabilidad.jsonl"})
+# Derivados no autoritativos que las acciones amplían dentro de la copia: ruta
+# relativa -> nombre del lock de sesión con que su repositorio los escribe
+# (``RepositorioCacheGeocodificacion.guardar``). Se fusionan por entrada al
+# publicar y nunca invalidan el lote (ver el docstring del módulo).
+FUSIONABLES = {"cache/geocodificacion/geocodificacion_cache.json": "geocodificacion"}
+ESPERA_LOCK_FUSION_SEGUNDOS = 10.0
+CARPETA_FUSION = "fusion"
 ARCHIVO_DIARIO = "transaccion.json"
 CARPETA_INCIERTOS = "inciertos"  # lotes con confirmación Cloud incierta
 VIGENCIA_INCIERTO_SEGUNDOS = 30 * 60
@@ -158,6 +179,63 @@ def _guardia(evento: str, args) -> None:
 sys.addaudithook(_guardia)
 
 
+def _leer_json_dict(ruta: Path) -> dict:
+    """Contenido de un derivado fusionable; ausente o ilegible = vacío (igual
+    que su repositorio, que trata una caché corrupta como vacía)."""
+    try:
+        contenido = json.loads(ruta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return contenido if isinstance(contenido, dict) else {}
+
+
+def _entradas(contenido: dict) -> dict:
+    consultas = contenido.get("consultas")
+    return consultas if isinstance(consultas, dict) else {}
+
+
+def fusionar_entradas(real: dict, base: dict | None, final: dict) -> dict | None:
+    """Caché real vigente + entradas que el lote agregó o refrescó respecto de
+    su base. Una entrada que la raíz cambió por su cuenta (otro proceso) se
+    conserva tal cual. ``base=None`` (recuperación sin base): sólo se agregan
+    claves ausentes. None = nada que escribir."""
+    previas = _entradas(base) if base is not None else {}
+    nuevas = {k: v for k, v in _entradas(final).items() if base is None or previas.get(k) != v}
+    actuales = dict(_entradas(real))
+    for clave, valor in nuevas.items():
+        if clave not in actuales or (base is not None and actuales[clave] == previas.get(clave)):
+            actuales[clave] = valor
+    if actuales == _entradas(real):
+        return None
+    resultado = dict(real) if real else {k: v for k, v in final.items() if k != "consultas"}
+    resultado["consultas"] = actuales
+    return resultado
+
+
+@contextlib.contextmanager
+def _lock_fusionable(raiz: Path, rel: str):
+    """Lock de sesión del repositorio del derivado (espera breve: él lo toma
+    sólo para leer-agregar-escribir). Entrega False si no se obtuvo."""
+    from atlas_core.almacenamiento_portable import SesionOcupadaError, bloqueo_sesion
+    carpeta = raiz.joinpath(*rel.split("/")).parent
+    limite = time.monotonic() + ESPERA_LOCK_FUSION_SEGUNDOS
+    while True:
+        lock = bloqueo_sesion(carpeta, FUSIONABLES[rel])
+        try:
+            lock.__enter__()
+        except SesionOcupadaError:
+            if time.monotonic() >= limite:
+                yield False
+                return
+            time.sleep(0.05)
+        else:
+            break
+    try:
+        yield True
+    finally:
+        lock.__exit__(None, None, None)
+
+
 def _escribir_reemplazando(origen: Path, destino: Path) -> None:
     destino.parent.mkdir(parents=True, exist_ok=True)
     temporal = destino.with_name(f".{destino.name}.atlas_lote.{os.getpid()}.tmp")
@@ -188,6 +266,10 @@ class TransaccionLote:
         self.documentos = {str(d) for d in documentos if str(d)}
         self.base: dict[str, str | None] = {}
         self.envios: list[str] = []
+        # Derivados fusionables: (huella, contenido) copiados a la preparación.
+        self.base_fusion: dict[str, tuple[str | None, dict | None]] = {}
+        self.fusion: dict[str, str] = {}
+        self.base_real_fusion: dict[str, str | None] = {}
         self.publicada = False
         self._conservar = False
 
@@ -230,6 +312,14 @@ class TransaccionLote:
             shutil.copy2(self.raiz.joinpath(*rel.split("/")), destino)
             # Huella de la COPIA: al publicar se exige que la raíz real siga así.
             self.base[rel] = _sha(destino)
+        for rel in FUSIONABLES:
+            # Fuera de ``base``: no se comparan; se fusionan al publicar.
+            origen = self.raiz.joinpath(*rel.split("/"))
+            destino = self.copia.joinpath(*rel.split("/"))
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            if origen.is_file():
+                shutil.copy2(origen, destino)
+            self.base_fusion[rel] = (_sha(destino), _leer_json_dict(destino) if destino.is_file() else None)
 
     def capa(self, capa_real, *, escritor=None):
         from atlas_core.acciones_operacionales import CapaAccionesOperacionales
@@ -313,7 +403,7 @@ class TransaccionLote:
             for nombre in nombres:
                 ruta = Path(actual) / nombre
                 rel = _rel(self.copia, ruta)
-                if _ignorable(rel) or rel in VOLATILES:
+                if _ignorable(rel) or rel in VOLATILES or rel in FUSIONABLES:
                     continue
                 if rel.startswith(PUBLICABLES):
                     if rel not in self.base:
@@ -331,7 +421,6 @@ class TransaccionLote:
 
     def publicar(self) -> dict:
         from atlas_core.acciones_operacionales import _bloqueo_acciones
-        from atlas_core.estado_confirmado import custodia_de_raiz
         escribir, borrar, publicables = self.cambios()
         if not escribir and not borrar:
             return {"estado": "SIN_CAMBIOS", "rutas": [], "publicables": 0}
@@ -345,57 +434,94 @@ class TransaccionLote:
                     "ESTADO_CAMBIO_DURANTE_PREPARACION",
                     "los datos cambiaron mientras se preparaba el lote "
                     f"({', '.join((distintos + aparecidos)[:3])}); no se aplicó nada")
-            # Reportes y respaldos nuevos (no custodiados): antes del punto de
-            # confirmación, para que el estado confirmado nunca nombre un
-            # reporte ausente. Si no se confirma, se retiran.
-            copiados: list[Path] = []
-            try:
-                for rel in publicables:
-                    destino = self.raiz.joinpath(*rel.split("/"))
-                    if destino.exists():
-                        continue
-                    destino.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(self.copia.joinpath(*rel.split("/")), destino)
-                    copiados.append(destino)
-                custodia = custodia_de_raiz(self.raiz)
-                pares = [(self.raiz.joinpath(*r.split("/")), escribir[r]) for r in self._orden(escribir)]
-                pares += [(self.raiz.joinpath(*r.split("/")), None) for r in borrar]
-                # ---------------- PUNTO DE CONFIRMACIÓN ----------------
-                if custodia is not None:
-                    custodia.custodiar_conjunto(pares)
-                    modo = "CUSTODIA"
-                else:
-                    self._confirmar_localmente(escribir, borrar)
-                    modo = "DIARIO_LOCAL"
-            except BaseException as error:
-                from atlas_core.estado_confirmado import ConfirmacionIncierta
-                if isinstance(error, ConfirmacionIncierta):
-                    # Puede haber quedado (entonces la recuperación lo completa
-                    # entero y necesita sus reportes): no se retira nada. Se
-                    # deja constancia local para que el próximo lote lo
-                    # resuelva ANTES de prepararse (nunca se aplica dos veces).
-                    self._marcar_incierto(custodia, escribir, borrar)
-                    raise ErrorTransaccion(
-                        "CONFIRMACION_INCIERTA",
-                        "Cloud no respondió al confirmar el lote y no se pudo comprobar si lo registró. Será todo o "
-                        "nada: si quedó registrado, Atlas lo completa entero en el próximo ciclo; si no, no se aplicó "
-                        "ninguno. Abre de nuevo la ficha antes de reintentar") from error
-                for destino in reversed(copiados):
-                    with contextlib.suppress(OSError):
-                        destino.unlink()
-                if isinstance(error, ErrorTransaccion):
-                    raise
-                if not isinstance(error, Exception):
-                    raise
-                raise ErrorTransaccion("CONFIRMACION_NO_PERSISTIDA",
-                                       f"no se pudo confirmar el lote ({type(error).__name__}: {error}); "
-                                       "no se aplicó nada") from error
-            self.publicada = True
-            pendientes = self._escribir_confirmado(pares, custodia)
+            with contextlib.ExitStack() as locks_fusion:
+                fusionados = self._fusionar_derivados(locks_fusion)
+                escribir.update(fusionados)
+                return self._confirmar_y_escribir(escribir, borrar, publicables)
+
+    def _fusionar_derivados(self, locks: contextlib.ExitStack) -> dict[str, Path]:
+        """Por cada derivado fusionable que el lote amplió: toma su lock (hasta
+        escribirlo en la raíz) y prepara, fuera de la raíz, la caché real
+        vigente + las entradas nuevas del lote. Sin lock dentro de la espera,
+        el derivado se omite: es una memoria, el lote no depende de ella."""
+        listos: dict[str, Path] = {}
+        for rel, (sha_base, base) in self.base_fusion.items():
+            copia = self.copia.joinpath(*rel.split("/"))
+            if not copia.is_file() or _sha(copia) == sha_base:
+                continue
+            if not locks.enter_context(_lock_fusionable(self.raiz, rel)):
+                log.warning("Lote %s: %s ocupado; sus entradas nuevas no se guardan", self.id[:12], rel)
+                self.fusion[rel] = "OMITIDO_LOCK_OCUPADO"
+                continue
+            real_ruta = self.raiz.joinpath(*rel.split("/"))
+            real = _leer_json_dict(real_ruta)
+            fusion = fusionar_entradas(real, base if base is not None else {}, _leer_json_dict(copia))
+            if fusion is None:
+                self.fusion[rel] = "SIN_ENTRADAS_NUEVAS"
+                continue
+            destino = self.carpeta / CARPETA_FUSION / Path(*rel.split("/"))
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            _escribir_json_durable(destino, fusion)
+            self.base_real_fusion[rel] = _sha(real_ruta)
+            self.fusion[rel] = "FUSIONADO"
+            listos[rel] = destino
+        return listos
+
+    def _confirmar_y_escribir(self, escribir: dict[str, Path], borrar: list[str], publicables: list[str]) -> dict:
+        """Con el lock de acciones (y el de cada derivado fusionado) tomado."""
+        from atlas_core.estado_confirmado import custodia_de_raiz
+        # Reportes y respaldos nuevos (no custodiados): antes del punto de
+        # confirmación, para que el estado confirmado nunca nombre un
+        # reporte ausente. Si no se confirma, se retiran.
+        copiados: list[Path] = []
+        try:
+            for rel in publicables:
+                destino = self.raiz.joinpath(*rel.split("/"))
+                if destino.exists():
+                    continue
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(self.copia.joinpath(*rel.split("/")), destino)
+                copiados.append(destino)
+            custodia = custodia_de_raiz(self.raiz)
+            pares = [(self.raiz.joinpath(*r.split("/")), escribir[r]) for r in self._orden(escribir)]
+            pares += [(self.raiz.joinpath(*r.split("/")), None) for r in borrar]
+            # ---------------- PUNTO DE CONFIRMACIÓN ----------------
+            if custodia is not None:
+                custodia.custodiar_conjunto(pares)
+                modo = "CUSTODIA"
+            else:
+                self._confirmar_localmente(escribir, borrar)
+                modo = "DIARIO_LOCAL"
+        except BaseException as error:
+            from atlas_core.estado_confirmado import ConfirmacionIncierta
+            if isinstance(error, ConfirmacionIncierta):
+                # Puede haber quedado (entonces la recuperación lo completa
+                # entero y necesita sus reportes): no se retira nada. Se
+                # deja constancia local para que el próximo lote lo
+                # resuelva ANTES de prepararse (nunca se aplica dos veces).
+                self._marcar_incierto(custodia, escribir, borrar)
+                raise ErrorTransaccion(
+                    "CONFIRMACION_INCIERTA",
+                    "Cloud no respondió al confirmar el lote y no se pudo comprobar si lo registró. Será todo o "
+                    "nada: si quedó registrado, Atlas lo completa entero en el próximo ciclo; si no, no se aplicó "
+                    "ninguno. Abre de nuevo la ficha antes de reintentar") from error
+            for destino in reversed(copiados):
+                with contextlib.suppress(OSError):
+                    destino.unlink()
+            if isinstance(error, ErrorTransaccion):
+                raise
+            if not isinstance(error, Exception):
+                raise
+            raise ErrorTransaccion("CONFIRMACION_NO_PERSISTIDA",
+                                   f"no se pudo confirmar el lote ({type(error).__name__}: {error}); "
+                                   "no se aplicó nada") from error
+        self.publicada = True
+        pendientes = self._escribir_confirmado(pares, custodia)
         if modo == "DIARIO_LOCAL" and not pendientes:
             self._conservar = False
         return {"estado": "PUBLICADA", "modo": modo, "rutas": sorted([*escribir, *borrar]),
-                "publicables": len(copiados), "pendientes_locales": pendientes}
+                "publicables": len(copiados), "pendientes_locales": pendientes,
+                "derivados_fusionados": dict(self.fusion)}
 
     def _marcar_incierto(self, custodia, escribir: dict[str, Path], borrar: list[str]) -> None:
         from atlas_core.estado_confirmado import ruta_diario
@@ -414,7 +540,12 @@ class TransaccionLote:
         diario = {"tipo": "ATLAS_TRANSACCION_LOTE", "id": self.id, "raiz": str(self.raiz),
                   "estado": ESTADO_CONFIRMADA, "confirmada_en": datetime.now(timezone.utc).isoformat(),
                   "escribir": {rel: _sha(ruta) for rel, ruta in escribir.items()},
-                  "borrar": list(borrar), "base": {rel: self.base.get(rel) for rel in [*escribir, *borrar]}}
+                  "borrar": list(borrar),
+                  "base": {rel: (self.base_real_fusion.get(rel) if rel in FUSIONABLES else self.base.get(rel))
+                           for rel in [*escribir, *borrar]},
+                  # Se completan fusionando con la raíz de ese momento, nunca
+                  # bloquean el lote (ver completar_pendientes).
+                  "fusionables": sorted(rel for rel in escribir if rel in FUSIONABLES)}
         self._conservar = True
         _escribir_json_durable(self.carpeta / ARCHIVO_DIARIO, diario)
 
@@ -480,10 +611,14 @@ def completar_pendientes(raiz) -> dict:
         if diario.get("estado") != ESTADO_CONFIRMADA or os.path.normcase(str(diario.get("raiz"))) != os.path.normcase(str(raiz)):
             continue
         base = diario.get("base") or {}
-        conflictos, acciones = [], []
+        fusionables = set(diario.get("fusionables") or []) & set(FUSIONABLES)
+        conflictos, acciones, fusiones = [], [], []
         for rel, final in (diario.get("escribir") or {}).items():
             actual = _sha(raiz.joinpath(*rel.split("/")))
             if actual == final:
+                continue
+            if rel in fusionables:
+                fusiones.append(rel)
                 continue
             origen = transaccion / "raiz" / Path(*rel.split("/"))
             if actual != base.get(rel) or _sha(origen) != final:
@@ -509,9 +644,28 @@ def completar_pendientes(raiz) -> dict:
                 destino.unlink(missing_ok=True)
             else:
                 _escribir_reemplazando(origen, destino)
+        for rel in fusiones:
+            _completar_fusion(raiz, rel, transaccion / CARPETA_FUSION / Path(*rel.split("/")))
         shutil.rmtree(transaccion, ignore_errors=True)
         resultado["completadas"].append({"transaccion": transaccion.name, "rutas": len(acciones)})
     return resultado
+
+
+def _completar_fusion(raiz: Path, rel: str, preparado: Path) -> None:
+    """Derivado fusionable de un lote confirmado localmente: se agregan a la
+    caché VIGENTE las entradas preparadas que aún le falten (lo que la raíz
+    tenga ya, aunque otro proceso lo haya cambiado, se conserva)."""
+    if not preparado.is_file():
+        return
+    with _lock_fusionable(raiz, rel) as obtenido:
+        if not obtenido:
+            log.warning("Lote local: %s ocupado; sus entradas nuevas no se guardan", rel)
+            return
+        destino = raiz.joinpath(*rel.split("/"))
+        fusion = fusionar_entradas(_leer_json_dict(destino), None, _leer_json_dict(preparado))
+        if fusion is not None:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            _escribir_json_durable(destino, fusion)
 
 
 def resolver_inciertos(raiz) -> dict:
