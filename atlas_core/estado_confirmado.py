@@ -54,6 +54,7 @@ from __future__ import annotations
 import contextlib
 import csv
 import hashlib
+import http.client
 import io
 import json
 import logging
@@ -96,8 +97,33 @@ SEMILLA_ENVIOS = "operacion/mobile/envios"
 # terminar dentro del timeout del cliente y de los límites por solicitud.
 LOTE_CONFIRMACION = 50
 LOTE_CONSULTA = 50
+# Descarga de objetos (P0 10/12, OFICINA en hotspot de ~1 Mbit/s): el timeout
+# de urllib es por operación de socket, no total; un cuerpo que gotea nunca
+# vencía y, sin señal de avance, una alineación lenta parecía colgada. Cada
+# descarga tiene ahora un plazo total finito según su tamaño declarado y
+# exige recibir exactamente ese tamaño.
+BLOQUE_DESCARGA = 256 * 1024
+CAUDAL_MINIMO_DESCARGA = 8 * 1024          # bytes/s; OFICINA midió ~95 KB/s
+PLAZO_BASE_DESCARGA = 60.0                 # s, además del tiempo por tamaño
+PLAZO_MAXIMO_DESCARGA = 30 * 60.0          # s; también sin Content-Length
+AVISO_PROGRESO_DESCARGA = 10.0             # s entre avisos de una descarga
+MAX_BYTES_OBJETO = 95 * 1024 * 1024       # MAX_BYTES_OBJETO_ESTADO del Worker
 
 log = logging.getLogger(__name__)
+
+
+class DescargaExcedida(TimeoutError):
+    """Descarga de objeto sin terminar dentro de su plazo total (transitoria)."""
+
+
+class DescargaTruncada(ConnectionError):
+    """Cuerpo recibido distinto del Content-Length declarado (transitoria)."""
+
+
+def plazo_descarga(esperado: int | None) -> float:
+    if esperado is None or esperado < 0:
+        return PLAZO_MAXIMO_DESCARGA
+    return min(PLAZO_MAXIMO_DESCARGA, PLAZO_BASE_DESCARGA + esperado / CAUDAL_MINIMO_DESCARGA)
 
 
 class EstadoNoVerificado(RuntimeError):
@@ -322,6 +348,44 @@ def _correlacion(error: BaseException) -> str:
         return ""
 
 
+class _AvanceAlineacion:
+    """Señal de avance de una alineación (P0 10/12): un aviso al empezar y al
+    terminar en el log del ciclo, y un archivo local reescrito por archivo y
+    durante descargas largas, para distinguir una descarga lenta de un
+    proceso detenido sin terminarlo. Nunca interrumpe la alineación."""
+
+    def __init__(self, ruta: Path, version: int, total: int) -> None:
+        self.ruta, self.inicio = ruta, time.monotonic()
+        self.datos = {"version": version, "total": total, "hechos": 0, "ruta": None, "recibidos": 0,
+                      "esperado": None, "pid": os.getpid(), "inicio": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                      "estado": "EN_CURSO"}
+        log.warning("Estado confirmado: alineando %d archivo(s) con la marca Cloud v%d (avance en %s)", total, version, ruta)
+        self._escribir()
+
+    def _escribir(self) -> None:
+        try:
+            self.datos["actualizado"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            _escribir_json(self.ruta, self.datos)
+        except OSError:
+            pass
+
+    def archivo(self, rel: str) -> None:
+        if self.datos["ruta"] is not None:
+            self.datos["hechos"] += 1
+        self.datos.update(ruta=rel, recibidos=0, esperado=None)
+        self._escribir()
+
+    def descarga(self, _sha: str, recibidos: int, esperado: int | None) -> None:
+        self.datos.update(recibidos=recibidos, esperado=esperado)
+        self._escribir()
+
+    def terminar(self, restaurados: int, borrados: int) -> None:
+        self.datos.update(hechos=self.datos["total"], ruta=None, recibidos=0, esperado=None, estado="TERMINADA")
+        self._escribir()
+        log.warning("Estado confirmado: alineación terminada en %.0f s (%d restaurado(s), %d borrado(s))",
+                    time.monotonic() - self.inicio, restaurados, borrados)
+
+
 class ClienteEstado:
     """Endpoints /api/motor/estado/* del Worker, mismo token que el lease.
 
@@ -348,6 +412,9 @@ class ClienteEstado:
         self.token_motor = token_motor
         self.timeout = timeout
         self._dormir = time.sleep
+        self._reloj = time.monotonic
+        # Aviso opcional de avance de una descarga: (sha, recibidos, esperado|None).
+        self.al_progresar = None
 
     def _registrar_reintento(self, operacion: str, intento: int, error: BaseException, *, agotado: bool) -> None:
         # Correlación con el registro del Worker (x-atlas-correlation-id, 00812c6).
@@ -412,9 +479,55 @@ class ClienteEstado:
         request = urllib.request.Request(_url(self.base_url, f"/api/motor/estado/objetos/{sha}"), method=method, data=data, headers=headers)
         try:
             with urllib.request.urlopen(request, timeout=max(self.timeout, 120.0)) as response:
-                return response.read()
+                if method != "GET":
+                    return response.read()
+                return self._leer_cuerpo(response, sha)
+        except http.client.IncompleteRead as error:
+            truncada = DescargaTruncada(f"cuerpo incompleto: {len(error.partial)} bytes")
+            raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {truncada}") from truncada
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             raise ErrorEscritorOperativo(f"Cloud estado {method} objeto {sha[:12]}: {error}") from error
+
+    def _leer_cuerpo(self, response, sha: str) -> bytes:
+        """Lee por bloques con plazo total finito y tamaño exacto (P0 10/12)."""
+        try:
+            esperado = int(response.headers.get("Content-Length"))
+        except (TypeError, ValueError):
+            esperado = None
+        inicio = self._reloj()
+        limite = inicio + plazo_descarga(esperado)
+        proximo_aviso = inicio + AVISO_PROGRESO_DESCARGA
+        # read1: a lo más una lectura de socket, para revisar el plazo aunque
+        # el cuerpo gotee (read(n) esperaría a completar el bloque).
+        leer = getattr(response, "read1", None) or response.read
+        partes, recibidos = [], 0
+        while True:
+            bloque = leer(BLOQUE_DESCARGA)
+            if not bloque:
+                break
+            partes.append(bloque)
+            recibidos += len(bloque)
+            ahora = self._reloj()
+            if recibidos > MAX_BYTES_OBJETO:
+                raise DescargaTruncada(f"objeto mayor que el máximo del Worker ({recibidos} bytes)")
+            if ahora > limite:
+                raise DescargaExcedida(f"descarga sin terminar en {limite - inicio:.0f} s "
+                                       f"({recibidos}/{esperado if esperado is not None else '?'} bytes)")
+            if ahora >= proximo_aviso:
+                proximo_aviso = ahora + AVISO_PROGRESO_DESCARGA
+                self._avisar_progreso(sha, recibidos, esperado)
+        if esperado is not None and recibidos != esperado:
+            raise DescargaTruncada(f"recibidos {recibidos} de {esperado} bytes")
+        return b"".join(partes)
+
+    def _avisar_progreso(self, sha: str, recibidos: int, esperado: int | None) -> None:
+        aviso = self.al_progresar
+        if aviso is None:
+            return
+        try:
+            aviso(sha, recibidos, esperado)
+        except Exception:  # noqa: BLE001 - el aviso nunca interrumpe la descarga
+            pass
 
     def subir(self, sha: str, datos: bytes, lease_token: str) -> None:
         self._con_reintentos("subir_objeto", lambda: self._crudo(sha, method="PUT", data=datos, lease_token=lease_token))
@@ -764,21 +877,13 @@ class CustodiaEstado:
             consultas = [[rel, sha] for rel, sha in distintos.items() if sha]
             conocidos = dict(zip((c[0] for c in consultas), self.cliente.conocidos(consultas))) if consultas else {}
             destino_cuarentena = self.local / "cuarentena" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-            for rel, sha_local in sorted(distintos.items()):
-                if sha_local and not conocidos.get(rel):
-                    # Contenido nunca confirmado (escritura fuera de protocolo o
-                    # turno caído y superado): se conserva fuera de Drive.
-                    copia = destino_cuarentena.joinpath(*rel.split("/"))
-                    copia.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(self._abs(rel), copia)
-                    resumen["cuarentena"].append(rel)
-                esperado = self.manifiesto[rel]
-                if esperado is None:
-                    self._abs(rel).unlink(missing_ok=True)
-                    resumen["borrados"].append(rel)
-                else:
-                    self._restaurar(rel, esperado)
-                    resumen["restaurados"].append(rel)
+            avance = _AvanceAlineacion(self.local / "alineacion_progreso.json", self.version, len(distintos))
+            previo_aviso, self.cliente.al_progresar = getattr(self.cliente, "al_progresar", None), avance.descarga
+            try:
+                self._alinear_distintos(distintos, conocidos, destino_cuarentena, resumen, avance)
+            finally:
+                self.cliente.al_progresar = previo_aviso
+            avance.terminar(len(resumen["restaurados"]), len(resumen["borrados"]))
             if resumen["cuarentena"]:
                 log.warning("Estado confirmado: %d archivo(s) local(es) nunca confirmados en cuarentena %s", len(resumen["cuarentena"]), destino_cuarentena)
             locales = self._huellas_locales(operacional)
@@ -791,6 +896,24 @@ class CustodiaEstado:
             resumen["reporte_publicado_reparado"] = self._reparar_reporte_publicado()
         self.resumen = resumen
         return resumen
+
+    def _alinear_distintos(self, distintos: dict, conocidos: dict, destino_cuarentena: Path, resumen: dict, avance) -> None:
+        for rel, sha_local in sorted(distintos.items()):
+            avance.archivo(rel)
+            if sha_local and not conocidos.get(rel):
+                # Contenido nunca confirmado (escritura fuera de protocolo o
+                # turno caído y superado): se conserva fuera de Drive.
+                copia = destino_cuarentena.joinpath(*rel.split("/"))
+                copia.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(self._abs(rel), copia)
+                resumen["cuarentena"].append(rel)
+            esperado = self.manifiesto[rel]
+            if esperado is None:
+                self._abs(rel).unlink(missing_ok=True)
+                resumen["borrados"].append(rel)
+            else:
+                self._restaurar(rel, esperado)
+                resumen["restaurados"].append(rel)
 
     # ------------------------------------------------ publicación (P0.3.1)
     @property
