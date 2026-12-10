@@ -4867,5 +4867,128 @@ def _generar_artefacto_sin_lock(
     from atlas_core.destino_operacional import retirar_decisiones_destino_operacional
     artefacto["decisiones"] = retirar_decisiones_destino_operacional(
         artefacto["decisiones"], ruta_ledger=ruta_ledger)
+    # Una sola duda humana de destino por documento: la relación obra-destino
+    # y la ruta bloqueada sobre el mismo texto son la misma pregunta.
+    artefacto["decisiones"] = fusionar_preguntas_destino_equivalentes(
+        artefacto["decisiones"], ruta_ledger=ruta_ledger)
     escribir_json_atomico(salida, artefacto)
     return artefacto
+
+
+# Bloque PREGUNTAS DE DESTINO EQUIVALENTES -- caso real 493365 (viaje
+# 0000375707, ARMACERO MATCO SA, "SANTA ISABEL SBS SANTIAGO LAMPA"): dos
+# detectores independientes preguntan lo mismo sobre el mismo documento.
+# `_decisiones_obra_para_cliente` publica DESTINO_SIN_CONFIRMAR («¿es este el
+# destino de la obra?») y `detectar_decision_destino_no_resuelto` publica
+# DESTINO_NO_RESUELTO («la ruta no se pudo ubicar: ¿cuál es la dirección?»).
+# Para Javier son la misma duda: REGISTRAR_DIRECCION valida la dirección y,
+# si la ruta se calcula, deja CONFIRMADA la misma relación obra-destino que
+# pedía la otra tarjeta. Se publica sólo DESTINO_NO_RESUELTO (su respuesta
+# cubre las dos) y se anota en `decisiones_equivalentes` la absorbida.
+#
+# Equivalencia estricta: mismo documento (archivo, guía, transporte), misma
+# obra y cliente, mismo texto de destino (comparación normalizada exacta,
+# nunca difusa) y DESTINO_SIN_CONFIRMAR sin candidatos. Cualquier diferencia
+# conserva ambas tarjetas. Tampoco se fusiona un DESTINO_NO_RESUELTO con obra
+# ausente: esa tarjeta pregunta además por la obra.
+#
+# Si el humano ya respondió en el ledger la tarjeta de ruta equivalente
+# (REGISTRAR_DIRECCION o NO_PUEDO_DETERMINAR sobre el mismo documento y el
+# mismo texto), la de relación no vuelve a publicarse: casos reales 473187 y
+# 474708, respondidos dos veces con minutos de diferencia.
+CAMPO_EQUIVALENTES_DESTINO = "decisiones_equivalentes"
+_ACCIONES_RUTA_RESPONDIDA = frozenset({"REGISTRAR_DIRECCION", "NO_PUEDO_DETERMINAR"})
+
+
+def _documento_pregunta_destino(decision: Mapping[str, object]) -> tuple[str, str, str] | None:
+    documento = decision.get("documento") or {}
+    archivo = str(documento.get("archivo") or "").strip()
+    guia = str(documento.get("numero_guia") or "").strip()
+    transporte = str(documento.get("numero_transporte") or "").strip()
+    if not archivo or not guia or guia in _AUSENTES:
+        return None
+    return archivo, guia, transporte
+
+
+def _texto_pregunta_destino(texto: object) -> str:
+    texto = str(texto or "").strip()
+    return "" if texto in _AUSENTES else normalizar_nombre_destino(texto)
+
+
+def _clave_pregunta_destino(decision: Mapping[str, object]) -> tuple[str, ...] | None:
+    """Identidad de la duda humana de destino, o None si no es fusionable."""
+    tipo = str(decision.get("tipo") or "")
+    contexto = decision.get("contexto") or {}
+    if tipo == "DESTINO_NO_RESUELTO":
+        if decision.get("campo") != "despachar_a_crudo" or contexto.get("obra_ausente"):
+            return None
+        obra = contexto.get("obra_canonica")
+        texto = decision.get("valor_documental")
+    elif tipo == "DESTINO_SIN_CONFIRMAR":
+        if decision.get("campo") != "destino_entrega" or decision.get("candidatos"):
+            return None
+        obra = contexto.get("obra_canonica") or (decision.get("identidad_resuelta") or {}).get("valor_canonico")
+        texto = contexto.get("destino_documental") or decision.get("valor_documental")
+    else:
+        return None
+    documento = _documento_pregunta_destino(decision)
+    cliente = str(contexto.get("cliente_canonico") or "").strip()
+    obra = str(obra or "").strip()
+    texto_normalizado = _texto_pregunta_destino(texto)
+    if documento is None or not texto_normalizado or obra in _AUSENTES or cliente in _AUSENTES:
+        return None
+    return (*documento, normalizar_nombre_cliente(cliente), normalizar_nombre_obra(obra), texto_normalizado)
+
+
+def _preguntas_ruta_respondidas(ruta_ledger: str | Path | None) -> set[tuple[str, str, str]]:
+    """(archivo, guía, texto) de tarjetas de ruta ya respondidas por un humano."""
+    if ruta_ledger is None:
+        return set()
+    try:
+        ledger = json.loads(Path(ruta_ledger).read_text(encoding="utf-8"))
+        aplicaciones = ledger.get("aplicaciones", []) or []
+    except (OSError, ValueError, AttributeError):
+        return set()
+    respondidas: set[tuple[str, str, str]] = set()
+    for aplicacion in aplicaciones:
+        if not isinstance(aplicacion, Mapping):
+            continue
+        if aplicacion.get("tipo") != "DESTINO_NO_RESUELTO" or aplicacion.get("accion") not in _ACCIONES_RUTA_RESPONDIDA:
+            continue
+        documento = _documento_pregunta_destino(aplicacion)
+        texto = _texto_pregunta_destino(aplicacion.get("valor_documental_anterior"))
+        if documento is not None and texto:
+            respondidas.add((documento[0], documento[1], texto))
+    return respondidas
+
+
+def fusionar_preguntas_destino_equivalentes(
+    decisiones: Iterable[Mapping[str, object]], *, ruta_ledger: str | Path | None = None,
+) -> list[dict[str, object]]:
+    """Una tarjeta por duda de destino: ver bloque PREGUNTAS DE DESTINO
+    EQUIVALENTES. Idempotente; nunca toca otros tipos ni cambia un
+    `decision_id`."""
+    copias = [dict(decision) for decision in decisiones]
+    for copia in copias:
+        copia.pop(CAMPO_EQUIVALENTES_DESTINO, None)
+    claves = [_clave_pregunta_destino(copia) for copia in copias]
+    ruta_por_clave: dict[tuple[str, ...], dict[str, object]] = {}
+    for copia, clave in zip(copias, claves):
+        if clave is not None and copia.get("tipo") == "DESTINO_NO_RESUELTO":
+            ruta_por_clave.setdefault(clave, copia)
+    respondidas = _preguntas_ruta_respondidas(ruta_ledger)
+    resultado: list[dict[str, object]] = []
+    for copia, clave in zip(copias, claves):
+        if clave is not None and copia.get("tipo") == "DESTINO_SIN_CONFIRMAR":
+            representante = ruta_por_clave.get(clave)
+            if representante is not None:
+                equivalentes = list(representante.get(CAMPO_EQUIVALENTES_DESTINO) or [])
+                decision_id = str(copia.get("decision_id") or "")
+                if decision_id and decision_id not in equivalentes:
+                    equivalentes.append(decision_id)
+                representante[CAMPO_EQUIVALENTES_DESTINO] = equivalentes
+                continue
+            if (clave[0], clave[1], clave[5]) in respondidas:
+                continue
+        resultado.append(copia)
+    return resultado
