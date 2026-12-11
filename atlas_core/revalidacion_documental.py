@@ -5291,6 +5291,55 @@ def _consensuar_material_focal(lecturas: object) -> tuple[str, list[dict[str, ob
     return "", evidencia
 
 
+# Caso real 493386 (Mobile 11/12/2026): en el recorte focal RapidOCR entregó
+# la fila "ALAMBRON 5,5MM AZA 1006 (N)" palabra por palabra, una por línea.
+# El extractor conservaba sólo la línea "ALAMBRON" y las cuatro variantes
+# coincidían en esa familia sola: se publicaba "ALAMBRON" como RECUPERADO y
+# la guía quedaba OK con un material incompleto (también 484945/488503:
+# "HORMIGON"). La palabra de familia sin diámetro ni otro atributo no
+# identifica el producto: el consenso sobre ella es una abstención, nunca
+# un material. Productos cuyo nombre ya es completo sin medidas (CHATARRA C
+# PESADA..., SAFEROCK) no están en esta lista.
+_FAMILIA_SIN_DETALLE_FOCAL = re.compile(
+    r"^(?:[BD3]\s+|ROLLOS?\s+)?(?:HORMIGON|ALAMBRON|BARRAS?|ROLLOS?|BOBINAS?|ANGULOS?|"
+    r"REDONDOS?|CUADRADOS?|PLANAS?|PERFILES?|VIGAS?|MALLAS?|HEXAGONOS?)$"
+)
+
+
+def _material_focal_sin_detalle(material: str) -> bool:
+    """True si alguna partida del material consensuado es sólo la familia."""
+    return any(
+        _FAMILIA_SIN_DETALLE_FOCAL.match(re.sub(r"\s+", " ", _normalizar(item)).strip())
+        for item in str(material).split("|") if item.strip()
+    )
+
+
+# Misma causa, forma general (casos reales 482341/482342/482953/482995/
+# 483576/488503/493386): el recorte focal parte la fila y el extractor sólo
+# conserva el primer pedazo ("B HORMIGON 25MM" seguido de "9MA630-420H",
+# "(N)"; "ALAMBRON" seguido de "5,5MM", "AZA"...). Si entre una línea de
+# material y el cierre "Coladas" (o la siguiente partida) quedan restos que
+# el extractor descartó, la lectura está fragmentada: lo conservado es parte
+# de la fila, no la fila. Se toleran la calidad suelta "(N)" y números sueltos
+# (columna de código/cantidad invadida por el recorte). OCR real del cierre:
+# "Coladas", "Co1ada5", "o1ada5", "Coladns", "Co1A489".
+_CIERRE_COLADA_FOCAL = re.compile(r"^C?[O0][L1I]A")
+_RESTO_TOLERADO_FOCAL = re.compile(r"^[\(（]?[A-Z]?[\)）]?$|^[\d.,:]+$")
+
+
+def _lectura_focal_fragmentada(lineas: list[str]) -> bool:
+    for indice, linea in enumerate(lineas):
+        if not extraer_descripcion_material([linea]):
+            continue
+        for siguiente in lineas[indice + 1:]:
+            compacta = re.sub(r"\s+", "", _normalizar(siguiente))
+            if not compacta or _CIERRE_COLADA_FOCAL.match(compacta) or extraer_descripcion_material([siguiente]):
+                break
+            if not _RESTO_TOLERADO_FOCAL.match(compacta):
+                return True
+    return False
+
+
 def _registrar_traza_material_descripcion_focal(
     raiz: Path, *, numero_guia: str, archivo: str, cajas: list[tuple[float, float, float, float]],
     evidencia: list[dict[str, object]], material: str,
@@ -5335,10 +5384,15 @@ def _material_desde_descripcion_focal(
     except (OSError, ValueError, KeyError, RuntimeError, AttributeError, TypeError) as exc:
         return "", f"ERROR_RELECTURA_FOCAL: {type(exc).__name__}: {exc}"
     material, evidencia = _consensuar_material_focal(lecturas)
+    detalle = "" if material else "LECTURA_FOCAL_SIN_CONSENSO"
+    if material and any(_lectura_focal_fragmentada(e.get("lineas", [])) for e in evidencia):
+        material, detalle = "", "LECTURA_FOCAL_FRAGMENTADA"
+    elif material and _material_focal_sin_detalle(material):
+        material, detalle = "", "LECTURA_FOCAL_FAMILIA_SIN_DETALLE"
     _registrar_traza_material_descripcion_focal(
         raiz, numero_guia=numero_guia, archivo=archivo, cajas=cajas, evidencia=evidencia, material=material,
     )
-    return material, "" if material else "LECTURA_FOCAL_SIN_CONSENSO"
+    return material, detalle
 
 
 def reprocesar_material_focal_desde_imagen_original(
