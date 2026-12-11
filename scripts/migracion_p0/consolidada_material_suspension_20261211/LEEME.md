@@ -28,7 +28,7 @@ En los dos equipos la recuperación, automática o manual, devuelve **su** base.
 
 | Insumo | Ubicación | SHA-256 |
 |---|---|---|
-| Paquete destino | `C:\Atlas\distribucion-20261211\desktop-e9632bc-504a0387.zip` en CASA. **Pendiente** de copiar a `Atlas_plataforma\distribucion\desktop\2026-12-11\` (Drive: el agente no escribe ahí) | `CCD6CBDFFCFC6A9D4B41DCDC8FDB9486CB9D278E6CBDEA2386CD26C6D045BBD3` |
+| Paquete destino | `Atlas_plataforma\distribucion\desktop\2026-12-11\desktop-e9632bc-504a0387.zip` (copiado 11/12 10:44 con autorización; Drive id `1sLlGHbybU1BJVL4mZ4brdsMJx8OtJPG4`, 8 890 141 bytes) | `CCD6CBDFFCFC6A9D4B41DCDC8FDB9486CB9D278E6CBDEA2386CD26C6D045BBD3` |
 | Paquete de recuperación | `Atlas_plataforma\distribucion\desktop\2026-12-10\desktop-bc804ce-2a74d1fb.zip` | `3634BF48D56968B5…` (el mismo de los kits del 10/12) |
 
 Antes de usar los paquetes, copiarlos a `C:\Atlas\distribucion-20261211`.
@@ -38,7 +38,7 @@ Antes de usar los paquetes, copiarlos a `C:\Atlas\distribucion-20261211`.
 El kit no avanza si algo de lo siguiente no coincide:
 - Comprueba con `git ls-remote` y con `fetch` que la rama destino esté en `ce969ed` y que la de recuperación esté en `98aaf4c` (CASA) o `6ab267e` (OFICINA).
 - Comprueba que ambos sean avance rápido desde la base.
-- Exige el SHA-256 de los dos paquetes. El paquete destino sólo queda respaldado fuera de CASA una vez copiado a la distribución privada. Verificar allí su SHA-256 antes de llevarlo a OFICINA.
+- Exige el SHA-256 de los dos paquetes. El paquete destino está en la distribución privada; verificar su SHA-256 antes de usarlo en OFICINA.
 
 Además, antes de tocar el Motor deja una rama local `respaldo/antes-consolidada-material-suspension-*` y una carpeta de respaldo.
 
@@ -92,7 +92,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File "$k\actualizar.ps1" -Equipo 
 
 La instalación real quedó intacta: asar `2A74D1FB`, `consulta_python` `36B58BD4`.
 
-La custodia, el 9145 y el último ciclo PULL quedan fuera del mundo sintético (`-SinCloud`). Se comprueban en la simulación real de cada equipo. En CASA esa simulación se intentó el 11/12, pero se detuvo en la primera comprobación porque Atlas Viajes estaba abierto. No se cerró. Ejecutarla al comenzar la ventana de instalación (`evidencia/simulacion_casa_real.log`).
+La custodia, el 9145 y el último ciclo PULL quedan fuera del mundo sintético (`-SinCloud`). Se comprueban en la simulación real de cada equipo.
+
+## Instalación real CASA — 11/12/2026 10:45 (INSTALADO)
+
+- Simulación real 10:44: custodia v3373, 1725 archivos, 0 distintos; 9145 exacto, permanente y único abierto (`evidencia/simulacion_real_casa.log`). Un primer intento quedó detenido porque Atlas Viajes estaba abierto (`…_detenida_desktop_abierto.log`).
+- Instalación 10:45:22–10:45:42, sin recuperación (`evidencia/instalacion_real_casa.log`):
+  - Motor `ce969ed`, rama `casa/asociacion-manual-mobile-20261126`;
+  - asar `504A0387`, `consulta_python` `36B58BD4`, Electron 31.7.7;
+  - notas locales de COORDINACION.md reaplicadas.
+- Respaldo: rama `origin/respaldo/antes-consolidada-material-suspension-20261211-104529` = `98aaf4c`; carpeta `%LOCALAPPDATA%\Atlas\respaldo-consolidada-material-suspension-20261211-*`.
+- Primer PULL con `ce969ed` (`pull_20261211_104607`): FIN código 0, sin ceder, sin errores, 9145 en revisión (`evidencia/primer_pull_ce969ed.log`).
+- Después: `quien-soy` → `SIN_SESION` (77); custodia v3373, 0 distintos, único abierto 9145.
+- Desktop instalado, verificado por CDP con la sesión recordada `admin.mbt` (`verificar_instalado.js`, `evidencia/verificacion_instalado.json`), todo en sólo lectura:
+  - modo operación, 798 viajes;
+  - B1 «Cuántos viajes tienen revisión» OK en 1,6 s;
+  - Revisión vacía;
+  - Excel 105 KB;
+  - vista previa PDF abierta y cerrada;
+  - suspensión: pestaña oculta, `consultarAtlas` y pantalla de consultas → «suspendidas temporalmente».
+- PULL con Desktop abierto (`pull_20261211_105407`): FIN código 0, `cedido` false. Custodia posterior v3373, 0 distintos, único abierto 9145.
+- Atlas Viajes queda abierto en la sesión `admin.mbt`. Lo lanzó la verificación con `--remote-debugging-port=0`: puerto dinámico sólo en 127.0.0.1, que desaparece al cerrar Atlas.
 
 ## Guías reales pendientes de recuperación de material
 

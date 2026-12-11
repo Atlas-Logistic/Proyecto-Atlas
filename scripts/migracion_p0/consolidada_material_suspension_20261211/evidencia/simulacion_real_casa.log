@@ -1,0 +1,4 @@
+﻿[10:44:59] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[10:45:00] Ultimo ciclo PULL pull_20261211_104407_25740.log: FIN codigo 0 (2026-12-11T10:44:15)
+[10:45:05] Custodia v3373: 1725 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[10:45:05] SIMULACION: precondiciones verificadas; no se modifico nada
