@@ -483,7 +483,9 @@ def identidades_destino_confirmado(ruta_ledger):
 def retirar_decisiones_destino_operacional(decisiones, *, ruta_ledger):
     identidades = identidades_destino_confirmado(ruta_ledger)
     return [d for d in decisiones if not (
-        d.get("tipo") in TIPOS_TARJETA_DESTINO and _identidad(d.get("documento") or {}) in identidades)]
+        d.get("tipo") in TIPOS_TARJETA_DESTINO
+        and not (d.get("contexto") or {}).get("revision_ruta_destino_confirmado")
+        and _identidad(d.get("documento") or {}) in identidades)]
 
 
 def tiene_destino_confirmado(fila, identidades):
