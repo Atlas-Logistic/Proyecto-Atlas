@@ -28,7 +28,7 @@ En los dos equipos la recuperación, automática o manual, devuelve **su** base.
 
 | Insumo | Ubicación | SHA-256 |
 |---|---|---|
-| Paquete destino | `Atlas_plataforma\distribucion\desktop\2026-12-11\desktop-e9632bc-504a0387.zip` | `CCD6CBDFFCFC6A9D4B41DCDC8FDB9486CB9D278E6CBDEA2386CD26C6D045BBD3` |
+| Paquete destino | `C:\Atlas\distribucion-20261211\desktop-e9632bc-504a0387.zip` en CASA. **Pendiente** de copiar a `Atlas_plataforma\distribucion\desktop\2026-12-11\` (Drive: el agente no escribe ahí) | `CCD6CBDFFCFC6A9D4B41DCDC8FDB9486CB9D278E6CBDEA2386CD26C6D045BBD3` |
 | Paquete de recuperación | `Atlas_plataforma\distribucion\desktop\2026-12-10\desktop-bc804ce-2a74d1fb.zip` | `3634BF48D56968B5…` (el mismo de los kits del 10/12) |
 
 Antes de usar los paquetes, copiarlos a `C:\Atlas\distribucion-20261211`.
@@ -38,7 +38,7 @@ Antes de usar los paquetes, copiarlos a `C:\Atlas\distribucion-20261211`.
 El kit no avanza si algo de lo siguiente no coincide:
 - Comprueba con `git ls-remote` y con `fetch` que la rama destino esté en `ce969ed` y que la de recuperación esté en `98aaf4c` (CASA) o `6ab267e` (OFICINA).
 - Comprueba que ambos sean avance rápido desde la base.
-- Exige el SHA-256 de los dos paquetes.
+- Exige el SHA-256 de los dos paquetes. El paquete destino sólo queda respaldado fuera de CASA una vez copiado a la distribución privada. Verificar allí su SHA-256 antes de llevarlo a OFICINA.
 
 Además, antes de tocar el Motor deja una rama local `respaldo/antes-consolidada-material-suspension-*` y una carpeta de respaldo.
 
