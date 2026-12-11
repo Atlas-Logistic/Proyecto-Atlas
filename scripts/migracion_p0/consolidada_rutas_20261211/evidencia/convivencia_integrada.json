@@ -1,0 +1,228 @@
+{
+ "tarjetas_antes": [
+  "463990",
+  "464653",
+  "464699",
+  "464746",
+  "472541",
+  "473425",
+  "482492",
+  "482493",
+  "483407",
+  "483668",
+  "484396",
+  "484834",
+  "485038",
+  "485208",
+  "485242",
+  "485469",
+  "488503",
+  "492251",
+  "492252",
+  "492263",
+  "492295",
+  "492296",
+  "492300",
+  "492485",
+  "492926",
+  "493358",
+  "493359",
+  "493364",
+  "493365",
+  "493368"
+ ],
+ "tarjetas_publicadas_antes": [],
+ "lote_b1": {
+  "493359": {
+   "direccion": "CAMINO A MELIPILLA 10800",
+   "comuna": "MAIPU",
+   "fuera_del_lote_sin_base": [
+    "PENDIENTE",
+    "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+   ],
+   "dentro_del_lote": [
+    "RUTA_CALCULADA",
+    "34.3572"
+   ]
+  },
+  "493358": {
+   "direccion": "CAMINO A MELIPILLA 10800",
+   "comuna": "MAIPU",
+   "fuera_del_lote_sin_base": [
+    "PENDIENTE",
+    "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+   ],
+   "dentro_del_lote": [
+    "RUTA_CALCULADA",
+    "34.3572"
+   ]
+  },
+  "493368": {
+   "direccion": "CAMINO A MELIPILLA 10800",
+   "comuna": "MAIPU",
+   "fuera_del_lote_sin_base": [
+    "PENDIENTE",
+    "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+   ],
+   "dentro_del_lote": [
+    "RUTA_CALCULADA",
+    "34.3572"
+   ]
+  }
+ },
+ "tarjetas_despues": [
+  "463990",
+  "464653",
+  "464699",
+  "464746",
+  "472541",
+  "473425",
+  "482492",
+  "482493",
+  "484396",
+  "484834",
+  "485038",
+  "485208",
+  "485242",
+  "485469",
+  "488503",
+  "492295",
+  "492296",
+  "492926",
+  "493364",
+  "493365"
+ ],
+ "tarjetas_publicadas_despues": [
+  "463990",
+  "464653",
+  "464699",
+  "464746",
+  "472541",
+  "473425",
+  "482492",
+  "482493",
+  "484396",
+  "484834",
+  "485038",
+  "485208",
+  "485242",
+  "485469",
+  "488503",
+  "492295",
+  "492296",
+  "492926",
+  "493364",
+  "493365"
+ ],
+ "tarjetas_retiradas": [
+  "483407",
+  "483668",
+  "492251",
+  "492252",
+  "492263",
+  "492300",
+  "492485",
+  "493358",
+  "493359",
+  "493368"
+ ],
+ "tarjetas_nuevas": [],
+ "retiradas_son_recuperadas": false,
+ "tarjetas_sin_ruta_coherentes": true,
+ "confirmaciones_humanas_intactas": true,
+ "km_cambiados": {
+  "73758f63-7687-50a3-9822-ddc6f9c38c92": [
+   "",
+   "8.523100000000001"
+  ],
+  "6d58b775-c9eb-52c7-9e6b-c513f8710ce4": [
+   "",
+   "8.523100000000001"
+  ],
+  "fe4a5ec4-a74a-5116-bc14-eb74cce64058": [
+   "",
+   "37.546099999999996"
+  ],
+  "dff109ef-d057-5fab-b0b8-ad357ff40a02": [
+   "",
+   "30.7273"
+  ],
+  "07afeca8-3659-55f0-aa4b-9ba130619ba9": [
+   "",
+   "34.3572"
+  ],
+  "cc2132c6-2771-5995-a054-2f50f1c767d8": [
+   "",
+   "34.3572"
+  ],
+  "2271f962-7d72-59ef-a102-d3943ad1473b": [
+   "",
+   "29.7878"
+  ],
+  "5a290cd3-cb7e-5615-83d7-0cca76d35c93": [
+   "",
+   "13.178799999999999"
+  ],
+  "9706f020-9328-5438-8890-d36d2740fdb7": [
+   "",
+   "15.9161"
+  ],
+  "85d1624c-97c2-5330-bed1-c5bf1ea0e58e": [
+   "",
+   "29.7878"
+  ],
+  "c7fe4399-f861-50d1-ba2d-0b7326845e12": [
+   "",
+   "29.7878"
+  ]
+ },
+ "guias_recuperadas": [
+  "475542",
+  "482583",
+  "483407",
+  "483547",
+  "483668",
+  "484902",
+  "492251",
+  "492252",
+  "492263",
+  "492300",
+  "492420",
+  "492485",
+  "493368"
+ ],
+ "guias_nuevas_sin_ruta": [],
+ "medicion": {
+  "antes": {
+   "n_guias_sin_ruta": 94,
+   "viajes_sin_ruta": 79,
+   "viajes_estado": {
+    "INCOMPLETO_TECNICO": 103,
+    "CONFIRMADO": 689,
+    "REQUIERE_REVISION": 6
+   },
+   "cola_tecnica": 64
+  },
+  "despues": {
+   "n_guias_sin_ruta": 81,
+   "viajes_sin_ruta": 68,
+   "viajes_estado": {
+    "REQUIERE_REVISION": 26,
+    "CONFIRMADO": 697,
+    "INCOMPLETO_TECNICO": 75
+   },
+   "cola_tecnica": 37
+  },
+  "final": {
+   "n_guias_sin_ruta": 79,
+   "viajes_sin_ruta": 67,
+   "viajes_estado": {
+    "REQUIERE_REVISION": 25,
+    "CONFIRMADO": 698,
+    "INCOMPLETO_TECNICO": 75
+   },
+   "cola_tecnica": 37
+  }
+ },
+ "raiz_real_intacta": true
+}

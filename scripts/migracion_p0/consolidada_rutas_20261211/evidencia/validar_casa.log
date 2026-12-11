@@ -1,0 +1,206 @@
+﻿[15:41:30] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:41:30] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:41:30] SIMULACION: precondiciones verificadas; no se modifico nada
+OK simulacion verifica base, paquetes, remoto y sin pendientes
+OK simulacion no cambia nada
+Falta -PaqueteRecuperacion (desktop-e9632bc-504a0387.zip)
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 267 
+Carácter: 34
++ ... peracion) { throw 'Falta -PaqueteRecuperacion (desktop-e9632bc-504a03 ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Falta -PaqueteR...c-504a0387.zip):String) [], RuntimeException
+    + FullyQualifiedErrorId : Falta -PaqueteRecuperacion (desktop-e9632bc-504a0387.zip)
+ 
+OK sin paquete de recuperacion: se detiene
+Archivo ausente o huella incorrecta: C:\Atlas\distribucion-20261211\desktop-e9632bc-504a0387.zip
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 61 
+Carácter: 111
++ ... lla $p) -ne $h) { throw "Archivo ausente o huella incorrecta: $p" } }
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Archivo ausente...bc-504a0387.zip:String) [], RuntimeException
+    + FullyQualifiedErrorId : Archivo ausente o huella incorrecta: C:\Atlas\distribucion-20261211\desktop-e9632bc-504a 
+   0387.zip
+ 
+OK paquete equivocado: se detiene
+Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 144 
+Carácter: 125
++ ... odia $n)) { throw "Operacion pendiente de custodia: $n (dejar que el  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Operacion pendi...PULL la cierre):String) [], RuntimeException
+    + FullyQualifiedErrorId : Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+ 
+OK turno de custodia pendiente: se detiene
+[15:41:36] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:41:36] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+Confirmacion incorrecta
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 290 
+Carácter: 36
++ if ($Confirmo -ne $Confirmacion) { throw 'Confirmacion incorrecta' }
++                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK confirmacion incorrecta: se detiene
+OK confirmacion incorrecta: PULL intacto y sin cambios
+OK PULL de prueba en ejecucion
+[15:41:43] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico con avance=Running; PULL sintetico deshabilitado=Disabled
+[15:41:43] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:41:45] Tareas pausadas: PULL sintetico activo, PULL sintetico con avance
+[15:42:50] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 0 s
+[15:43:22] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:43:23] Motor en c1a5959
+[15:43:23] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[15:43:23] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[15:43:23] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[15:43:24] Desktop en C4E48B9B (08f5c92)
+[15:43:24] INSTALADA: Motor c1a5959 verificado antes de Desktop C4E48B9B; tareas restituidas; Desktop permanece cerrado.
+OK espera mas de 1 min de PULL con avance y luego instala
+OK destino Motor c1a5959 + asar C4E48B9B + consulta_python 36B58BD4
+OK estado INSTALADA con respaldos 504A0387/36B58BD4 y recuperacion 504A0387
+OK Motor verificado (identidad real del Motor nuevo) antes de sustituir Desktop
+OK rama de respaldo creada
+OK tareas: activas restituidas, deshabilitada sigue deshabilitada
+OK identidad intacta
+Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continuar
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 262 
+Carácter: 63
++ ... CAMBIOS') { throw "Existe estado de instalacion anterior ($($previo.e ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Existe estado d...es de continuar:String) [], RuntimeException
+    + FullyQualifiedErrorId : Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continua 
+   r
+ 
+OK segunda instalacion bloqueada por estado
+[15:43:28] SIMULACION: recuperacion compatible (ce969ed + 504A0387) verificada; sin cambios
+OK reversion simulada
+Confirmacion incorrecta
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 232 
+Carácter: 46
++ ... firmo -ne $ConfirmacionRecuperar) { throw 'Confirmacion incorrecta' }
++                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK reversion con confirmacion incorrecta: se detiene
+[15:43:32] Recuperacion compatible completa (ce969ed + 504A0387); Desktop permanece cerrado.
+OK reversion aplicada
+OK reversion = base CASA + 504A0387
+OK reversion conserva identidad y tareas
+[15:43:39] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled; PULL sintetico sin avance=Running
+[15:43:39] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:43:41] Tareas pausadas: PULL sintetico activo, PULL sintetico sin avance
+[15:44:46] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 66 s
+[15:44:47] ABORTADA SIN CAMBIOS: PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit) (tareas restituidas)
+PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit)
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 138 
+Carácter: 74
++ ... Progreso) { throw "PULL sin progreso durante $MinutosSinProgreso min: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PULL sin progre...s desde el kit):String) [], RuntimeException
+    + FullyQualifiedErrorId : PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no termina 
+   r procesos desde el kit)
+ 
+OK PULL sin avance: aborta sin cambios
+OK PULL sin avance: tareas restituidas
+[15:44:51] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:44:51] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:44:53] Tareas pausadas: PULL sintetico activo
+[15:44:53] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:44:53] Motor en c1a5959
+[15:44:54] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[15:44:54] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[15:44:54] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[15:44:54] Desktop en C4E48B9B (08f5c92)
+[15:44:55] INSTALADA: Motor c1a5959 verificado antes de Desktop C4E48B9B; tareas restituidas; Desktop permanece cerrado.
+OK tras abortar sin cambios se puede instalar
+[15:44:57] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:44:57] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:44:59] Tareas pausadas: PULL sintetico activo
+[15:44:59] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:00] Motor en c1a5959
+[15:45:00] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible ce969ed + 504A0387
+[15:45:01] Falla: recuperacion compatible completa (ce969ed + 504A0387), Desktop cerrado.
+PRUEBA: falla tras Motor
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 334 
+Carácter: 67
++ ... s_motor','fallar_recuperacion')) { throw 'PRUEBA: falla tras Motor' }
++                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla tras Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla tras Motor
+ 
+OK falla despues_motor: termina con error
+OK falla despues_motor: Desktop C4E48B9B nunca se instalo
+OK falla despues_motor: estado RECUPERADA
+OK falla despues_motor: queda base CASA + 504A0387 + 36B58BD4
+OK falla despues_motor: identidad intacta y PULL restituido
+[15:45:04] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:45:04] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:06] Tareas pausadas: PULL sintetico activo
+[15:45:06] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:06] Motor en c1a5959
+[15:45:07] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[15:45:07] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[15:45:07] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[15:45:07] FALLA: PRUEBA: compuerta del Motor -> recuperacion compatible ce969ed + 504A0387
+[15:45:08] Falla: recuperacion compatible completa (ce969ed + 504A0387), Desktop cerrado.
+PRUEBA: compuerta del Motor
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 336 
+Carácter: 44
++ ... aFalla -eq 'compuerta_motor') { throw 'PRUEBA: compuerta del Motor' }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: compuerta del Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: compuerta del Motor
+ 
+OK falla compuerta_motor: termina con error
+OK falla compuerta_motor: Desktop C4E48B9B nunca se instalo
+OK falla compuerta_motor: estado RECUPERADA
+OK falla compuerta_motor: queda base CASA + 504A0387 + 36B58BD4
+OK falla compuerta_motor: identidad intacta y PULL restituido
+[15:45:11] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:45:11] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:13] Tareas pausadas: PULL sintetico activo
+[15:45:13] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:13] Motor en c1a5959
+[15:45:14] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[15:45:14] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[15:45:14] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[15:45:14] Desktop en C4E48B9B (08f5c92)
+[15:45:14] FALLA: PRUEBA: falla tras Desktop -> recuperacion compatible ce969ed + 504A0387
+[15:45:16] Falla: recuperacion compatible completa (ce969ed + 504A0387), Desktop cerrado.
+PRUEBA: falla tras Desktop
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 343 
+Carácter: 41
++ ... ruebaFalla -eq 'despues_asar') { throw 'PRUEBA: falla tras Desktop' }
++                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla tras Desktop:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla tras Desktop
+ 
+OK falla despues_asar: termina con error
+OK falla despues_asar: estado RECUPERADA
+OK falla despues_asar: queda base CASA + 504A0387 + 36B58BD4
+OK falla despues_asar: identidad intacta y PULL restituido
+[15:45:19] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[15:45:19] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:21] Tareas pausadas: PULL sintetico activo
+[15:45:21] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[15:45:21] Motor en c1a5959
+[15:45:21] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible ce969ed + 504A0387
+[15:45:22] RECUPERACION FALLIDA: Desktop cerrado; se intento mantener PULL pausado.
+PRUEBA: falla de recuperacion
+En C:\Atlas\pruebas\consolidada-rutas-20261211\kit\scripts\migracion_p0\consolidada_rutas_20261211\actualizar.ps1: 98 
+Carácter: 66
++ ... on','fallar_recuperacion')) { throw 'PRUEBA: falla de recuperacion' }
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla de recuperacion:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla de recuperacion
+ 
+OK falla fallar_recuperacion: termina con error
+OK recuperacion fallida queda registrada
+OK recuperacion fallida mantiene PULL pausado
+[15:45:25] Recuperacion compatible completa (ce969ed + 504A0387); Desktop permanece cerrado.
+OK reintento de recuperacion
+OK falla fallar_recuperacion: queda base CASA + 504A0387 + 36B58BD4
+OK falla fallar_recuperacion: identidad intacta y PULL restituido
+OK instalacion real intacta (asar y consulta_python)
+TODO OK: 45 comprobaciones. Resultado: C:\Atlas\pruebas\consolidada-rutas-20261211\validar\resultado.json

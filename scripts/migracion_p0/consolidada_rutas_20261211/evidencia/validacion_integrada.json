@@ -1,0 +1,653 @@
+{
+ "antes": {
+  "guias_sin_ruta": [
+   "463990",
+   "464170",
+   "464653",
+   "464699",
+   "464746",
+   "472096",
+   "472339",
+   "472453",
+   "472541",
+   "472647",
+   "472648",
+   "473149",
+   "473187",
+   "473324",
+   "473424",
+   "473425",
+   "473444",
+   "473545",
+   "473638",
+   "473880",
+   "474064",
+   "474172",
+   "474382",
+   "474798",
+   "474993",
+   "475208",
+   "475209",
+   "475413",
+   "475523",
+   "475542",
+   "475603",
+   "475691",
+   "475723",
+   "475724",
+   "481131",
+   "482133",
+   "482179",
+   "482263",
+   "482264",
+   "482461",
+   "482492",
+   "482493",
+   "482511",
+   "482553",
+   "482580",
+   "482583",
+   "482634",
+   "482661",
+   "482722",
+   "482726",
+   "482813",
+   "482850",
+   "483251",
+   "483277",
+   "483298",
+   "483315",
+   "483407",
+   "483547",
+   "483668",
+   "483675",
+   "483907",
+   "483931",
+   "484015",
+   "484016",
+   "484099",
+   "484175",
+   "484237",
+   "484396",
+   "484649",
+   "484834",
+   "484835",
+   "484902",
+   "485038",
+   "485208",
+   "485242",
+   "485469",
+   "488503",
+   "492251",
+   "492252",
+   "492263",
+   "492295",
+   "492296",
+   "492300",
+   "492420",
+   "492485",
+   "492926",
+   "493358",
+   "493359",
+   "493364",
+   "493365",
+   "493368",
+   "82187",
+   "83277",
+   "83407"
+  ],
+  "n_guias_sin_ruta": 94,
+  "reporte": "reportes/vigentes/reporte_desktop_reconciliado_v26_20261211_120827_328710",
+  "viajes": 798,
+  "viajes_estado": {
+   "INCOMPLETO_TECNICO": 103,
+   "CONFIRMADO": 689,
+   "REQUIERE_REVISION": 6
+  },
+  "viajes_sin_ruta": 79,
+  "cola_tecnica": 64,
+  "cola_por_espera": {
+   "ESPERANDO_EVIDENCIA_NUEVA": 57,
+   "ESPERANDO_COOLDOWN": 7
+  }
+ },
+ "despues": {
+  "guias_sin_ruta": [
+   "463990",
+   "464170",
+   "464653",
+   "464699",
+   "464746",
+   "472096",
+   "472339",
+   "472453",
+   "472541",
+   "472647",
+   "472648",
+   "473149",
+   "473187",
+   "473324",
+   "473424",
+   "473425",
+   "473444",
+   "473545",
+   "473638",
+   "473880",
+   "474064",
+   "474172",
+   "474382",
+   "474798",
+   "474993",
+   "475208",
+   "475209",
+   "475413",
+   "475523",
+   "475603",
+   "475691",
+   "475723",
+   "475724",
+   "481131",
+   "482133",
+   "482179",
+   "482263",
+   "482264",
+   "482461",
+   "482492",
+   "482493",
+   "482511",
+   "482553",
+   "482580",
+   "482634",
+   "482661",
+   "482722",
+   "482726",
+   "482813",
+   "482850",
+   "483251",
+   "483277",
+   "483298",
+   "483315",
+   "483675",
+   "483907",
+   "483931",
+   "484015",
+   "484016",
+   "484099",
+   "484175",
+   "484237",
+   "484396",
+   "484649",
+   "484834",
+   "484835",
+   "485038",
+   "485208",
+   "485242",
+   "485469",
+   "488503",
+   "492295",
+   "492296",
+   "492926",
+   "493358",
+   "493359",
+   "493364",
+   "493365",
+   "82187",
+   "83277",
+   "83407"
+  ],
+  "n_guias_sin_ruta": 81,
+  "reporte": "reportes/vigentes/reporte_desktop_reconciliado_v26_20261211_183200_632249",
+  "viajes": 798,
+  "viajes_estado": {
+   "REQUIERE_REVISION": 26,
+   "CONFIRMADO": 697,
+   "INCOMPLETO_TECNICO": 75
+  },
+  "viajes_sin_ruta": 68,
+  "cola_tecnica": 37,
+  "cola_por_espera": {
+   "ESPERANDO_EVIDENCIA_NUEVA": 37
+  }
+ },
+ "final": {
+  "guias_sin_ruta": [
+   "463990",
+   "464170",
+   "464653",
+   "464699",
+   "464746",
+   "472096",
+   "472339",
+   "472453",
+   "472541",
+   "472647",
+   "472648",
+   "473149",
+   "473187",
+   "473324",
+   "473424",
+   "473425",
+   "473444",
+   "473545",
+   "473638",
+   "473880",
+   "474064",
+   "474172",
+   "474382",
+   "474798",
+   "474993",
+   "475208",
+   "475209",
+   "475413",
+   "475523",
+   "475603",
+   "475691",
+   "475723",
+   "475724",
+   "481131",
+   "482133",
+   "482179",
+   "482263",
+   "482264",
+   "482461",
+   "482492",
+   "482493",
+   "482511",
+   "482553",
+   "482580",
+   "482634",
+   "482661",
+   "482722",
+   "482726",
+   "482813",
+   "482850",
+   "483251",
+   "483277",
+   "483298",
+   "483315",
+   "483675",
+   "483907",
+   "483931",
+   "484015",
+   "484016",
+   "484099",
+   "484175",
+   "484237",
+   "484396",
+   "484649",
+   "484834",
+   "484835",
+   "485038",
+   "485208",
+   "485242",
+   "485469",
+   "488503",
+   "492295",
+   "492296",
+   "492926",
+   "493364",
+   "493365",
+   "82187",
+   "83277",
+   "83407"
+  ],
+  "n_guias_sin_ruta": 79,
+  "reporte": "reportes/vigentes/reporte_desktop_reconciliado_v26_20261211_183810_265446",
+  "viajes": 798,
+  "viajes_estado": {
+   "REQUIERE_REVISION": 25,
+   "CONFIRMADO": 698,
+   "INCOMPLETO_TECNICO": 75
+  },
+  "viajes_sin_ruta": 67,
+  "cola_tecnica": 37,
+  "cola_por_espera": {
+   "ESPERANDO_EVIDENCIA_NUEVA": 37
+  }
+ },
+ "pasada1": {
+  "version": 1,
+  "en": "2026-12-11T18:32:00.632249+00:00",
+  "destino_humano": {
+   "recalculadas": [
+    {
+     "numero_guia": "483668",
+     "archivo": "mobile/145d59fa-3d93-4353-9392-13fec29e2bfe/original.jpg",
+     "distancia_km": "37.546099999999996",
+     "decision_destino_id": "ACCION_OPERACIONAL:8472daeb0cfb4100868291ea619fe84f"
+    },
+    {
+     "numero_guia": "483407",
+     "archivo": "483407.jpeg",
+     "distancia_km": "29.7878",
+     "decision_destino_id": "ACCION_OPERACIONAL:a840f080927d41d4a47eb1c20b1556dd"
+    },
+    {
+     "numero_guia": "492263",
+     "archivo": "mobile/a9cc50f4-dafc-4252-a475-9749657c8deb/original.jpg",
+     "distancia_km": "30.7273",
+     "decision_destino_id": "ACCION_OPERACIONAL:bf9da9b69e6c4fdf92d631e5d156339c"
+    },
+    {
+     "numero_guia": "492251",
+     "archivo": "492251.jpeg",
+     "distancia_km": "8.523100000000001",
+     "decision_destino_id": "ACCION_OPERACIONAL:d7eb020586fa4636b497a942168eea74"
+    },
+    {
+     "numero_guia": "492252",
+     "archivo": "492252.jpeg",
+     "distancia_km": "8.523100000000001",
+     "decision_destino_id": "ACCION_OPERACIONAL:477cd3f16c62430993df957257f1975c"
+    },
+    {
+     "numero_guia": "492300",
+     "archivo": "mobile/cf12a881-93a9-4824-8373-9581fddd8547/original.jpg",
+     "distancia_km": "34.3572",
+     "decision_destino_id": "ACCION_OPERACIONAL:83751c88c36940b58521308969f19240"
+    },
+    {
+     "numero_guia": "492485",
+     "archivo": "492485.jpeg",
+     "distancia_km": "8.523100000000001",
+     "decision_destino_id": "ACCION_OPERACIONAL:8ec2da140bff4298978cf77980196594"
+    },
+    {
+     "numero_guia": "493368",
+     "archivo": "mobile/f8da73be-52d0-46fd-863a-9ac25690082f/original.jpg",
+     "distancia_km": "34.3572",
+     "decision_destino_id": "ACCION_OPERACIONAL:38fd9a7030884e17a1c07312a96165cc"
+    }
+   ],
+   "fallidas": [
+    {
+     "numero_guia": "464699",
+     "archivo": "464699.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "464746",
+     "archivo": "464746.jpeg",
+     "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA"
+    },
+    {
+     "numero_guia": "464653",
+     "archivo": "464653.jpeg",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(3)"
+    },
+    {
+     "numero_guia": "472541",
+     "archivo": "472541.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "463990",
+     "archivo": "[MBT] Toledo Guía nro 463990 firmada estadia.pdf::pagina=0001",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(5)"
+    },
+    {
+     "numero_guia": "484834",
+     "archivo": "484834.jpeg",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+    },
+    {
+     "numero_guia": "485038",
+     "archivo": "485038.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "482492",
+     "archivo": "Guia_482492.pdf::pagina=0001",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(4)"
+    },
+    {
+     "numero_guia": "482493",
+     "archivo": "Guia_482493.pdf::pagina=0001",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(4)"
+    },
+    {
+     "numero_guia": "488503",
+     "archivo": "488503.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "492295",
+     "archivo": "mobile/49bfa2fd-4013-4da2-b1fa-2e1621b970bc/original.jpg",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+    },
+    {
+     "numero_guia": "492296",
+     "archivo": "mobile/c80267f1-3d15-4340-bdd0-8f2bd461e7b7/original.jpg",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+    }
+   ],
+   "abstenciones": [
+    {
+     "numero_guia": "473425",
+     "archivo": "473425.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "484396",
+     "archivo": "mobile/5de6b068-d394-4a9a-a479-61002f310597/original.jpg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "485208",
+     "archivo": "485208.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485242",
+     "archivo": "485242.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485469",
+     "archivo": "485469.jpeg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "492926",
+     "archivo": "mobile/be6e48b6-5147-4bc2-9ed8-52d18c4356a1/original.jpg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "493364",
+     "archivo": "mobile/393e8c16-0c95-40fe-a4e3-9a34f450ac99/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493365",
+     "archivo": "mobile/680f34d1-ded3-4ba6-a200-bdb75bfd6571/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    }
+   ],
+   "guias_actualizadas": [
+    "464699",
+    "464746",
+    "464653",
+    "472541",
+    "463990",
+    "483668",
+    "483407",
+    "484834",
+    "485038",
+    "482492",
+    "482493",
+    "488503",
+    "492263",
+    "492251",
+    "492252",
+    "492300",
+    "492295",
+    "492296",
+    "492485",
+    "493368"
+   ],
+   "omitidas_por_limite": 2
+  },
+  "tecnicas_reintentadas": [
+   "472096",
+   "472339",
+   "473638",
+   "475542",
+   "475603",
+   "482263",
+   "482583",
+   "483277",
+   "483547",
+   "484835",
+   "484902",
+   "492420",
+   "83277",
+   "83407"
+  ],
+  "tecnicas_omitidas_por_limite": 0,
+  "reconciliacion": {
+   "reconciliado": true,
+   "motivo": null,
+   "version": 26
+  }
+ },
+ "duracion1_s": 69.383974,
+ "pasada2": {
+  "version": 1,
+  "en": "2026-12-11T18:38:10.265446+00:00",
+  "destino_humano": {
+   "recalculadas": [
+    {
+     "numero_guia": "493358",
+     "archivo": "493358.jpeg",
+     "distancia_km": "34.3572",
+     "decision_destino_id": "ACCION_OPERACIONAL:de9d54971e3c4308bd763e76855b7b49"
+    },
+    {
+     "numero_guia": "493359",
+     "archivo": "493359.jpeg",
+     "distancia_km": "34.3572",
+     "decision_destino_id": "ACCION_OPERACIONAL:de01f7e9ee614e009b8f5f9e8ab90a28"
+    }
+   ],
+   "fallidas": [],
+   "abstenciones": [
+    {
+     "numero_guia": "473425",
+     "archivo": "473425.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "484396",
+     "archivo": "mobile/5de6b068-d394-4a9a-a479-61002f310597/original.jpg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "485208",
+     "archivo": "485208.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485242",
+     "archivo": "485242.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485469",
+     "archivo": "485469.jpeg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "492926",
+     "archivo": "mobile/be6e48b6-5147-4bc2-9ed8-52d18c4356a1/original.jpg",
+     "motivo": "DESTINO_CATALOGO_CONTRADICTORIO"
+    },
+    {
+     "numero_guia": "493364",
+     "archivo": "mobile/393e8c16-0c95-40fe-a4e3-9a34f450ac99/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493365",
+     "archivo": "mobile/680f34d1-ded3-4ba6-a200-bdb75bfd6571/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    }
+   ],
+   "guias_actualizadas": [
+    "493358",
+    "493359"
+   ],
+   "omitidas_por_limite": 0
+  },
+  "tecnicas_reintentadas": [],
+  "tecnicas_omitidas_por_limite": 0,
+  "reconciliacion": {
+   "reconciliado": true,
+   "motivo": null,
+   "version": 26
+  }
+ },
+ "duracion2_s": 40.174518,
+ "guias_recuperadas": [
+  "475542",
+  "482583",
+  "483407",
+  "483547",
+  "483668",
+  "484902",
+  "492251",
+  "492252",
+  "492263",
+  "492300",
+  "492420",
+  "492485",
+  "493368"
+ ],
+ "guias_nuevas_sin_ruta": [],
+ "viajes_km_cambiados": {
+  "73758f63-7687-50a3-9822-ddc6f9c38c92": [
+   "",
+   "8.523100000000001"
+  ],
+  "6d58b775-c9eb-52c7-9e6b-c513f8710ce4": [
+   "",
+   "8.523100000000001"
+  ],
+  "fe4a5ec4-a74a-5116-bc14-eb74cce64058": [
+   "",
+   "37.546099999999996"
+  ],
+  "dff109ef-d057-5fab-b0b8-ad357ff40a02": [
+   "",
+   "30.7273"
+  ],
+  "07afeca8-3659-55f0-aa4b-9ba130619ba9": [
+   "",
+   "34.3572"
+  ],
+  "cc2132c6-2771-5995-a054-2f50f1c767d8": [
+   "",
+   "34.3572"
+  ],
+  "2271f962-7d72-59ef-a102-d3943ad1473b": [
+   "",
+   "29.7878"
+  ],
+  "5a290cd3-cb7e-5615-83d7-0cca76d35c93": [
+   "",
+   "13.178799999999999"
+  ],
+  "9706f020-9328-5438-8890-d36d2740fdb7": [
+   "",
+   "15.9161"
+  ],
+  "85d1624c-97c2-5330-bed1-c5bf1ea0e58e": [
+   "",
+   "29.7878"
+  ],
+  "c7fe4399-f861-50d1-ba2d-0b7326845e12": [
+   "",
+   "29.7878"
+  ]
+ },
+ "raiz_real_intacta": true
+}
