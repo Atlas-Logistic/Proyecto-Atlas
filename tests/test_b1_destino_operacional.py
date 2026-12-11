@@ -344,7 +344,11 @@ def test_ruta_que_contradice_la_comuna_queda_pendiente(entorno, monkeypatch):
     b1 = OperadorB1(entorno["raiz"], usuario="JAVIER")
     assert b1.atender("d", ORDEN)["estado"] == "PREVIEW_PENDIENTE"
     e = b1.atender("d", "si")
-    assert e["estado"] == "EJECUTADA" and "pendiente" in e["mensaje"], e
+    # Desde 9e55071 la respuesta dice la causa concreta en vez de «pendiente»:
+    # ruta no calculada, comuna contradictoria y viaje sin km.
+    assert e["estado"] == "EJECUTADA", e
+    assert "la ruta no se pudo calcular" in e["mensaje"] and "RENCA" in e["mensaje"], e
+    assert "sin km" in e["mensaje"], e
     ledger = json.loads((entorno["actual"] / "decisiones_aplicadas.json").read_text(encoding="utf-8"))
     vista = proyectar_destino(_filas(entorno)[0], ledger)
     assert vista["direccion_entrega"] == "GALVARINO 8501"
