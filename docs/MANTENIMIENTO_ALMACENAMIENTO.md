@@ -130,4 +130,4 @@ Lo que se conserva:
 - 31 worktrees sucios, sin push o bloqueados;
 - los `pip-unpack-*` de `%TEMP%`, con 1,8 días (< 2).
 
-El sobrante en G: (1,12 GB) y las 33 instantáneas del disco (51,4 GB) se informan, pero no se tocan.
+El sobrante en G: (1,12 GB) y las 36 carpetas `Atlas-respaldo-*` del disco (51,4 GB) se informan, pero no se tocan.
