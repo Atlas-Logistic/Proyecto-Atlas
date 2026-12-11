@@ -1163,7 +1163,8 @@ def _aplicar_obra_consolidar_duplicada(ctx: _Contexto, p: dict, plan: Plan, acto
 
 def _plan_destino_consolidar_duplicado(ctx: _Contexto, p: dict) -> Plan:
     from atlas_core.catalogo_destinos import (
-        ErrorCatalogoDestinos, destino_consolidado_en, motivo_destinos_no_consolidables,
+        MOTIVOS_RESOLUBLES_POR_ELECCION, ErrorCatalogoDestinos, destino_consolidado_en, distancia_entre_destinos_m,
+        motivo_destinos_no_consolidables,
     )
     catalogo = ctx.catalogo_destinos()
     try:
@@ -1175,7 +1176,10 @@ def _plan_destino_consolidar_duplicado(ctx: _Contexto, p: dict) -> Plan:
     motivo = "" if ya_consolidado else motivo_destinos_no_consolidables(canonico, duplicado)
     if motivo in {"MISMO_DESTINO", "CANONICO_NO_CONFIRMADO_ACTIVO", "DUPLICADO_NO_ACTIVO"}:
         raise ErrorAccionOperacional("PRECONDICION_FALLIDA", f"destinos no consolidables: {motivo}")
-    if motivo:
+    # Misma calle, número y comuna con puntos distintos: sólo la ubicación
+    # elegida explícitamente por una persona la resuelve (nunca el Motor).
+    elegida = p.get("ubicacion_elegida") is True and motivo in MOTIVOS_RESOLUBLES_POR_ELECCION
+    if motivo and not elegida:
         raise ErrorAccionOperacional("AMBIGUEDAD_REQUIERE_HUMANO",
                                      f"no está acreditado que sean el mismo punto físico: {motivo}")
     ids = {canonico.destino_id, duplicado.destino_id}
@@ -1215,8 +1219,15 @@ def _plan_destino_consolidar_duplicado(ctx: _Contexto, p: dict) -> Plan:
             "las resoluciones vigentes dejan de verlo como alternativa.",
             "Una dirección idéntica a la del duplicado se reutiliza en el destino canónico: nunca se recrea.",
             "No recalcula rutas ni modifica el dataset documental.",
+            *([f"Ubicación elegida por la persona: se conserva el punto del destino canónico "
+               f"({canonico.latitud}, {canonico.longitud}); el punto del duplicado ({duplicado.latitud}, "
+               f"{duplicado.longitud}"
+               + (f", a {distancia_entre_destinos_m(canonico, duplicado):.0f} m"
+                  if distancia_entre_destinos_m(canonico, duplicado) is not None else "")
+               + ") queda sólo como historial."] if elegida else []),
         ],
         revalidaciones=["RECONCILIAR_BANDEJA_SIN_OCR"], archivos=("destinos_maestros", "bandeja"),
+        datos={"ubicacion_elegida": elegida},
     )
 
 
@@ -1225,6 +1236,7 @@ def _aplicar_destino_consolidar_duplicado(ctx: _Contexto, p: dict, plan: Plan, a
         str(p["destino_canonico_id"]), str(p["destino_duplicado_id"]),
         actor=f"{actor}/{ctx.confirmado_por}",
         referencia=f"ACCION_OPERACIONAL:{ctx.token}" + (f" {p['referencia']}" if p.get("referencia") else ""),
+        ubicacion_elegida=bool((plan.datos or {}).get("ubicacion_elegida")),
     )
     return {"despues": {"destino_canonico_id": resultado["canonico"].destino_id,
                         "destino_duplicado_id": resultado["duplicado"].destino_id,
@@ -2534,9 +2546,16 @@ def _plan_documento_destino_operacional(ctx: _Contexto, p: dict) -> Plan:
                          "numero_transporte": _transporte(fila), "campo": "DESTINO_OPERACIONAL"},
                 valor_actual=anterior, valor_propuesto=propuesto,
                 estado_base={"fila": fila, "destino_actual": anterior},
-                sin_cambios=anterior == propuesto,
+                # «recalcular_ruta» (destinos duplicados B1, 11/12/2026): la
+                # misma dirección confirmada se vuelve a fijar para recalcular
+                # su ruta hacia la ubicación vigente; la decisión anterior
+                # queda en el ledger como historial.
+                sin_cambios=anterior == propuesto and p.get("recalcular_ruta") is not True,
                 afectados={"guias": [guia], "total_guias": 1},
                 consecuencias=["Solo cambia el destino operacional de esta guia.",
+                               *(["Se vuelve a fijar la misma dirección para recalcular la ruta hacia la ubicación "
+                                  "vigente del destino; la decisión anterior queda en el historial."]
+                                 if anterior == propuesto and p.get("recalcular_ruta") is True else []),
                                ("La ruta histórica se conserva y requiere comprobación para la nueva dirección." if p.get("conservar_estado") else "La ruta anterior se descarta; al confirmar se recalcula para esta direccion y, si no es valida, queda pendiente."),
                                "El documento original, el OCR y las demas guias no se modifican."],
                 archivos=("ledger_decisiones", "bandeja"),
@@ -4218,7 +4237,8 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      escritor_global=True),
     DefinicionAccion("DESTINO_CONSOLIDAR_DUPLICADO", OPERACIONAL_REVERSIBLE,
                      "Conserva un destino CONFIRMADO e inactiva un duplicado del mismo punto físico (sin borrar historial).",
-                     {"destino_canonico_id": _P("id", True), "destino_duplicado_id": _P("id", True), "referencia": _REF},
+                     {"destino_canonico_id": _P("id", True), "destino_duplicado_id": _P("id", True),
+                      "ubicacion_elegida": _P("bool"), "referencia": _REF},
                      _plan_destino_consolidar_duplicado, _aplicar_destino_consolidar_duplicado,
                      escritor_global=True),
     DefinicionAccion("DESTINO_REGISTRAR", OPERACIONAL_REVERSIBLE, "Registra (o reutiliza y confirma) un destino global.",
@@ -4260,7 +4280,8 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      _plan_documento_corregir_chofer, _aplicar_documento_corregir_chofer),
     DefinicionAccion("DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL", OPERACIONAL_REVERSIBLE,
                      "Fija el destino operacional de una guia sin alterar su documento.",
-                     {"numero_guia": _P("texto", True, max_largo=20), "conservar_estado": _P("bool"), "direccion": _P("texto", max_largo=200),
+                     {"numero_guia": _P("texto", True, max_largo=20), "conservar_estado": _P("bool"),
+                      "recalcular_ruta": _P("bool"), "direccion": _P("texto", max_largo=200),
                       "comuna": _P("texto", True, max_largo=80),
                       "archivo": _P("archivo_documento", max_largo=260), "referencia": _REF},
                      _plan_documento_destino_operacional, _aplicar_documento_destino_operacional),

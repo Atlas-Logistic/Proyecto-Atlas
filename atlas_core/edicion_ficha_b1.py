@@ -497,6 +497,16 @@ def _rutas_pendientes_del_lote(operador, items, resultados, tokens) -> list[tupl
     return salida
 
 
+def _fila_resultado(item: dict) -> list[str]:
+    """Guía, campo, valor anterior y nuevo de un ítem del lote. Los ítems de
+    catálogo (destinos duplicados) traen su propia etiqueta y valores legibles."""
+    if item.get("etiqueta"):
+        return [item["guia"] or item.get("detalle", ""), item["etiqueta"],
+                item.get("visible_antes") or item["antes"] or "(sin dato)", item.get("visible_despues") or item["despues"]]
+    return [item["guia"], " + ".join(CAMPOS_EDITABLES[c] for c in item["campos"]),
+            item["antes"] or "(sin dato)", item["despues"]]
+
+
 def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
     """Todo o nada (P0 atomicidad B1): el lote se ejecuta y valida completo en
     una copia aislada y se publica en un solo punto de confirmación (ver
@@ -566,9 +576,7 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
                     "resultado": {"aplicados": None, "tiempos_s": tiempos},
                     "tablas": [{"tipo": "ficha_lote_resultado", "resumen": "",
                                 "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"],
-                                "filas": [[i["guia"], " + ".join(CAMPOS_EDITABLES[c] for c in i["campos"]),
-                                           i["antes"] or "(sin dato)", i["despues"], "Sin confirmar (todo o nada)"]
-                                          for i in items]}],
+                                "filas": [[*_fila_resultado(i), "Sin confirmar (todo o nada)"] for i in items]}],
                     "mensaje": f"{detenido}."}
     except Exception as error:  # noqa: BLE001 -- antes del punto de confirmación: nada aplicado
         if transaccion.publicada:
@@ -584,7 +592,6 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
     operador._fijar_pendiente(estado, conversacion_id, None)
     resultados = []
     for posicion, item in enumerate(items):
-        etiqueta = " + ".join(CAMPOS_EDITABLES[c] for c in item["campos"])
         if detenido is None:
             texto = filas[posicion]
         elif indice is not None and posicion == indice:
@@ -593,7 +600,7 @@ def confirmar_lote(operador, estado: dict, conversacion_id: str, pendiente: dict
             texto = "No aplicado (lote detenido)"
         else:
             texto = "No aplicado (el lote se revirtió completo)"
-        resultados.append([item["guia"], etiqueta, item["antes"] or "(sin dato)", item["despues"], texto])
+        resultados.append([*_fila_resultado(item), texto])
     tabla = [{"tipo": "ficha_lote_resultado", "resumen": "",
               "columnas": ["Guía", "Campo", "Valor anterior", "Valor nuevo", "Resultado"], "filas": resultados}]
     if detenido is None:

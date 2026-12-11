@@ -541,6 +541,17 @@ def _distancia_metros(a, b) -> float:
 
 
 DISTANCIA_MAXIMA_DESTINOS_EQUIVALENTES_M = 150.0
+# Motivos de `motivo_destinos_no_consolidables` que sólo una persona puede
+# resolver eligiendo la ubicación (misma calle, número y comuna).
+MOTIVOS_RESOLUBLES_POR_ELECCION = frozenset({"COORDENADAS_DISTANTES", "SIN_COORDENADAS"})
+
+
+def distancia_entre_destinos_m(a, b) -> float | None:
+    """Metros entre las coordenadas de dos destinos; None si falta alguna."""
+    try:
+        return _distancia_metros((float(a.latitud), float(a.longitud)), (float(b.latitud), float(b.longitud)))
+    except (TypeError, ValueError):
+        return None
 
 
 def consolidar_destinos_equivalentes(destinos: Iterable) -> list:
@@ -1333,9 +1344,14 @@ class CatalogoDestinos:
             "COORDENADA_CANONICA_CONFIRMADA "
             f"actor={actor}; referencia={referencia}; fuente_previa={actual.fuente}"
         )
+        if actual.latitud is not None and actual.longitud is not None:
+            nota += f"; coordenada_previa={actual.latitud},{actual.longitud}"
+        # El historial del destino (confirmaciones, aclaraciones, reversiones)
+        # se conserva: la nota se agrega, nunca reemplaza la observación.
+        previa = str(actual.observacion or "").strip()
         return self.editar(
             destino_id, modificacion_manual=True, latitud=latitud, longitud=longitud,
-            fuente="COORDENADA_CANONICA_CONFIRMADA", observacion=nota,
+            fuente="COORDENADA_CANONICA_CONFIRMADA", observacion=f"{previa} | {nota}" if previa else nota,
         )
 
     def promover_coordenada_canonica_evidencia_fuerte(
@@ -1408,6 +1424,7 @@ class CatalogoDestinos:
 
     def consolidar_destino_duplicado(
         self, canonico_id: str, duplicado_id: str, *, actor: str, referencia: str,
+        ubicacion_elegida: bool = False,
     ) -> dict[str, object]:
         """Retira un duplicado del MISMO punto físico hacia su identidad canónica.
 
@@ -1416,7 +1433,16 @@ class CatalogoDestinos:
         la referencia y la vigencia previa. El canónico no se modifica. Las
         relaciones obra-destino, decisiones y métricas que citan el ID
         histórico siguen intactas (las lecturas de destinos vigentes ya omiten
-        los inactivos). Idempotente para la misma pareja."""
+        los inactivos). Idempotente para la misma pareja.
+
+        ``ubicacion_elegida`` (P0 11/12/2026, SANTA ISABEL 585 / GALVARINO
+        8501): la MISMA dirección (calle, número y comuna) registrada con
+        dos puntos a más de 150 m, o uno sin coordenada, no es ambigüedad
+        que el Motor pueda resolver; sólo una persona que elige la ubicación
+        correcta la resuelve. Con esa elección explícita se admiten SÓLO
+        esos dos motivos (`MOTIVOS_RESOLUBLES_POR_ELECCION`); otra calle,
+        número o comuna sigue siendo un destino distinto. El duplicado
+        conserva su coordenada y la nota registra la distancia."""
         actor = _obligatorio(actor, "actor")
         referencia = _obligatorio(referencia, "referencia")
         with bloqueo_sesion(self.ruta.parent, NOMBRE_LOCK_CATALOGO_DESTINOS):
@@ -1427,11 +1453,16 @@ class CatalogoDestinos:
             if destino_consolidado_en(duplicado) == canonico.destino_id:
                 return {"canonico": canonico, "duplicado": duplicado, "idempotente": True}
             motivo = motivo_destinos_no_consolidables(canonico, duplicado)
-            if motivo:
+            if motivo and not (ubicacion_elegida and motivo in MOTIVOS_RESOLUBLES_POR_ELECCION):
                 raise ErrorCatalogoDestinos(f"destinos no consolidables: {motivo}")
             nota = (f"{MARCA_CONSOLIDACION_DESTINO}: identidad canónica {canonico.destino_id}; "
                     f"vigencia previa {duplicado.estado_vigencia}; comuna registrada {duplicado.comuna}; "
                     f"actor={actor}; referencia={referencia}; ID histórico preservado.")
+            if motivo:
+                distancia = distancia_entre_destinos_m(canonico, duplicado)
+                nota += (f" Ubicación elegida por persona ({motivo}): coordenada retirada "
+                         f"{duplicado.latitud},{duplicado.longitud}"
+                         + (f" a {distancia:.0f} m del canónico." if distancia is not None else "."))
             previa = str(duplicado.observacion or "").strip()
             retirado = replace(
                 duplicado,

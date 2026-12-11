@@ -2635,6 +2635,14 @@ class OperadorB1:
             self.capa._ctx.sin_bloqueo = False
 
     def _consultar(self, texto: str, *, derivar_operacionales: bool = False) -> dict:
+        from atlas_core import destinos_duplicados_b1 as duplicados
+        if duplicados.interpretar_eleccion(texto) is not None:
+            # Elegir la ubicación de un destino duplicado siempre prepara una propuesta.
+            return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
+                    {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
+        mencion_duplicado = duplicados.interpretar_consulta(texto)
+        if mencion_duplicado is not None:
+            return duplicados.responder_consulta(self.capa._ctx, mencion_duplicado)
         from atlas_core.consulta_revisiones_b1 import consultar_revisiones
         respuesta_revision = consultar_revisiones(self.capa._ctx, texto)
         if respuesta_revision is not None:
@@ -2692,6 +2700,10 @@ class OperadorB1:
     def atender(self, conversacion_id: str, texto: str) -> dict:
         if not _ID.fullmatch(str(conversacion_id or "")):
             return {"estado": "RECHAZADA", "mensaje": "conversación inválida"}
+        from atlas_core import destinos_duplicados_b1 as duplicados
+        mencion_duplicado = duplicados.interpretar_consulta(texto)
+        if mencion_duplicado is not None:
+            return duplicados.responder_consulta(self.capa._ctx, mencion_duplicado)  # solo lectura
         from atlas_core.consulta_revisiones_b1 import consultar_revisiones
         respuesta_revision = consultar_revisiones(self.capa._ctx, texto)
         if respuesta_revision is not None:
@@ -2742,6 +2754,12 @@ class OperadorB1:
                 registro = self._registro_obra_ofrecida(estado, conversacion_id, decision_id, texto, oferta_obra)
                 if registro is not None:
                     return registro
+                eleccion_duplicado = duplicados.interpretar_eleccion(texto)
+                if eleccion_duplicado is not None and not decision_id:
+                    self._olvidar_investigacion(estado, conversacion_id)
+                    self._fijar_pendiente(estado, conversacion_id, None)
+                    return duplicados.proponer(self, estado, conversacion_id, *eleccion_duplicado, texto,
+                                               actor=ACTOR_B1, origen=ORIGEN_B1)
                 if decision_id:
                     return self._instruccion_revision(estado, conversacion_id, decision_id, texto)
                 destino_alcance = self._instruccion_destino_alcance(estado, conversacion_id, texto)
@@ -3973,6 +3991,12 @@ class OperadorB1:
             return {"estado": "SIN_PREVIEW_PENDIENTE", "aplicado": False, "mensaje": MENSAJE_SIN_PREVIEW}
         if pendiente.get("accion") == ACCION_CHOFER_OPERACIONAL:
             return self._confirmar_chofer_operacional(estado, conversacion_id, pendiente, discrepancia_rut)
+        if pendiente.get("accion") == "FICHA_EDITAR" and pendiente.get("tipo") == "DESTINO_DUPLICADO":
+            if discrepancia_rut:
+                return {"estado": "ACLARACION_REQUERIDA", "candidatos": [],
+                        "mensaje": "La propuesta de destino no tiene una discrepancia de RUT que confirmar; responde «sí» o «no»."}
+            from atlas_core.destinos_duplicados_b1 import confirmar as confirmar_duplicado
+            return confirmar_duplicado(self, estado, conversacion_id, pendiente, actor=ACTOR_B1, origen=ORIGEN_B1)
         if pendiente.get("accion") == "FICHA_EDITAR":
             if discrepancia_rut:
                 return {"estado": "ACLARACION_REQUERIDA", "candidatos": [],
