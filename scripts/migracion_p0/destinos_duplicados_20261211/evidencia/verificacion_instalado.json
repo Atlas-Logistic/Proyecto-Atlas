@@ -1,0 +1,167 @@
+{
+  "fecha": "2026-12-11T23:27:35.569Z",
+  "url": "atlas_viajes.html",
+  "titulo": "Atlas — Registro de viajes",
+  "viajes": 799,
+  "soloConsulta": false,
+  "empresa": "MBT",
+  "b1": {
+    "ok": true,
+    "mensaje": "20 viajes con revisiones pendientes (23 revisiones pendientes; 799 viajes en el reporte vigente).",
+    "ms": 1076
+  },
+  "revision": {
+    "ok": true,
+    "decisiones": 23
+  },
+  "excel": {
+    "bytes": 105308,
+    "filas": 2,
+    "ms": 194
+  },
+  "accesoVisible": false,
+  "suspension": {
+    "pantalla": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan. ",
+    "pestanaOculta": true,
+    "existePestana": true,
+    "estado": "FUENTE_NO_DISPONIBLE",
+    "texto": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan.",
+    "b1": "Continúe con la consulta de viajes."
+  },
+  "rutas": {
+    "tarjetasRuta": 20,
+    "guias": [
+      "463990",
+      "464653",
+      "464699",
+      "464746",
+      "472541",
+      "473425",
+      "482492",
+      "482493",
+      "484396",
+      "484834",
+      "485038",
+      "485208",
+      "485242",
+      "485469",
+      "488503",
+      "492295",
+      "492296",
+      "492926",
+      "493364",
+      "493365"
+    ],
+    "instruccionesVisibles": 17,
+    "conBotones": 0,
+    "casos": 20,
+    "causaVisible": true,
+    "badge": "20"
+  },
+  "duplicados": {
+    "ms": 993,
+    "listado": {
+      "estado": "RESULTADO_LECTURA",
+      "mensaje": "12 direcciones están registradas más de una vez (misma calle, número y comuna). Para ver sus ubicaciones y guías escribe «destinos duplicados de <dirección>».",
+      "tablas": [
+        {
+          "tipo": "destinos_duplicados",
+          "filas": [
+            "COQUIMBO 15500 | Colina | 2 | 1 ubicaciones + sin coordenada",
+            "HELSINSKI 5810 LA REINA SANTIAGO | La Reina | 2 | 2 ubicaciones (hasta 17,4 km)",
+            "SANTA ISABEL 585 | Lampa | 2 | 2 ubicaciones (hasta 535 m)",
+            "PDTE. RIESCO 5903 | Las Condes | 2 | mismo punto",
+            "AV. SAN IGNACIO 591 | Padre Hurtado | 2 | mismo punto",
+            "GALVARINO 8501 | Quilicura | 2 | 2 ubicaciones (hasta 3,5 km)",
+            "LAUTARO 9202 | Quilicura | 2 | mismo punto",
+            "PEDRO RIVEROS 1411 | Quilicura | 2 | mismo punto",
+            "CAMINO LO RUIZ 2901 | Renca | 3 | mismo punto",
+            "CAMINO LO RUIZ 3099 | Renca | 2 | mismo punto",
+            "CARLOS VALDOVINOS 1553 | San Miguel | 2 | 1 ubicaciones + sin coordenada",
+            "VIA MORADA 6480 | Vitacura | 2 | 1 ubicaciones + sin coordenada"
+          ]
+        }
+      ]
+    },
+    "galvarino": {
+      "estado": "RESULTADO_LECTURA",
+      "mensaje": "GALVARINO 8501 (Quilicura) tiene 2 ubicaciones registradas a 3,5 km para la misma calle, número y comuna. Atlas no elige: indica la correcta con «la ubicación correcta de GALVARINO 8501 es la N». Antes de cambiar nada te mostraré la propuesta completa.",
+      "tablas": [
+        {
+          "tipo": "destino_duplicado_ubicaciones",
+          "filas": [
+            "Ubicación 1 | -33.342163, -70.700970 | «GALVARINO 8501» · confirmado · decisión humana en Revisión, 21/10/2026 · obra EBEMA SA | sin evidencia territorial INE |",
+            "Ubicación 2 | -33.370934, -70.716168 | «GALVARINO 8501, QUILICURA, CHILE» · pendiente · revertido a pendiente: sin evidencia de entrega, 26/07/2026 · obra EBEMA"
+          ]
+        },
+        {
+          "tipo": "destino_duplicado_guias",
+          "filas": [
+            "482597 | 13,18 km | ubicación 2 (mismos km desde la misma planta que la guía 483576) | decisión que cita el registro",
+            "483576 | 13,18 km | ubicación 2 | confirmado por persona",
+            "484096 | 13,18 km | ubicación 2 (mismos km desde la misma planta que la guía 483576) | decisión que cita el registro",
+            "484396 | sin km | ruta pendiente | confirmado por persona",
+            "485469 | sin km | ruta pendiente | confirmado por persona",
+            "492926 | sin km | ruta pendiente | confirmado por persona",
+            "493144 | 9,67 km | ubicación 1 | confirmado por persona",
+            "493145 | 9,67 km | ubicación 1 | confirmado por persona",
+            "93146 | 9,67 km | ubicación 1 | confirmado por persona"
+          ]
+        },
+        {
+          "tipo": "destino_duplicado_sin_ubicacion",
+          "filas": [
+            "13,18 km | 50 | ubicación 2 (mismos km desde la misma planta que la guía 483576) | 2484331, 464577, 472002, 472708, 473039, 473083, 474342, 474538 y 42 más",
+            "9,67 km | 2 | ubicación 1 (mismos km desde la misma planta que la guía 493144) | 484553, 493386",
+            "13,41 km | 1 | no se puede saber: no se modifica | 485304",
+            "14,11 km | 1 | no se puede saber: no se modifica | 493061"
+          ]
+        }
+      ]
+    },
+    "santaIsabel": {
+      "estado": "RESULTADO_LECTURA",
+      "mensaje": "SANTA ISABEL 585 (Lampa) tiene 2 ubicaciones registradas a 535 m para la misma calle, número y comuna. Atlas no elige: indica la correcta con «la ubicación correcta de SANTA ISABEL 585 es la N». Antes de cambiar nada te mostraré la propuesta completa.",
+      "tablas": [
+        {
+          "tipo": "destino_duplicado_ubicaciones",
+          "filas": [
+            "Ubicación 1 | -33.310665, -70.737609 | «SANTA ISABEL 585, LAMPA, CHILE» · confirmado · confirmación de destinos con evidencia documental, 26/07/2026 · obra ARMA",
+            "Ubicación 2 | -33.307635, -70.733135 | «SANTA ISABEL 585» · confirmado · decisión humana en Revisión, 21/10/2026 · obra ARMACERO MATCO SA | sin evidencia territ"
+          ]
+        },
+        {
+          "tipo": "destino_duplicado_guias",
+          "filas": [
+            "473425 | sin km | ruta pendiente | confirmado por persona",
+            "482458 | 24,78 km | punto no registrado; su decisión cita uno de estos registros | decisión que cita el registro",
+            "483474 | 6,50 km | ubicación 1 | confirmado por persona",
+            "483916 | 6,50 km | ubicación 1 | confirmado por persona",
+            "484436 | 5,06 km | ubicación 1 | confirmado por persona",
+            "484437 | 5,06 km | ubicación 1 | confirmado por persona",
+            "484655 | 5,06 km | ubicación 1 | confirmado por persona",
+            "485208 | sin km | ruta pendiente | confirmado por persona",
+            "485242 | sin km | ruta pendiente | confirmado por persona",
+            "492993 | 5,06 km | ubicación 1 | confirmado por persona",
+            "493364 | sin km | ruta pendiente | confirmado por persona",
+            "493365 | sin km | ruta pendiente | confirmado por persona"
+          ]
+        },
+        {
+          "tipo": "destino_duplicado_sin_ubicacion",
+          "filas": [
+            "6,50 km | 65 | ubicación 1 (mismos km desde la misma planta que la guía 483474) | 464489, 464511, 464522, 464631, 464640, 464726, 464892, 464935 y 57 más",
+            "5,06 km | 14 | ubicación 1 (mismos km desde la misma planta que la guía 484436) | 484213, 484398, 484399, 484799, 484849, 485185, 485239, 492045 y 6 más",
+            "24,78 km | 3 | no se puede saber: no se modifica | 475096, 475739, 482761"
+          ]
+        }
+      ]
+    },
+    "riesco": {
+      "estado": "RESULTADO_LECTURA",
+      "mensaje": "PDTE. RIESCO 5903 (Las Condes) está registrada 2 veces en el mismo punto: es un duplicado real. Para dejar un solo registro escribe «la ubicación correcta de PDTE. RIESCO 5903 es la 1»."
+    }
+  },
+  "pdf": "Vista previa — Informe MBT PDF",
+  "pdfCerrada": true
+}

@@ -1,0 +1,4 @@
+﻿[20:21:13] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[20:21:14] Ultimo ciclo PULL pull_20261211_202007_24448.log: FIN codigo 0 (2026-12-11T20:20:15)
+[20:21:19] Custodia v3414: 1729 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[20:21:19] SIMULACION: precondiciones verificadas; no se modifico nada

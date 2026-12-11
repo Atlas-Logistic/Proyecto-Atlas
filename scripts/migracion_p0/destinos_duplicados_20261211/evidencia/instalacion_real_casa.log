@@ -1,0 +1,13 @@
+﻿[20:21:32] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[20:21:32] Ultimo ciclo PULL pull_20261211_202007_24448.log: FIN codigo 0 (2026-12-11T20:20:15)
+[20:21:37] Custodia v3414: 1729 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[20:21:37] Tareas pausadas: Atlas PULL PC nuevo - DESHABILITADO
+[20:21:38] Ultimo ciclo PULL pull_20261211_202007_24448.log: FIN codigo 0 (2026-12-11T20:20:15)
+[20:21:43] Custodia v3414: 1729 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[20:21:43] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261211_202143.md
+[20:21:44] Notas locales de COORDINACION.md reaplicadas
+[20:21:44] Motor en e05dd60
+[20:21:44] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[20:21:44] Motor nuevo: base c1a5959 (reintento de rutas, tarjetas de ruta) + destinos duplicados B1 (huella de ruta, recorrido unico por lote, ubicacion_elegida, recalcular_ruta) presentes
+[20:21:49] Motor nuevo: custodia v3414 con 0 distintos
+[20:21:50] INSTALADA: Motor e05dd60 verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.

@@ -108,3 +108,48 @@ dirigido sobre el catálogo. El catálogo previo a la instalación queda en el r
   - Cancelación («no»): datos byte a byte iguales.
   - Atomicidad: con una falla inyectada en la guía 20 de 57, B1 respondió `FALLIDA` y todos los datos quedaron byte a byte iguales.
   - Planta 22429e82 → punto pendiente = 13,1788 km y → punto confirmado = 9,6654 km (`evidencia/rutas_reales.py`).
+
+## Instalación real CASA — 11/12/2026 20:21 (INSTALADO)
+
+- **Cierre de Atlas.** Atlas Viajes estaba abierto desde las 16:27 en la sesión `admin.mbt`. Se cerró con cierre normal de ventana. No había procesos del Motor en curso y no había actividad B1 desde el 10/12 19:13.
+- **Simulación 20:21:13.** Custodia v3414, 0 distintos; 9145 exacto, permanente y único abierto. Evidencia en `evidencia/simulacion_real_casa.log`.
+- **Instalación 20:21:32–20:21:50**, sin recuperación. Evidencia en `evidencia/instalacion_real_casa.log`.
+  - Motor `e05dd60`, rama `casa/asociacion-manual-mobile-20261126`.
+  - Compuerta: `SIN_SESION`, marcas presentes, custodia v3414 con 0 distintos.
+  - Asar `C4E48B9B` y `consulta_python` `36B58BD4` intactos.
+  - Notas locales de COORDINACION.md reaplicadas.
+- **Respaldos.**
+  - Rama `origin/respaldo/antes-destinos-duplicados-20261211-202137` = `c1a5959`.
+  - Carpeta `%LOCALAPPDATA%\Atlas\respaldo-destinos-duplicados-20261211-202137`, con `destinos_maestros.json`.
+- **PULL.**
+  - Primer ciclo con `e05dd60` (`pull_20261211_202207`): FIN 0, `cedido` false, sin errores, 9145 en revisión. Evidencia en `evidencia/primer_pull_e05dd60.log`.
+  - Ciclos de 20:24, 20:26 (con Desktop abierto) y 20:28 (tras reabrir): FIN 0 y no cedidos.
+- **Después de la instalación.**
+  - `quien-soy` → `SIN_SESION` (77).
+  - Custodia v3414 con 0 distintos; único abierto 9145, sha `8874c525…`, permanente.
+  - Dataset, ledger y `destinos_maestros.json` byte a byte iguales antes y después de la verificación.
+- **Desktop verificado por CDP** en sólo lectura, con la cuenta recordada `admin.mbt`. Evidencia en `evidencia/verificacion_instalado.json`.
+  - 799 viajes; modo operación.
+  - B1 OK en 1,1 s.
+  - Revisión: 23 decisiones; las 20 tarjetas de ruta, sin botones propios.
+  - Excel 105 KB; vista previa del PDF abierta y cerrada.
+  - Suspensión vigente.
+  - Consultas de destinos duplicados, todas `RESULTADO_LECTURA`:
+    - listado: 12 direcciones;
+    - GALVARINO: 50 guías con 13,18 km atribuidas por huella a la ubicación 2, más 2 citadas;
+    - SANTA ISABEL;
+    - RIESCO: mismo punto.
+  - No se eligió ninguna ubicación ni se confirmó ninguna fusión.
+- **Atlas Viajes reabierto** normalmente, sin puerto de depuración, en la pantalla de acceso con la cuenta recordada.
+
+## Pendiente humano (no lo hace el kit)
+
+Javier decide en B1. Primero consulta con «destinos duplicados de …»; luego elige la ubicación con «la ubicación correcta de … es la N» y confirma con «sí».
+
+| Destino | Ubicación validada en la copia | Guías que recalcularía |
+|---|---|---|
+| GALVARINO 8501 | 1 | 56 |
+| SANTA ISABEL 585 | 1 | 6 |
+| PDTE. RIESCO 5903 | 1 | ninguna |
+
+HELSINSKI 5810 (17,4 km entre ubicaciones) requiere también su decisión.
