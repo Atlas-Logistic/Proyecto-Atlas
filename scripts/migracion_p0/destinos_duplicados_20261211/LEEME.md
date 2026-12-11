@@ -69,8 +69,9 @@ La reversión del Motor no deshace fusiones que Javier ya haya confirmado:
 - `c1a5959` ya respeta los consolidados (`_sucesor_consolidado`);
 - las rutas recalculadas quedan como decisiones del ledger.
 
-Para restaurar un registro retirado existe `DESTINO_REVERTIR_CONSOLIDACION`, y el catálogo
-previo a la instalación queda en el respaldo.
+No existe una acción oficial para deshacer una consolidación. El registro retirado conserva
+intactos su coordenada, fuente, calidad y observación previa; reactivarlo requiere un cambio
+dirigido sobre el catálogo. El catálogo previo a la instalación queda en el respaldo.
 
 ## Validación
 
