@@ -57,6 +57,11 @@ COOLDOWN_TRANSITORIO = timedelta(minutes=30)
 MAX_INTENTOS_TRANSITORIOS = 5
 LIMITE_TECNICAS_POR_PASADA = 25
 LIMITE_HUMANAS_POR_PASADA = 20
+# Actividad Mobile continua: la pasada no espera más de esto (ver
+# `ejecutar_en_ciclo_pull`) y, en un ciclo con envíos, va con menos guías.
+MAXIMA_POSTERGACION_SEGUNDOS = 2 * 3600
+LIMITE_TECNICAS_CON_ENVIOS = 8
+LIMITE_HUMANAS_CON_ENVIOS = 6
 _CAPACIDADES_RUTA = ("GEOGRAFIA", "DESTINO", "ROUTING")
 ABSTENCION_AMBIGUO = "DESTINO_CATALOGO_AMBIGUO"
 ABSTENCION_CONTRADICTORIO = "DESTINO_CATALOGO_CONTRADICTORIO"
@@ -406,6 +411,13 @@ def reintentar_rutas_destino_humano(
 
 
 # ----------------------------------------------------------------- pasada
+def _dataset_sin_publicar(actual: Path) -> bool:
+    estado = _leer_json(actual / "estado_operacion.json", {})
+    publicado = str(estado.get("dataset_sha256") or "").lower() if isinstance(estado, dict) else ""
+    actual_sha = _sha_archivo(actual / "analisis_completo_guias.csv")
+    return bool(publicado and actual_sha and publicado != actual_sha.lower())
+
+
 def reintentar_rutas_pendientes(
     *, raiz_atlas: str | Path, proveedor_rutas=None, proveedor_rutas_fallback=None,
     reloj: Callable[[], datetime] = _ahora, comprobar: Callable[[], None] | None = None,
@@ -446,7 +458,11 @@ def reintentar_rutas_pendientes(
     }
     actualizadas = set(humanas.get("guias_actualizadas") or [])
     objetivo = set(tecnicas) | actualizadas
-    if reconciliar and objetivo:
+    # Una pasada anterior detenida (lease perdido, turno cedido) después de
+    # escribir y antes de reconciliar deja el reporte atrás del dataset: un
+    # foco vacío sólo republica con la huella nueva.
+    pendiente_publicar = _dataset_sin_publicar(actual)
+    if reconciliar and (objetivo or pendiente_publicar):
         if comprobar is not None:
             comprobar()
         from atlas_core.reconciliacion_estado_derivado import reconciliar_estado_derivado
@@ -464,21 +480,44 @@ def _marca_pull_local() -> Path:
     return _base_local() / "cache" / "reintento_rutas_pendientes_ultima_pasada.json"
 
 
+class ReintentoCedido(PermissionError):
+    """El operador Desktop pidió el turno: la pasada se detiene sin escribir
+    y no consume su intervalo (se retoma en el ciclo siguiente)."""
+
+
 def ejecutar_en_ciclo_pull(
     *, raiz_atlas: str | Path, comprobar: Callable[[], None], marca: Path | None = None,
     ahora: Callable[[], float] | None = None, intervalo_segundos: float = INTERVALO_PULL_SEGUNDOS,
+    hubo_envios: bool = False, maxima_postergacion_segundos: float = MAXIMA_POSTERGACION_SEGUNDOS,
 ) -> dict[str, object]:
     """Pasada acotada para el ciclo PULL: como máximo una cada `intervalo`
     por equipo (marca local, fuera de la custodia). Devuelve {} si no
-    corresponde ejecutar."""
+    corresponde ejecutar.
+
+    Un ciclo con envíos Mobile nuevos (`hubo_envios`) cede la pasada a los
+    ciclos tranquilos, pero sólo hasta `maxima_postergacion_segundos` desde la
+    última: con actividad Mobile continua la pasada se haría esperar para
+    siempre. Pasado ese plazo corre igual, AL FINAL del ciclo (los envíos ya
+    se recibieron y procesaron) y con presupuesto reducido, para no demorar
+    el ciclo siguiente."""
     ahora = ahora or time.time
     marca = marca or _marca_pull_local()
     try:
         ultima = float(json.loads(marca.read_text(encoding="utf-8")).get("en_epoch", 0))
     except (OSError, ValueError, AttributeError):
         ultima = 0.0
-    if ahora() - ultima < intervalo_segundos:
+    transcurrido = ahora() - ultima
+    if transcurrido < intervalo_segundos:
+        return {}
+    if hubo_envios and transcurrido < maxima_postergacion_segundos:
         return {}
     marca.parent.mkdir(parents=True, exist_ok=True)
     marca.write_text(json.dumps({"en_epoch": ahora()}), encoding="utf-8")
-    return reintentar_rutas_pendientes(raiz_atlas=raiz_atlas, comprobar=comprobar)
+    limites = ({"limite_tecnicas": LIMITE_TECNICAS_CON_ENVIOS, "limite_humanas": LIMITE_HUMANAS_CON_ENVIOS}
+               if hubo_envios else {})
+    try:
+        resultado = reintentar_rutas_pendientes(raiz_atlas=raiz_atlas, comprobar=comprobar, **limites)
+    except ReintentoCedido:
+        marca.write_text(json.dumps({"en_epoch": ultima}), encoding="utf-8")
+        raise
+    return {**resultado, "forzada_por_postergacion": bool(hubo_envios)}

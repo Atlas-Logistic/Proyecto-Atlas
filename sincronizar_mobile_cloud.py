@@ -209,16 +209,24 @@ def ejecutar_pull_con_escritor(
                     resultado["recuperacion_campos_ausentes"] = {"error": str(error)}
             # P0 rutas pendientes 11/12/2026: reintento acotado de rutas (cola
             # técnica vencida y destinos humanos sin ruta), como máximo una
-            # pasada cada 30 min, sólo en ciclos sin envíos nuevos y bajo el
-            # mismo lease/guardia. Sin esto nadie las reintentaba.
-            if (raiz is not None and continuar_fase("reintento_rutas_pendientes") and not any(
-                    resultado.get(clave) for clave in ("encontrados", "confirmados", "procesados", "omitidos_por_bloqueo"))):
+            # pasada cada 30 min bajo el mismo lease/guardia. Cede a los ciclos
+            # con envíos Mobile nuevos, pero no más de 2 h: con actividad
+            # continua corre igual, al final del ciclo y con menos guías.
+            if raiz is not None and continuar_fase("reintento_rutas_pendientes"):
+                hubo_envios = any(
+                    resultado.get(clave) for clave in ("encontrados", "confirmados", "procesados", "omitidos_por_bloqueo"))
                 def comprobar_lease_rutas() -> None:
                     if not vigente():
                         raise PermissionError("Lease PULL perdido: reintento de rutas detenido.")
+                    # Un operador Desktop que pide el turno no espera a la
+                    # pasada: se detiene antes de escribir nada.
+                    if ceder():
+                        cedido["en"] = cedido["en"] or "reintento_rutas_pendientes"
+                        raise ReintentoCedido("Turno cedido al operador Desktop: reintento de rutas detenido.")
+                from atlas_core.reintento_rutas_pendientes import ReintentoCedido
                 try:
                     from atlas_core.reintento_rutas_pendientes import ejecutar_en_ciclo_pull as reintentar_rutas
-                    rutas = reintentar_rutas(raiz_atlas=raiz, comprobar=comprobar_lease_rutas)
+                    rutas = reintentar_rutas(raiz_atlas=raiz, comprobar=comprobar_lease_rutas, hubo_envios=hubo_envios)
                     if rutas:
                         humanas = rutas.get("destino_humano") or {}
                         resultado["reintento_rutas_pendientes"] = {
@@ -226,7 +234,11 @@ def ejecutar_pull_con_escritor(
                             "destino_humano_recalculadas": [r.get("numero_guia") for r in humanas.get("recalculadas") or []],
                             "destino_humano_fallidas": len(humanas.get("fallidas") or []),
                             "reconciliacion": rutas.get("reconciliacion"),
+                            "forzada_por_postergacion": rutas.get("forzada_por_postergacion"),
                         }
+                except ReintentoCedido:
+                    # Ceder no es un fallo: la pasada se retoma en el ciclo siguiente.
+                    logging.getLogger(__name__).info("Reintento de rutas cedido al operador Desktop.")
                 except Exception as error:  # noqa: BLE001 -- nunca corta el PULL
                     logging.getLogger(__name__).warning("Reintento de rutas pendientes omitido: %s", error)
                     resultado["reintento_rutas_pendientes"] = {"error": str(error)}

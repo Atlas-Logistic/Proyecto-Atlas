@@ -344,7 +344,125 @@ def test_ciclo_pull_respeta_el_intervalo(raiz, monkeypatch, tmp_path):
     reloj = iter([base, base, base + 60, base + rr.INTERVALO_PULL_SEGUNDOS + 1,
                   base + rr.INTERVALO_PULL_SEGUNDOS + 1])
     ahora = lambda: next(reloj)  # noqa: E731
-    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=ahora) == {"ok": True}
+    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=ahora) ["ok"] is True
     assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=ahora) == {}
-    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=ahora) == {"ok": True}
+    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=ahora) ["ok"] is True
     assert len(corridas) == 2
+
+
+# ------------------------------------------- integración consolidada 11/12
+def test_actividad_mobile_continua_no_posterga_mas_de_dos_horas(raiz, monkeypatch, tmp_path):
+    corridas = []
+    monkeypatch.setattr(rr, "reintentar_rutas_pendientes", lambda **kw: corridas.append(kw) or {"ok": True})
+    marca = tmp_path / "marca.json"
+    base = 1_765_000_000.0
+    marca.write_text(json.dumps({"en_epoch": base}), encoding="utf-8")
+
+    def ciclo(segundos):
+        return rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca,
+                                         ahora=lambda: base + segundos, hubo_envios=True)
+
+    # Envíos en cada ciclo: cede mientras no pasen 2 h desde la última pasada.
+    for minutos in (31, 60, 90, 119):
+        assert ciclo(minutos * 60) == {}
+    resultado = ciclo(rr.MAXIMA_POSTERGACION_SEGUNDOS)
+    assert resultado["forzada_por_postergacion"] is True
+    assert corridas == [{"raiz_atlas": raiz, "comprobar": corridas[0]["comprobar"],
+                         "limite_tecnicas": rr.LIMITE_TECNICAS_CON_ENVIOS,
+                         "limite_humanas": rr.LIMITE_HUMANAS_CON_ENVIOS}]
+    # Sin envíos, la cadencia normal de 30 min.
+    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca,
+                                     ahora=lambda: base + rr.MAXIMA_POSTERGACION_SEGUNDOS + 1801,
+                                     hubo_envios=False)["forzada_por_postergacion"] is False
+
+
+def test_tarjeta_de_ruta_del_destino_confirmado_se_retira_tras_el_reintento(raiz):
+    from atlas_core.decisiones_pendientes import _revisiones_ruta_destino_confirmado
+    dataset = raiz / "operacion/actual/analisis_completo_guias.csv"
+
+    def tarjetas():
+        return {d["documento"]["numero_guia"] for d in _revisiones_ruta_destino_confirmado(
+            ruta_dataset=dataset, archivos_excluidos=set(), guias_alcance=None)}
+
+    assert {"492111", "485242", "485469", "492251"} <= tarjetas()  # Codex 1ffd69c: visibles
+    proveedor = Proveedor()
+    rr.reintentar_rutas_destino_humano(raiz_atlas=raiz, proveedor_rutas=proveedor,
+                                       proveedor_rutas_fallback=proveedor, reloj=lambda: T0)
+    restantes = tarjetas()
+    assert "492111" not in restantes  # ruta recalculada: la tarjeta sobra
+    # Abstenciones: siguen visibles para la persona, nunca se ocultan.
+    assert {"485242", "485469"} <= restantes
+
+
+def test_pasada_interrumpida_se_republica_en_la_siguiente(raiz, monkeypatch):
+    actual = raiz / "operacion" / "actual"
+    (actual / "estado_operacion.json").write_text(json.dumps({"dataset_sha256": "0" * 64}), encoding="utf-8")
+    monkeypatch.setattr(rr, "reintentar_rutas_destino_humano", lambda **_: {"guias_actualizadas": []})
+    capturado = {}
+    import atlas_core.reconciliacion_estado_derivado as red
+    monkeypatch.setattr(red, "reconciliar_estado_derivado",
+                        lambda **kw: capturado.update(kw) or {"reconciliado": True})
+    rr.reintentar_rutas_pendientes(raiz_atlas=raiz, reloj=lambda: T0)
+    assert capturado["guias_objetivo"] == set()
+
+
+def _pull_con_fases(raiz, monkeypatch, confirmados):
+    import sincronizar_mobile_cloud as smc
+    monkeypatch.setattr(smc, "sincronizar_envios_cloud", lambda *a, **k: {"confirmados": list(confirmados)})
+    for funcion in ("sincronizar_licencias_cloud", "extraer_licencias_pendientes", "identificar_patentes_documentos",
+                    "extraer_vencimientos_vehiculos", "publicar_asignaciones_cloud"):
+        monkeypatch.setattr(smc, funcion, lambda *a, **k: {"ok": True})
+    for funcion in ("recuperacion_incremental", "recuperar_campos_ausentes"):
+        if hasattr(smc, funcion):
+            monkeypatch.setattr(smc, funcion, lambda *a, **k: {})
+    monkeypatch.delenv("ATLAS_PULL_AUTORIZACION", raising=False)
+    escritor = type("E", (), {"vigente": True, "__init__": lambda s, **k: None, "__enter__": lambda s: s,
+                              "__exit__": lambda s, *a: None, "adquirir": lambda s: True})
+    repositorio = type("Repositorio", (), {"raiz_atlas": raiz})()
+    return smc.ejecutar_pull_con_escritor(
+        base_url="https://cloud.falsa", token_motor="x", consumidor="pc", repositorio=repositorio, timeout=1,
+        procesar=True, dataset=None, carpeta_catalogos=None, fabrica_escritor=escritor)
+
+
+def test_pull_pasa_la_actividad_mobile_y_cede_al_operador_durante_el_reintento(tmp_path, monkeypatch):
+    from atlas_core import exclusion_local as el
+    raiz = tmp_path / "raiz"
+    llamadas = []
+    solicitud = el.SolicitudTurno(raiz)
+
+    def reintento(**kw):
+        llamadas.append(kw["hubo_envios"])
+        solicitud.registrar()  # el operador Desktop llega en plena pasada
+        kw["comprobar"]()  # punto seguro previo a escribir
+        raise AssertionError("no debió continuar")
+
+    monkeypatch.setattr(rr, "ejecutar_en_ciclo_pull", reintento)
+    try:
+        resultado = _pull_con_fases(raiz, monkeypatch, confirmados=["envio-1"])
+    finally:
+        solicitud.retirar()
+    assert llamadas == [True]
+    assert resultado["cedido_a_operador"] == {"fase": "reintento_rutas_pendientes"}
+    assert "reintento_rutas_pendientes" not in resultado
+
+    llamadas.clear()
+    monkeypatch.setattr(rr, "ejecutar_en_ciclo_pull", lambda **kw: llamadas.append(kw["hubo_envios"]) or {})
+    resultado = _pull_con_fases(raiz, monkeypatch, confirmados=[])
+    assert llamadas == [False] and "cedido_a_operador" not in resultado
+
+
+def test_pasada_cedida_no_consume_su_intervalo(raiz, monkeypatch, tmp_path):
+    marca = tmp_path / "marca.json"
+    base = 1_765_000_000.0
+    marca.write_text(json.dumps({"en_epoch": base}), encoding="utf-8")
+
+    def cedida(**_):
+        raise rr.ReintentoCedido("operador")
+
+    monkeypatch.setattr(rr, "reintentar_rutas_pendientes", cedida)
+    with pytest.raises(rr.ReintentoCedido):
+        rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca, ahora=lambda: base + 1900)
+    assert json.loads(marca.read_text(encoding="utf-8"))["en_epoch"] == base
+    monkeypatch.setattr(rr, "reintentar_rutas_pendientes", lambda **_: {"ok": True})
+    assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca,
+                                     ahora=lambda: base + 2000)["ok"] is True
