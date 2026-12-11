@@ -1,0 +1,113 @@
+[
+  {
+    "check": "raiz sintetica preparada",
+    "ok": true,
+    "detalle": {
+      "raiz_trabajo": "C:\\Atlas\\pruebas\\integracion-suspension-20261211\\ejecucion\\mundo\\pc-x\\Trabajo\\Atlas",
+      "raiz_publicada": "C:\\Atlas\\pruebas\\integracion-suspension-20261211\\ejecucion\\mundo\\pc-x\\Drive\\Atlas",
+      "copiada": true,
+      "configuracion": "C:\\Atlas\\pruebas\\integracion-suspension-20261211\\ejecucion\\mundo\\pc-x\\local\\Atlas\\raiz_publicada.json"
+    }
+  },
+  {
+    "check": "custodia local sembrada",
+    "ok": true,
+    "detalle": {
+      "sembrado": true,
+      "version": null,
+      "confirmados": 13,
+      "version_final": 1
+    }
+  },
+  {
+    "check": "Desktop empaquetado abre con Motor integrado",
+    "ok": true,
+    "detalle": null
+  },
+  {
+    "check": "pestana documental oculta y navegacion bloqueada",
+    "ok": true,
+    "detalle": {
+      "hidden": true,
+      "display": "none",
+      "vista": "none"
+    }
+  },
+  {
+    "check": "consulta documental suspendida por el canal Desktop",
+    "ok": true,
+    "detalle": {
+      "estado": "FUENTE_NO_DISPONIBLE",
+      "texto_respuesta": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan.",
+      "opciones_aclaracion": [],
+      "resultado": null
+    }
+  },
+  {
+    "check": "consulta documental B1 muestra suspension",
+    "ok": true,
+    "detalle": {
+      "principal": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan.",
+      "error": ""
+    }
+  },
+  {
+    "check": "tarjeta sintetica visible en Revision",
+    "ok": true,
+    "detalle": {
+      "ids": [
+        "d41b201a5514f0cd247eea41066135ef92098cd8e0cf9cc7216205aa6d36d055"
+      ],
+      "tarjetas": [
+        "DESTINOGuía 900001Destino leídoSANTA ISABEL SBS SANTIAGO LAMPAVer guía originalLa dirección de la guía coincide con varios lugares distintos y dispersos -- Atla"
+      ],
+      "badge": "1"
+    }
+  },
+  {
+    "check": "tarjeta genera vista previa por B1",
+    "ok": true,
+    "detalle": {
+      "estado": "PREVIEW_PENDIENTE",
+      "aplicado": null,
+      "mensaje": "Destino del documento 900001.jpeg (guía 900001, transporte 0000900001): SANTA ISABEL SBS SANTIAGO LAMPA -> SANTA ISABEL 585, LAMPA. La ruta anterior se descarta y se recalcula al confirmar; el documento original se conserva. Afecta 1 guía(s) y 0 decisión(es) pendiente(s). Solo cambia el destino operacional de esta guia. La ruta anterior se descarta; al confirmar se recalcula para esta direccion y, si no es valida, queda pendiente. El documento original, el OCR y las demas guias no se modifican. ¿Confirmas? (sí / no) Al confirmar se actualizan los datos y la bandeja: esta tarjeta se cierra si e",
+      "revision_tarjeta": null,
+      "ruta_pendiente": null,
+      "error": null
+    }
+  },
+  {
+    "check": "confirmacion de tarjeta se ejecuta",
+    "ok": true,
+    "detalle": {
+      "estado": "EJECUTADA",
+      "aplicado": null,
+      "mensaje": "Destino operacional guardado y verificado, pero la ruta no se pudo calcular: la guía no tiene planta de origen confirmada; corrige primero la planta de origen. El viaje queda sin km hasta corregir la dirección. La tarjeta de Revisión se cerró porque confirmaste el destino; la ruta sigue pendiente hasta corregir la dirección.",
+      "revision_tarjeta": {
+        "decision_id": "d41b201a5514f0cd247eea41066135ef92098cd8e0cf9cc7216205aa6d36d055",
+        "resuelta": true,
+        "pendientes": [],
+        "ruta_pendiente": "la guía no tiene planta de origen confirmada; corrige primero la planta de origen. El viaje queda sin km hasta corregir la dirección."
+      },
+      "ruta_pendiente": "la guía no tiene planta de origen confirmada; corrige primero la planta de origen. El viaje queda sin km hasta corregir la dirección.",
+      "error": null
+    }
+  },
+  {
+    "check": "tarjeta resuelta desaparece de Revision",
+    "ok": true,
+    "detalle": {
+      "ids": [],
+      "tarjetas": [],
+      "badge": ""
+    }
+  },
+  {
+    "check": "historial documental sin modificar",
+    "ok": true,
+    "detalle": {
+      "antes": "a98bf4a63a1bba47b4e7768342c6bed809c1e24b70be13fc69cdfdcf6690e624",
+      "despues": "a98bf4a63a1bba47b4e7768342c6bed809c1e24b70be13fc69cdfdcf6690e624"
+    }
+  }
+]
