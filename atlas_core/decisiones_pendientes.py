@@ -3296,6 +3296,11 @@ def regenerar_decisiones_persistidas(
         from atlas_core.destino_operacional import retirar_decisiones_destino_operacional
         resultado = retirar_decisiones_destino_operacional(
             resultado, ruta_ledger=Path(ruta_dataset).parent / "decisiones_aplicadas.json")
+        # La identidad humana no responde una revision de la ruta. Se reconstruye
+        # desde el estado efectivo y se retira cuando hay una ruta valida.
+        resultado = [d for d in resultado if not (d.get("contexto") or {}).get("revision_ruta_destino_confirmado")]
+        resultado.extend(_revisiones_ruta_destino_confirmado(
+            ruta_dataset=Path(ruta_dataset), archivos_excluidos=archivos, guias_alcance=guias))
         # Chofer operacional ya fijado por un humano para el documento: la
         # tarjeta de chofer no vuelve aunque una relectura la regenere.
         from atlas_core.chofer_operacional import retirar_decisiones_chofer_operacional
@@ -3321,6 +3326,62 @@ def regenerar_decisiones_persistidas(
                     ruta_ledger=Path(ruta_dataset).parent / "decisiones_aplicadas.json"),
             )
     return ajenas + resultado if guias is not None else resultado
+
+
+def _revisiones_ruta_destino_confirmado(*, ruta_dataset: Path, archivos_excluidos, guias_alcance):
+    """Revision de ruta separada de la confirmacion humana del destino."""
+    from atlas_core.destino_operacional import (
+        archivos_con_destino_decidido, destino_vigente, proyectar_destino,
+        ruta_de_planta_actual, ruta_valida,
+    )
+    from atlas_core.recalculo_ruta_planta import ruta_operacional_recalculada
+    try:
+        ledger = json.loads((ruta_dataset.parent / "decisiones_aplicadas.json").read_text(encoding="utf-8-sig"))
+        csv.field_size_limit(max(csv.field_size_limit(), 100_000_000))
+        with ruta_dataset.open(encoding="utf-8-sig", newline="") as archivo:
+            filas = list(csv.DictReader(archivo, delimiter=";"))
+    except (OSError, ValueError, UnicodeError, csv.Error):
+        return []
+    if not isinstance(ledger, dict) or not isinstance(ledger.get("aplicaciones"), list):
+        return []
+    resultado = []
+    vistas = set()
+    archivos_decididos = archivos_con_destino_decidido(ledger)
+    for fila in filas:
+        archivo = str(fila.get("archivo") or "").strip()
+        guia = str(fila.get("numero_guia") or "").strip()
+        identidad = (archivo, guia)
+        if (not archivo or not guia or archivo not in archivos_decididos or identidad in vistas
+                or archivo in archivos_excluidos or (guias_alcance is not None and guia not in guias_alcance)):
+            continue
+        vistas.add(identidad)
+        vigente = destino_vigente(fila, ledger, archivos_con_decision=archivos_decididos)
+        if not vigente:
+            continue
+        efectiva = proyectar_destino(fila, ledger, archivos_con_decision=archivos_decididos)
+        if efectiva.get("estado_ruta") == "RUTA_CALCULADA" and str(efectiva.get("distancia_km") or "").strip():
+            continue
+        ruta = vigente.get("ruta") if isinstance(vigente.get("ruta"), Mapping) else {}
+        recalculada = ruta_operacional_recalculada(fila, decision_id=vigente["decision_id"], direccion=vigente["direccion"], comuna=vigente["comuna"])
+        if (not vigente["conservar"] and ruta_de_planta_actual(recalculada, fila, origen_corregido_despues=vigente["origen_corregido_despues"])
+                and (ruta_valida(recalculada, vigente["comuna"]) or str(recalculada.get("planta_origen_id") or "").strip())):
+            ruta = recalculada
+        elif vigente["origen_corregido_despues"] or (not vigente["conservar"] and not ruta_de_planta_actual(
+                ruta, fila, origen_corregido_despues=vigente["origen_corregido_despues"])):
+            ruta = {"motivo": "ORIGEN_MODIFICADO_RUTA_PENDIENTE"}
+        motivo = str(ruta.get("motivo") or ruta.get("motivo_ruta") or efectiva.get("motivo_ruta") or "RUTA_PENDIENTE")
+        contexto = {"obra_canonica": str(fila.get("obra_destino") or ""),
+                    "cliente_canonico": str(fila.get("cliente") or ""),
+                    "identidad_destino_confirmada": True, "falta": "UBICACION_RUTEABLE",
+                    "revision_ruta_destino_confirmado": True, "comuna_sugerida": vigente["comuna"]}
+        resultado.append(crear_decision(
+            tipo="DESTINO_NO_RESUELTO", entidad="DESTINO", archivo=archivo, numero_guia=guia,
+            numero_transporte=str(fila.get("numero_transporte") or ""), campo="despachar_a_crudo",
+            valor_documental=vigente["direccion"], valor_normalizado="", identidad_resuelta=None,
+            candidatos=(), motivos=[motivo.split("(", 1)[0].split(":", 1)[0]],
+            evidencias=[{"tipo": "RUTA_DESTINO_CONFIRMADO", "decision_destino_id": vigente["decision_id"], "motivo_ruta": motivo}],
+            acciones_permitidas=ACCIONES_DESTINO_NO_RESUELTO, contexto=contexto))
+    return resultado
 
 
 def _regenerar_decisiones_persistidas(
