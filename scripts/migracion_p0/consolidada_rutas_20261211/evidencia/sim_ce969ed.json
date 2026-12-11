@@ -1,0 +1,616 @@
+{
+ "464699": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "464746": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "464653": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(3)"
+ },
+ "472541": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "473424": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "473425": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "5.0564",
+  "motivo": ""
+ },
+ "472453": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "463990": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(5)"
+ },
+ "482179": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482264": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "82187": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482553": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482580": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482634": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482722": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482726": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "482813": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_PLANTA"
+ },
+ "483298": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "483251": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_DESPACHAR_A"
+ },
+ "483668": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "37.546099999999996",
+  "motivo": ""
+ },
+ "483407": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "29.7878",
+  "motivo": ""
+ },
+ "484396": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "9.6654",
+  "motivo": ""
+ },
+ "484649": {
+  "via": "SIN_DATOS",
+  "ok": false,
+  "km": "",
+  "motivo": "SIN_PLANTA"
+ },
+ "484834": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 9890 != 550"
+ },
+ "485038": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "485208": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "5.0564",
+  "motivo": ""
+ },
+ "482492": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(4)"
+ },
+ "482493": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(4)"
+ },
+ "485242": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "5.0564",
+  "motivo": ""
+ },
+ "488503": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "485469": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "9.6654",
+  "motivo": ""
+ },
+ "492263": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "30.7273",
+  "motivo": ""
+ },
+ "492251": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "492252": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "492300": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "34.3572",
+  "motivo": ""
+ },
+ "492295": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+ },
+ "492296": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(2)"
+ },
+ "492485": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "8.523100000000001",
+  "motivo": ""
+ },
+ "492926": {
+  "via": "HUMANO_CONSERVAR",
+  "ok": true,
+  "km": "9.6654",
+  "motivo": ""
+ },
+ "493364": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: Lampa (punto en Santiago)"
+ },
+ "493365": {
+  "via": "HUMANO",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: Lampa (punto en Santiago)"
+ },
+ "493368": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "34.3572",
+  "motivo": ""
+ },
+ "493358": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "34.3572",
+  "motivo": ""
+ },
+ "493359": {
+  "via": "HUMANO",
+  "ok": true,
+  "km": "34.3572",
+  "motivo": ""
+ },
+ "464170": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 843 != 898",
+  "antes": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 843 != 898"
+ },
+ "472096": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)"
+ },
+ "472339": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)"
+ },
+ "472647": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "COORDENADA_NO_CONFIRMADA(5)"
+ },
+ "472648": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "473149": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "473187": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "473324": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "473444": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA",
+  "antes": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "473638": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Bernardo (punto en Cerrillos)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Bernardo (punto en Cerrillos)"
+ },
+ "473545": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_CHILE: Del Libertador B Ohiggins",
+  "antes": "GEOCODIFICACION_FUERA_DE_CHILE: Del Libertador B Ohiggins"
+ },
+ "473880": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 1354 != 0383",
+  "antes": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 1354 != 0383"
+ },
+ "474064": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "474172": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 8260 != 8321",
+  "antes": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 8260 != 8321"
+ },
+ "474382": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "COORDENADA_NO_CONFIRMADA(5)"
+ },
+ "474798": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA",
+  "antes": "COORDENADA_NO_CONFIRMADA"
+ },
+ "474993": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA",
+  "antes": "COORDENADA_NO_CONFIRMADA"
+ },
+ "475208": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "CONFIANZA_INSUFICIENTE",
+  "antes": "CONFIANZA_INSUFICIENTE"
+ },
+ "475209": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "CONFIANZA_INSUFICIENTE",
+  "antes": "CONFIANZA_INSUFICIENTE"
+ },
+ "475413": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(4)",
+  "antes": "COORDENADA_NO_CONFIRMADA(4)"
+ },
+ "475523": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "COORDENADA_NO_CONFIRMADA(5)"
+ },
+ "475603": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)"
+ },
+ "475542": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)"
+ },
+ "475691": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "482133": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA",
+  "antes": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+ },
+ "475723": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "475724": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "CONFIANZA_INSUFICIENTE",
+  "antes": "CONFIANZA_INSUFICIENTE"
+ },
+ "481131": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "COORDENADA_NO_CONFIRMADA(5)"
+ },
+ "482263": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Cisterna (punto en Cerro Navia)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Cisterna (punto en Cerro Navia)"
+ },
+ "482461": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "13.3714",
+  "motivo": "",
+  "antes": "DESTINO_CONTRADICE_CATALOGO_CONFIRMADO"
+ },
+ "482511": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "482583": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)"
+ },
+ "482661": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(4)",
+  "antes": "GEOCODIFICACION_SIN_CREDENCIAL"
+ },
+ "482850": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Bernardo (punto en Cerrillos)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Bernardo (punto en Cerrillos)"
+ },
+ "83277": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)"
+ },
+ "83407": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)"
+ },
+ "483315": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "COORDENADA_NO_CONFIRMADA(5)"
+ },
+ "483547": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: San Joaquín (punto en Santiago)"
+ },
+ "483675": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "483907": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "COORDENADA_NO_CONFIRMADA(5)",
+  "antes": "MULTIPLES_UBICACIONES_DISPERSAS(5)"
+ },
+ "484015": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "29.875799999999998",
+  "motivo": "",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "484016": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "29.875799999999998",
+  "motivo": "",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "484099": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "520.4766",
+  "motivo": "",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "483931": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "484175": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": ""
+ },
+ "484237": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA",
+  "antes": "GEOCODIFICACION_DEMASIADO_GENERICA"
+ },
+ "483277": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)",
+  "antes": "GEOCODIFICACION_FUERA_DE_COMUNA_CONOCIDA: La Reina (punto en Conchalí)"
+ },
+ "484835": {
+  "via": "DOCUMENTAL",
+  "ok": false,
+  "km": "",
+  "motivo": "GEOCODIFICACION_NUMERO_INCOMPATIBLE: 9890 != 550",
+  "antes": ""
+ },
+ "484902": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "13.178799999999999",
+  "motivo": "",
+  "antes": "PROVEEDOR_NO_DISPONIBLE"
+ },
+ "492420": {
+  "via": "DOCUMENTAL",
+  "ok": true,
+  "km": "15.9161",
+  "motivo": "",
+  "antes": "SIN_CONEXION"
+ }
+}

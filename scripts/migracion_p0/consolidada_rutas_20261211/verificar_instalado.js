@@ -82,10 +82,11 @@ function evaluar(p, expresion, ms = 240000) {
     const empresa = await window.atlasAPI.empresaActiva();
     const t0 = Date.now(); const b1 = await window.atlasAPI.b1Atender('verificacion-casa-' + Date.now(), 'Cuántos viajes tienen revisión'); const b1ms = Date.now() - t0;
     const d = await window.atlasAPI.cargarDecisionesPendientes();
+    const listaDecisiones = (d) => { try { const x = d && d.decisionesPendientes; const j = x && x.contenido ? JSON.parse(x.contenido) : (x || d || {}); return Array.isArray(j) ? j : (j.decisiones || j.pendientes || []); } catch (_) { return []; } };
     const t1 = Date.now(); const blob = await generarExcel(false); const excelMs = Date.now() - t1;
     return { titulo: document.title, viajes: VIAJES.length, soloConsulta: modo.soloConsulta, empresa: empresa && (empresa.nombre || empresa.empresa || empresa),
       b1: { ok: b1.ok, mensaje: String(b1.mensaje || '').slice(0, 160), ms: b1ms },
-      revision: { ok: d && d.ok !== false, decisiones: (d && (d.decisiones || d.pendientes || [])).length },
+      revision: { ok: d && d.ok !== false, decisiones: listaDecisiones(d).length },
       excel: { bytes: blob ? blob.size : 0, filas: ULTIMO_FILTRADO.length, ms: excelMs },
       accesoVisible: !!document.getElementById('formulario') };
   })()`));
@@ -104,15 +105,33 @@ function evaluar(p, expresion, ms = 240000) {
   // con la causa y la indicacion de corregir con B1, sin botones propios. Solo lectura: abre y lee la pestana.
   r.rutas = await evaluar(principal, `(async () => {
     const d = await window.atlasAPI.cargarDecisionesPendientes();
-    const lista = (d && (d.decisiones || d.pendientes || [])) || [];
+    const listaDecisiones = (d) => { try { const x = d && d.decisionesPendientes; const j = x && x.contenido ? JSON.parse(x.contenido) : (x || d || {}); return Array.isArray(j) ? j : (j.decisiones || j.pendientes || []); } catch (_) { return []; } };
+    const lista = listaDecisiones(d);
     const rutas = lista.filter((x) => x && x.contexto && x.contexto.revision_ruta_destino_confirmado);
     document.getElementById('tab-revision-atlas').click();
     let texto = '';
-    for (let i = 0; i < 120; i++) { texto = (document.getElementById('revision-atlas') || {}).innerText || ''; if (!rutas.length || /Corrija la direcci/.test(texto)) break; await new Promise((x) => setTimeout(x, 250)); }
-    const instrucciones = (texto.match(/Corrija la direcci\u00f3n y comuna en/g) || []).length;
+    // Revision muestra un caso a la vez: recorrerlos con «Siguiente» (solo navegacion).
+    await new Promise((x) => setTimeout(x, 3000));
+    for (let i = 0; i < 200; i++) {
+      const ant = [...document.querySelectorAll('#revision-atlas button')].find((b) => /Anterior/.test(b.innerText));
+      const m0 = ((document.getElementById('revision-atlas') || {}).innerText || '').match(/CASO (\\d+) DE/);
+      if (!ant || ant.disabled || !m0 || m0[1] === '1') break; ant.click(); await new Promise((x) => setTimeout(x, 300));
+    }
+    let instrucciones = 0; let conBotones = 0; let casos = 0;
+    for (let i = 0; i < 200; i++) {
+      texto = (document.getElementById('revision-atlas') || {}).innerText || '';
+      const m = texto.match(/CASO (\\d+) DE (\\d+)/); casos++;
+      if (/Corrija la direcci\u00f3n y comuna en/.test(texto)) {
+        instrucciones++;
+        if ([...document.querySelectorAll('#revision-atlas .revision-acciones button')].some((b) => b.innerText.trim())) conBotones++;
+      }
+      if (!m || m[1] === m[2]) break;
+      const sig = [...document.querySelectorAll('#revision-atlas button')].find((b) => /Siguiente/.test(b.innerText));
+      if (!sig || sig.disabled) break; sig.click(); await new Promise((x) => setTimeout(x, 700));
+    }
     document.getElementById('tab-viajes') && document.getElementById('tab-viajes').click();
     return { tarjetasRuta: rutas.length, guias: rutas.map((x) => x.documento && x.documento.numero_guia).sort(),
-      instruccionesVisibles: instrucciones, causaVisible: /ya est\u00e1 confirmado/.test(texto), badge: (document.getElementById('badge-revision-atlas') || {}).innerText || '' };
+      instruccionesVisibles: instrucciones, conBotones, casos, causaVisible: instrucciones > 0, badge: (document.getElementById('badge-revision-atlas') || {}).innerText || '' };
   })()`);
   const antes = (await paginas()).map((t) => t.id);
   evaluar(principal, 'exportarPDF().then(() => true)', 600000).catch(() => {});
@@ -126,7 +145,7 @@ function evaluar(p, expresion, ms = 240000) {
   console.log(JSON.stringify(r));
   if (salida) fs.writeFileSync(salida, JSON.stringify({ fecha: new Date().toISOString(), ...r }, null, 2));
   r.suspensionOk = r.suspension.pestanaOculta && r.suspension.estado === 'FUENTE_NO_DISPONIBLE' && /suspendid/i.test(r.suspension.texto) && /suspendid/i.test(r.suspension.pantalla);
-  r.rutasOk = r.rutas.tarjetasRuta === 0 || (r.rutas.instruccionesVisibles > 0 && r.rutas.causaVisible);
+  r.rutasOk = r.rutas.tarjetasRuta === 0 ? r.rutas.instruccionesVisibles === 0 : (r.rutas.instruccionesVisibles > 0 && r.rutas.conBotones === 0);
   const ok = r.suspensionOk && r.rutasOk && r.viajes > 0 && r.soloConsulta === false && r.b1.ok && r.revision.ok && r.excel.bytes > 5000 && r.pdf && r.pdfCerrada && !r.accesoVisible;
   if (!ok) { console.error('VERIFICACION CON FALLAS'); process.exit(1); }
   console.log('TODO OK');

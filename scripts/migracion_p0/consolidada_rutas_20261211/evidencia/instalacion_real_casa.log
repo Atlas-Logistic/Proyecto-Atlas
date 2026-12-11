@@ -1,0 +1,14 @@
+﻿[15:46:36] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[15:46:36] Ultimo ciclo PULL pull_20261211_154607_28032.log: FIN codigo 0 (2026-12-11T15:46:15)
+[15:46:41] Custodia v3373: 1725 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[15:46:43] Tareas pausadas: Atlas PULL PC nuevo - DESHABILITADO
+[15:46:44] Ultimo ciclo PULL pull_20261211_154607_28032.log: FIN codigo 0 (2026-12-11T15:46:15)
+[15:46:49] Custodia v3373: 1725 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[15:46:49] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261211_154649.md
+[15:46:49] Notas locales de COORDINACION.md reaplicadas
+[15:46:49] Motor en c1a5959
+[15:46:49] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[15:46:49] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[15:46:54] Motor nuevo: custodia v3373 con 0 distintos
+[15:46:55] Desktop en C4E48B9B (08f5c92)
+[15:46:55] INSTALADA: Motor c1a5959 verificado antes de Desktop C4E48B9B; tareas restituidas; Desktop permanece cerrado.

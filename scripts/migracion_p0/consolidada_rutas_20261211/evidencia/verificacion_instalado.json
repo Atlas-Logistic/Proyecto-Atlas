@@ -1,0 +1,65 @@
+{
+  "fecha": "2026-12-11T18:54:08.942Z",
+  "url": "atlas_viajes.html",
+  "titulo": "Atlas — Registro de viajes",
+  "viajes": 798,
+  "soloConsulta": false,
+  "empresa": "MBT",
+  "b1": {
+    "ok": true,
+    "mensaje": "21 viajes con revisiones pendientes (25 revisiones pendientes; 798 viajes en el reporte vigente).",
+    "ms": 630
+  },
+  "revision": {
+    "ok": true,
+    "decisiones": 25
+  },
+  "excel": {
+    "bytes": 105148,
+    "filas": 1,
+    "ms": 146
+  },
+  "accesoVisible": false,
+  "suspension": {
+    "pantalla": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan. ",
+    "pestanaOculta": true,
+    "existePestana": true,
+    "estado": "FUENTE_NO_DISPONIBLE",
+    "texto": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan.",
+    "b1": "Continúe con la consulta de viajes."
+  },
+  "rutas": {
+    "tarjetasRuta": 22,
+    "guias": [
+      "463990",
+      "464653",
+      "464699",
+      "464746",
+      "472541",
+      "473425",
+      "482492",
+      "482493",
+      "484396",
+      "484834",
+      "485038",
+      "485208",
+      "485242",
+      "485469",
+      "488503",
+      "492295",
+      "492296",
+      "492926",
+      "493358",
+      "493359",
+      "493364",
+      "493365"
+    ],
+    "instruccionesVisibles": 18,
+    "conBotones": 0,
+    "casos": 21,
+    "causaVisible": true,
+    "badge": "21"
+  },
+  "pdf": "Vista previa — Informe MBT PDF",
+  "pdfCerrada": true
+}

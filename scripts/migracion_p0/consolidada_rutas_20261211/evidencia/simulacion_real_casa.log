@@ -1,0 +1,5 @@
+﻿[15:46:14] Equipo CASA; base ce969ed + 504A0387 + 36B58BD4; paquetes verificados; remoto c1a5959 / ce969ed (integracion/consolidada-material-suspension-20261211); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Running
+[15:46:14] Ciclo PULL en curso (pull_20261211_154607_28032.log); se evalua el ultimo terminado
+[15:46:14] Ultimo ciclo PULL pull_20261211_154408_9916.log: FIN codigo 0 (2026-12-11T15:44:16)
+[15:46:19] Custodia v3373: 1725 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[15:46:19] SIMULACION: precondiciones verificadas; no se modifico nada
