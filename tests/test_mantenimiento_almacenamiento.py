@@ -140,8 +140,9 @@ def mundo(tmp_path, monkeypatch):
     escribir(local / "acceso" / "cuentas.json", "credenciales")
     # raíz de trabajo
     acc = trabajo / "respaldos" / "acciones_operacionales"
-    for nombre in ("20261001_100000_aaaa", "20261002_100000_bbbb", "20261210_100000_cccc"):
+    for nombre in ("20261001_100000_aaaa", "20261002_100000_bbbb", "20261210_100000_cccc", "20261003_100000_dddd"):
         escribir(acc / nombre / "dataset.csv", "d")
+    escribir(publicada / "respaldos" / "acciones_operacionales" / "20261003_100000_dddd" / "dataset.csv", "d")
     escribir(trabajo / "operacion" / "actual" / "acciones_operacionales.json", json.dumps({"respaldo": "20261002_100000_bbbb"}))
     escribir(trabajo / "operacion" / "mobile" / "envios" / "e1" / "original.jpg", b"jpg")
     escribir(trabajo / "reportes" / "vigentes" / "rep_6" / "viajes.csv", "v")
@@ -224,6 +225,7 @@ def test_plan_clasifica_y_protege(mundo):
     assert accion(plan, acc / "20261001_100000_aaaa") == ma.ARCHIVAR
     assert accion(plan, acc / "20261002_100000_bbbb") == ma.CONSERVAR  # referenciado
     assert accion(plan, acc / "20261210_100000_cccc") is None  # dentro de la retención
+    assert accion(plan, acc / "20261003_100000_dddd") == ma.CONSERVAR  # sigue en G:: el PULL lo traería de vuelta
     assert accion(plan, m["publicada"] / "reportes" / "vigentes") == ma.INFORMATIVO
     ejecutables = [e for e in plan["elementos"] if e["accion"] in ma.EJECUTABLES]
     for e in ejecutables:

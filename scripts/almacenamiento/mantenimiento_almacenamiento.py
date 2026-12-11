@@ -730,6 +730,9 @@ def plan_respaldos_operacionales(pl: Plan):
     referencias = ""
     for f in (Path(c["raiz_trabajo"]) / "operacion" / "actual").glob("*.json"):
         referencias += leer_texto(f)
+    # El PULL (estado_confirmado._traer_publicados) vuelve a copiar desde la raíz publicada toda carpeta de
+    # respaldos/ que falte en la de trabajo: retirar aquí lo que sigue en G: no libera nada y reescribe la raíz.
+    publicada = Path(c["raiz_publicada"]) / "respaldos" / "acciones_operacionales"
     carpetas = sorted((p for p in base.iterdir() if p.is_dir()), key=lambda p: p.name, reverse=True)
     for i, p in enumerate(carpetas):
         m = re.match(r"(\d{8})_(\d{6})", p.name)
@@ -739,6 +742,9 @@ def plan_respaldos_operacionales(pl: Plan):
             pl.agregar(p, "RESPALDO_OPERACIONAL", CONSERVAR, "referenciado por el registro operacional vigente")
         elif i < c["conservar_respaldos_operacionales"] or edad < c["dias_respaldo_operacional"]:
             continue  # retención normal: no se lista para no inflar el plan
+        elif (publicada / p.name).exists():
+            pl.agregar(p, "RESPALDO_OPERACIONAL", CONSERVAR,
+                       "sigue en la raíz publicada: el PULL lo traería de vuelta; se poda con el Motor bajo turno")
         else:
             pl.agregar(p, "RESPALDO_OPERACIONAL", ARCHIVAR,
                        f"respaldo previo a acción de hace {edad:.0f} días, no referenciado; archivar antes de retirar")
