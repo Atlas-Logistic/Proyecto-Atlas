@@ -1,0 +1,117 @@
+{
+  "motor": "1ffd69c51ba3a3fa283deb98448c9aeedd88f1e1",
+  "desktop": "1f71761c8c65a852abde3d0f3bae98fde3ddd595",
+  "asar_sha256": "d7bd202b4ef43f9b1540a4fa96c1a0a7ab643f991cb0b35d65c23f5f5995c687",
+  "checks": [
+    {
+      "check": "Dos confirmaciones originales presentes",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "Regeneracion aislada sin modificar ledger",
+      "ok": true,
+      "detalle": {
+        "codigo": 0
+      }
+    },
+    {
+      "check": "Copia de trabajo aislada preparada",
+      "ok": true,
+      "detalle": {
+        "codigo": 0
+      }
+    },
+    {
+      "check": "Custodia de prueba inicializada",
+      "ok": true,
+      "detalle": {
+        "codigo": 0
+      }
+    },
+    {
+      "check": "Una tarjeta por guia para rutas pendientes",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "Confirmaciones originales conservadas al publicar",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "Las tarjetas conservan las causas reales",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "Desktop empaquetado abre",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "Ambas tarjetas visibles en Desktop",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "493364: B1 presenta vista previa",
+      "ok": true,
+      "detalle": {
+        "estado": "PREVIEW_PENDIENTE"
+      }
+    },
+    {
+      "check": "493364: B1 aplica correccion",
+      "ok": true,
+      "detalle": {
+        "estado": "EJECUTADA",
+        "ruta_pendiente": false
+      }
+    },
+    {
+      "check": "493364: asiento original preservado",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "493364: ruta valida y tarjeta desaparece",
+      "ok": true,
+      "detalle": {
+        "ruta_valida": true
+      }
+    },
+    {
+      "check": "493358: B1 presenta vista previa",
+      "ok": true,
+      "detalle": {
+        "estado": "PREVIEW_PENDIENTE"
+      }
+    },
+    {
+      "check": "493358: B1 aplica correccion",
+      "ok": true,
+      "detalle": {
+        "estado": "EJECUTADA",
+        "ruta_pendiente": false
+      }
+    },
+    {
+      "check": "493358: asiento original preservado",
+      "ok": true,
+      "detalle": null
+    },
+    {
+      "check": "493358: ruta valida y tarjeta desaparece",
+      "ok": true,
+      "detalle": {
+        "ruta_valida": true
+      }
+    },
+    {
+      "check": "Ambas rutas resueltas sin tarjetas",
+      "ok": true,
+      "detalle": null
+    }
+  ]
+}
