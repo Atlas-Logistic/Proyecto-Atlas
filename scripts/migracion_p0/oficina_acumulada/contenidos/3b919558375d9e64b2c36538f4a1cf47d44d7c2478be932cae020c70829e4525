@@ -1,0 +1,58 @@
+'use strict';
+// Ejecutar con Electron y el perfil sintético preparado. Usa preload e IPC reales.
+const { app, dialog } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const abrirEvidencia = fs.openSync.bind(fs);
+const escribirEvidencia = fs.writeSync.bind(fs);
+const cerrarEvidencia = fs.closeSync.bind(fs);
+function escribirResultado(ruta, bytes) {
+  if (path.dirname(path.resolve(ruta)) !== path.resolve(evidencia)) throw new Error('Evidencia fuera de raíz aislada');
+  const fd = abrirEvidencia(ruta,'w');
+  try { const b=Buffer.isBuffer(bytes)?bytes:Buffer.from(bytes); let offset=0; while(offset<b.length) offset+=escribirEvidencia(fd,b,offset,b.length-offset); }
+  finally { cerrarEvidencia(fd); }
+}
+const root = process.env.ATLAS_PRUEBA_ROOT || process.env.ATLAS_E2E_ROOT;
+if (!root) throw new Error('Requiere ATLAS_PRUEBA_ROOT');
+if (!path.resolve(root).toLowerCase().startsWith('c:\\atlas\\pruebas\\') || !fs.existsSync(path.join(root,'SOLO_DATOS_SINTETICOS'))) throw new Error('Ensayo fuera de raíz aislada');
+const evidencia = process.env.ATLAS_E2E_ROOT ? root+'-evidencia' : root;
+fs.mkdirSync(evidencia,{recursive:true});
+let terminado = false;
+const timeout = setTimeout(() => { if (!terminado) app.exit(2); }, 180000);
+app.on('browser-window-created', (_e, win) => {
+  win.webContents.once('did-finish-load', async () => {
+    let result;
+    try {
+      if (process.env.ATLAS_E2E_ROOT) {
+        dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path.join(root, 'entrada', process.env.ATLAS_TEST_INPUT || 'guia_sintetica.pdf')] });
+        await win.webContents.executeJavaScript('document.getElementById("btn-seleccionar-guias").click()');
+        result = await win.webContents.executeJavaScript(`new Promise((resolve,reject) => { const limite=Date.now()+150000; const timer=setInterval(() => { const error=document.getElementById('zona-soltar-error').textContent; if(error){clearInterval(timer);reject(new Error(error));} else if(document.getElementById('zona-soltar-titulo').textContent==='Guardado:'){clearInterval(timer);resolve({ok:true,cantidad:1});} else if(Date.now()>limite){clearInterval(timer);reject(new Error('Ingreso no terminó'));} },100); })`);
+      } else result = await win.webContents.executeJavaScript(`window.atlasAPI.procesarImagenes(${JSON.stringify([path.join(root, 'entrada', process.env.ATLAS_TEST_INPUT || 'guia_sintetica.pdf')])})`);
+      if (!result.ok || result.cantidad !== 1) throw new Error(JSON.stringify(result));
+      const csv = require('papaparse').parse(fs.readFileSync(path.join(root, 'operacion', 'actual', 'analisis_completo_guias.csv'), 'utf8'), { header: true, delimiter: ';', skipEmptyLines: true });
+      if (!csv.data.length || csv.data.some(f => f.estado_procesamiento === 'ERROR' || !f.numero_guia)) throw new Error('Guía no procesada: ' + JSON.stringify(csv.data));
+      result.guias = csv.data.map(f => ({ numero_guia: f.numero_guia, numero_transporte: f.numero_transporte, estado: f.estado_procesamiento }));
+      const carga = await win.webContents.executeJavaScript('window.atlasAPI.cargarAutomatico()');
+      result.carga = carga;
+      if (process.env.ATLAS_E2E_REVISAR === '1') {
+        const decisiones = JSON.parse(carga.decisionesPendientes.contenido).decisiones;
+        const decision = decisiones.find(d => d.acciones_permitidas.includes('POSPONER'));
+        if (!decision) throw new Error('No existe revisión sintética para probar');
+        result.revision = await win.webContents.executeJavaScript(`window.atlasAPI.aplicarDecisionObra(${JSON.stringify(decision.decision_id)}, 'POSPONER')`);
+        if (!result.revision.ok) throw new Error('No se pudo revisar: '+JSON.stringify(result.revision));
+      }
+      await win.webContents.executeJavaScript('intentarCargaAutomatica(true)');
+      result.renderer = await win.webContents.executeJavaScript('({origen: document.getElementById("origen-archivo").textContent, error: document.getElementById("error-carga").textContent, ruta: RUTA_VIAJES_ACTUAL, filas: VIAJES.length})');
+      if (result.renderer.error || !result.renderer.origen.includes('cargado automáticamente')) throw new Error('Renderer no cargó el reporte: ' + JSON.stringify(result.renderer));
+      await win.webContents.executeJavaScript('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      result.interfaz = await win.webContents.executeJavaScript('document.title');
+      result.b1 = await win.webContents.executeJavaScript('window.atlasAPI.b1Atender("prueba", "Muéstrame los choferes activos")');
+      if (!result.b1.ok || result.b1.estado !== 'RESULTADO_LECTURA') throw new Error('B1 lector falló: ' + JSON.stringify(result.b1));
+      escribirResultado(path.join(evidencia, 'electron.png'), (await win.webContents.capturePage()).toPNG());
+    } catch (e) { result = { ok: false, error: e.stack }; }
+    escribirResultado(path.join(evidencia, 'resultado_electron.json'), JSON.stringify(result, null, 2));
+    console.log(JSON.stringify(result));
+    terminado = true; clearTimeout(timeout); app.exit(result.ok ? 0 : 1);
+  });
+});
+require('../main');

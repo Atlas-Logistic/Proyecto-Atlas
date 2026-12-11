@@ -1,0 +1,14 @@
+﻿powershell : Atlas Viajes esta abierto: cerrarlo (sin operaciones en curso) y repetir
+En línea: 1 Carácter: 552
++ ... as\pruebas; powershell -NoProfile -ExecutionPolicy Bypass -File "$k\a ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Atlas Viajes es...urso) y repetir:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 264 Carácter: 33
++ ... o).Count) { throw 'Atlas Viajes esta abierto: cerrarlo (sin operacion ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Atlas Viajes es...urso) y repetir:String) [], RuntimeException
+    + FullyQualifiedErrorId : Atlas Viajes esta abierto: cerrarlo (sin operaciones en curso) y repetir
+ 

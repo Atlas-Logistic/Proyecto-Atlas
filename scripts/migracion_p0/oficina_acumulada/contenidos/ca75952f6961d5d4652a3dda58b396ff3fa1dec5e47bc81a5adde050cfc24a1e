@@ -1,0 +1,38 @@
+'use strict';
+// Validación explícita y acotada al documento que Javier autorizó.
+const { app } = require('electron');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const raiz = 'G:\\Mi unidad\\Atlas';
+const original = path.join(process.env.USERPROFILE,'Downloads','482553.jpeg');
+const evidencia = 'C:\\Atlas\\cierre-desktop-20261021';
+const hash = p => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+const hashOriginal = hash(original);
+let iniciado=false;
+// La revisión documental puede exceder cinco minutos; no matar al escritor.
+const timeout=setTimeout(()=>app.exit(2),1800000);
+app.on('browser-window-created',(_e,win)=>{
+  if(iniciado)return; iniciado=true;
+  win.webContents.once('did-finish-load',async()=>{
+    let r;
+    try {
+      r=await win.webContents.executeJavaScript(`window.atlasAPI.procesarImagenes(${JSON.stringify([original])})`);
+      if(!r.ok)throw new Error(JSON.stringify(r));
+      const parse = archivo => require('papaparse').parse(fs.readFileSync(archivo,'utf8'),{header:true,delimiter:';',skipEmptyLines:true}).data;
+      const filas=parse(path.join(raiz,'operacion','actual','analisis_completo_guias.csv')).filter(f=>String(f.numero_guia).trim()==='482553');
+      if(filas.length!==1 || filas[0].estado_procesamiento!=='OK')throw new Error('La guía no quedó como una única fila procesada: '+JSON.stringify(filas.map(f=>({estado:f.estado_procesamiento,error:f.error}))));
+      await win.webContents.executeJavaScript('intentarCargaAutomatica(true)');
+      r.renderer=await win.webContents.executeJavaScript('({origen:document.getElementById("origen-archivo").textContent,error:document.getElementById("error-carga").textContent,guiaVisible:VIAJES.some(v=>JSON.stringify(v).includes("482553"))})');
+      if(r.renderer.error || !r.renderer.guiaVisible)throw new Error('No se visualiza la guía en el reporte de Desktop: '+JSON.stringify(r.renderer));
+      r.guia={numero_guia:filas[0].numero_guia,numero_transporte:filas[0].numero_transporte,estado:filas[0].estado_procesamiento,estado_operacional:filas[0].estado_operacional,cliente:filas[0].cliente};
+      r.originalConservado=hash(original)===hashOriginal;
+      if(!r.originalConservado)throw new Error('Cambió la imagen original');
+      r.originalSha256=hashOriginal;
+      await win.webContents.executeJavaScript('new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))');
+      fs.writeFileSync(path.join(evidencia,'desktop-482553.png'),(await win.webContents.capturePage()).toPNG());
+    } catch(e) {r={ok:false,error:e.stack,originalConservado:hash(original)===hashOriginal};}
+    fs.writeFileSync(path.join(evidencia,'resultado-482553.json'),JSON.stringify(r,null,2));
+    clearTimeout(timeout); app.exit(r.ok?0:1);
+  });
+});

@@ -1,0 +1,70 @@
+'use strict';
+
+// «Ver original» nunca entrega al sistema el archivo custodiado: un visor externo
+// puede reescribirlo (p. ej. al girar una foto) y cambiar su SHA-256, lo que bloquea
+// la revisión documental hasta que la custodia lo restaura. Se abre una copia
+// temporal propia, fuera de la raíz sincronizada, que el usuario puede girar o editar.
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const CARPETA = 'atlas-ver-original';
+const PREFIJO = 'copia-';
+const VIGENCIA_MS = 24 * 60 * 60 * 1000;
+
+function carpetaCopias(base = os.tmpdir()) {
+  return path.join(base, CARPETA);
+}
+
+function dentroDe(ruta, carpeta) {
+  const relativa = path.relative(path.resolve(carpeta), path.resolve(ruta));
+  return relativa === '' || (!relativa.startsWith('..') && !path.isAbsolute(relativa));
+}
+
+// Última modificación de la copia (o de su carpeta): una copia que el usuario
+// sigue editando no envejece.
+function ultimaModificacion(carpeta, fsMod) {
+  let ultima = fsMod.statSync(carpeta).mtimeMs;
+  for (const nombre of fsMod.readdirSync(carpeta)) {
+    ultima = Math.max(ultima, fsMod.statSync(path.join(carpeta, nombre)).mtimeMs);
+  }
+  return ultima;
+}
+
+// Sólo borra copias propias sin cambios durante la vigencia. Sin `force`: si el visor
+// la mantiene abierta (EBUSY/EPERM en Windows) se conserva y se reintenta más tarde.
+function limpiarCopiasAntiguas({ carpeta = carpetaCopias(), ahora = Date.now(), vigenciaMs = VIGENCIA_MS, fsMod = fs } = {}) {
+  let entradas;
+  try { entradas = fsMod.readdirSync(carpeta, { withFileTypes: true }); } catch { return 0; }
+  let borradas = 0;
+  for (const entrada of entradas) {
+    if (!entrada.isDirectory() || !entrada.name.startsWith(PREFIJO)) continue;
+    const copia = path.join(carpeta, entrada.name);
+    try {
+      if (ahora - ultimaModificacion(copia, fsMod) < vigenciaMs) continue;
+      fsMod.rmSync(copia, { recursive: true });
+      borradas += 1;
+    } catch { /* abierta o ya retirada: queda para la próxima apertura */ }
+  }
+  return borradas;
+}
+
+// `ruta`: original ya validado por el llamador (dentro de la carpeta de la empresa).
+// `raizProtegida`: raíz de Atlas; la copia jamás se crea dentro de ella.
+async function abrirCopiaOriginal({ ruta, shell, raizProtegida, base, fsMod = fs, ahora = Date.now() }) {
+  const carpeta = carpetaCopias(base);
+  if (!raizProtegida || dentroDe(carpeta, raizProtegida)) {
+    throw new Error('No se puede preparar una copia fuera de la raíz de Atlas; el original no se abre.');
+  }
+  const contenido = fsMod.readFileSync(ruta);
+  limpiarCopiasAntiguas({ carpeta, ahora, fsMod });
+  fsMod.mkdirSync(carpeta, { recursive: true });
+  const copia = path.join(fsMod.mkdtempSync(path.join(carpeta, PREFIJO)), path.basename(ruta));
+  fsMod.writeFileSync(copia, contenido, { flag: 'wx', mode: 0o600 });
+  const error = await shell.openPath(copia);
+  if (error) throw new Error(error);
+  return copia;
+}
+
+module.exports = { abrirCopiaOriginal, limpiarCopiasAntiguas, carpetaCopias, VIGENCIA_MS };

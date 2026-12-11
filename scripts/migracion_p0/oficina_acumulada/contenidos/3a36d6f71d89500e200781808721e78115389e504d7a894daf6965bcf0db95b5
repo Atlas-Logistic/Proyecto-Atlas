@@ -1,0 +1,98 @@
+// Licencia de conducir adjuntada sin escribir datos (proceso principal).
+//
+// La persona elige el original (PDF, JPG o PNG) y el Motor lo conserva en la
+// ficha, lo lee y registra solo lo que leyó con confianza
+// (`registrar_licencia_chofer.py --automatica`, por el canal operacional, igual
+// que el registro del expediente digital). Lo que no se pudo leer queda para
+// completar en la ficha. La empresa y la raíz las fija el proceso principal;
+// la ventana solo entrega la ficha.
+const path = require('path');
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ESTADOS = new Set(['REGISTRADA', 'POR_COMPLETAR', 'LECTURA_PENDIENTE']);
+const CAMPOS = new Set(['rut', 'nombre', 'clase', 'vencimiento']);
+
+function solicitudAdjunto(solicitud) {
+  const s = solicitud || {};
+  const fichaId = String(s.fichaId || '');
+  const referenciaCatalogo = String(s.referenciaCatalogo || '').trim();
+  if (!UUID.test(fichaId) || !referenciaCatalogo || referenciaCatalogo.length > 80) {
+    throw new Error('La ficha del chofer no es válida; recargue Catálogos.');
+  }
+  return { fichaId, referenciaCatalogo };
+}
+
+// Solo lo que la ventana necesita para avisar; nunca rutas ni huellas.
+function resultadoVisible(salida) {
+  const r = JSON.parse(String(salida || '').trim());
+  if (!r || r.ok !== true || !ESTADOS.has(r.estado)) throw new Error('El Motor no confirmó el guardado.');
+  const campos = (lista) => (Array.isArray(lista) ? lista.filter((c) => CAMPOS.has(c)) : []);
+  return {
+    ok: true, estado: r.estado,
+    vencimiento: /^\d{4}-\d{2}-\d{2}$/.test(r.vencimiento || '') ? r.vencimiento : null,
+    registrados: campos(r.registrados), porCompletar: campos(r.por_completar),
+    reemplazados: Number.isInteger(r.reemplazados) ? r.reemplazados : 0,
+  };
+}
+
+function registrarIpcLicenciaAutomatica({ ipcMain, resolverRaiz, resolverMotor, canal, dialog = null, ventanaDe = null }) {
+  ipcMain.handle('atlas:adjuntar-licencia-automatica', async (evento, solicitud) => {
+    const s = solicitudAdjunto(solicitud);
+    if (canal().estado().autorizada !== true) throw new Error('Esta instalación está en modo consulta: no se pueden adjuntar licencias.');
+    const electron = dialog && ventanaDe ? null : require('electron');
+    const ventana = ventanaDe ? ventanaDe(evento) : electron.BrowserWindow.fromWebContents(evento.sender);
+    const seleccionado = await (dialog || electron.dialog).showOpenDialog(ventana, {
+      title: 'Seleccionar licencia de conducir', properties: ['openFile'],
+      filters: [{ name: 'Licencias PDF o imagen', extensions: ['pdf', 'jpg', 'jpeg', 'png'] }],
+    });
+    if (seleccionado.canceled || !seleccionado.filePaths[0]) return { ok: false, cancelado: true };
+    const motor = resolverMotor();
+    const raiz = resolverRaiz();
+    const respuesta = await canal().ejecutar({ accion: 'script', raiz, argumentos: [
+      path.join(motor, 'registrar_licencia_chofer.py'), '--raiz-atlas', raiz, '--automatica',
+      '--ficha-id', s.fichaId, '--referencia-catalogo', s.referenciaCatalogo, '--archivo', seleccionado.filePaths[0],
+    ] }, motor);
+    return resultadoVisible(respuesta.salida);
+  });
+
+  // Confirmación de una licencia que acredita VARIAS clases (p. ej. A2 y A5). Mismas validaciones que la
+  // confirmación de una clase (main.js), con cada clase individual; va al Motor como `--clases A2,A5`.
+  // Un Motor que no conoce `--clases` lo rechaza (nunca guarda una sola en silencio).
+  ipcMain.handle('atlas:confirmar-licencia-chofer-clases', async (_evento, solicitud) => {
+    const s = solicitudConfirmacionClases(solicitud);
+    if (canal().estado().autorizada !== true) throw new Error('Esta instalación está en modo consulta: no se pueden confirmar licencias.');
+    const motor = resolverMotor();
+    const raiz = resolverRaiz();
+    const respuesta = await canal().ejecutar({ accion: 'script', raiz, argumentos: [
+      path.join(motor, 'confirmar_licencia_chofer.py'), '--raiz-atlas', raiz,
+      '--ficha-id', s.fichaId, '--referencia-catalogo', s.referenciaCatalogo, '--documento-id', s.documentoId, '--sha256', s.sha256,
+      '--rut', s.rut, '--nombre', s.nombre, '--clases', s.clases.join(','), '--vencimiento', s.vencimiento,
+      '--autor', s.autor, '--confirmo-revision-humana',
+    ] }, motor);
+    return JSON.parse(String(respuesta.salida).trim());
+  });
+}
+
+const CLASE = /^[A-Z][0-9]{0,2}$/;
+
+function solicitudConfirmacionClases(solicitud) {
+  const s = solicitud || {};
+  const fichaId = String(s.fichaId || '');
+  const referenciaCatalogo = String(s.referenciaCatalogo || '').trim();
+  const documentoId = String(s.documentoId || '');
+  const sha256 = String(s.sha256 || '');
+  const rut = String(s.rut || '').trim();
+  const nombre = String(s.nombre || '').trim();
+  const vencimiento = String(s.vencimiento || '');
+  const autor = String(s.autor || '').trim();
+  const clases = Array.isArray(s.clases) ? [...new Set(s.clases.map((c) => String(c || '').trim().toUpperCase()))] : [];
+  if (s.confirmacionHumana !== true || !UUID.test(fichaId) || !referenciaCatalogo || referenciaCatalogo.length > 80
+      || !UUID.test(documentoId) || !/^[0-9a-f]{64}$/i.test(sha256) || !rut || rut.length > 20 || !nombre || nombre.length > 150
+      || clases.length < 1 || clases.length > 10 || !clases.every((c) => CLASE.test(c))
+      || !/^\d{4}-\d{2}-\d{2}$/.test(vencimiento) || autor.length < 2 || autor.length > 80) {
+    throw new Error('Revise los datos y confirme que revisó la licencia.');
+  }
+  return { fichaId, referenciaCatalogo, documentoId, sha256, rut, nombre, clases, vencimiento, autor };
+}
+
+module.exports = { registrarIpcLicenciaAutomatica, solicitudAdjunto, resultadoVisible, solicitudConfirmacionClases };

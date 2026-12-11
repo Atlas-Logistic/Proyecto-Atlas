@@ -1,0 +1,1109 @@
+// Bloque P2 FICHAS DIGITALES -- documentos de choferes y vehículos,
+// READ-ONLY. Módulo nuevo y aparte: no crea identidades propias, se
+// cuelga de las fichas que ya construye Motor (catalogos_fichas_ui.js):
+// el chofer se reconoce por su RUT y el vehículo por su patente. Un
+// documento cuyo RUT/patente no existe en el catálogo nunca genera una
+// ficha nueva -- sólo se cuenta como "sin ficha en el catálogo".
+//
+// Estado documental: Vigente / Próximo a vencer / Vencido, con plazos de
+// alerta por tipo de documento configurables por empresa (ver
+// fichas_documentales_almacen.js para el formato y el aislamiento).
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.AtlasFichasDocumentales = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const TIPOS_CHOFER = Object.freeze(['LICENCIA_CONDUCIR']);
+  const TIPOS_VEHICULO = Object.freeze(['PERMISO_CIRCULACION', 'SOAP', 'REVISION_TECNICA',
+    'CERTIFICADO_EMISION_GASES', 'POLIZA_RESPONSABILIDAD_CIVIL', 'POLIZA_ROBO']);
+  const TIPOS_POLIZA = Object.freeze(['POLIZA_RESPONSABILIDAD_CIVIL', 'POLIZA_ROBO']);
+  // Recibido cuyo tipo el OCR todavía no acredita: se muestra, nunca cuenta como vigente.
+  const TIPO_PENDIENTE = 'DOCUMENTO_VEHICULO_PENDIENTE';
+  const TIPOS_VEHICULO_RECIBIDOS = Object.freeze([...TIPOS_VEHICULO, TIPO_PENDIENTE]);
+
+  const NOMBRES_TIPO = Object.freeze({
+    LICENCIA_CONDUCIR: 'Licencia de conducir',
+    PERMISO_CIRCULACION: 'Permiso de circulación',
+    SOAP: 'SOAP',
+    REVISION_TECNICA: 'Revisión técnica',
+    CERTIFICADO_EMISION_GASES: 'Certificado de emisiones',
+    POLIZA_RESPONSABILIDAD_CIVIL: 'Póliza de responsabilidad civil',
+    POLIZA_ROBO: 'Seguro contra robo',
+    [TIPO_PENDIENTE]: 'Documento por identificar',
+  });
+
+  // Días de anticipación con que un documento pasa a "Próximo a vencer"
+  // si la empresa no configuró otro plazo.
+  const PLAZOS_ALERTA_DEFECTO = Object.freeze({
+    LICENCIA_CONDUCIR: 30,
+    PERMISO_CIRCULACION: 30,
+    SOAP: 30,
+    REVISION_TECNICA: 30,
+    CERTIFICADO_EMISION_GASES: 30,
+    POLIZA_RESPONSABILIDAD_CIVIL: 30,
+    POLIZA_ROBO: 30,
+  });
+
+  const ESTADOS = Object.freeze({
+    VIGENTE: { texto: 'Vigente', clase: 'ok', gravedad: 0 },
+    PROXIMO_A_VENCER: { texto: 'Próximo a vencer', clase: 'rev', gravedad: 2 },
+    VENCIDO: { texto: 'Vencido', clase: 'alerta', gravedad: 3 },
+    SIN_FECHA: { texto: 'Sin fecha de vencimiento', clase: 'rev', gravedad: 1 },
+    SIN_DOCUMENTO: { texto: 'Sin documento registrado', clase: '', gravedad: 1 },
+    PENDIENTE_REVISION: { texto: 'Pendiente de confirmación', clase: 'rev', gravedad: 1 },
+    PENDIENTE_EXTRACCION: { texto: 'Pendiente de extracción', clase: 'rev', gravedad: 1 },
+    TIPO_POR_IDENTIFICAR: { texto: 'Tipo por identificar', clase: 'rev', gravedad: 1 },
+    POR_COMPLETAR: { texto: 'Datos por completar', clase: 'rev', gravedad: 1 },
+    POSIBLE_REEMPLAZO: { texto: 'Posible reemplazo · pendiente de resolver', clase: 'rev', gravedad: 1 },
+    REEMPLAZO_PROGRAMADO: { texto: 'Reemplazo programado', clase: 'info', gravedad: 0 },
+  });
+
+  // Original recibido desde Mobile, todavía sin clase ni vencimiento: se
+  // muestra aparte y nunca cuenta como el documento vigente.
+  function esPendienteExtraccion(documento) {
+    return Boolean(documento) && documento.estado_revision === 'PENDIENTE_EXTRACCION' && !documento.reemplazado_por;
+  }
+
+  function normalizarRut(valor) {
+    const limpio = String(valor || '').replace(/[^0-9kK]/g, '').toUpperCase();
+    return limpio.replace(/^0+/, '');
+  }
+
+  function normalizarPatente(valor) {
+    return String(valor || '').replace(/[^0-9A-Za-z]/g, '').toUpperCase();
+  }
+
+  // Plazos efectivos: defecto + lo configurado por la empresa. Un valor
+  // configurado inválido (negativo, no entero) se ignora, nunca rompe.
+  function plazosEfectivos(configurados) {
+    const plazos = { ...PLAZOS_ALERTA_DEFECTO };
+    for (const [tipo, valor] of Object.entries(configurados || {})) {
+      if (!(tipo in plazos)) continue;
+      const dias = Number(valor);
+      if (Number.isInteger(dias) && dias >= 0 && dias <= 365) plazos[tipo] = dias;
+    }
+    return plazos;
+  }
+
+  function fechaLocal(texto) {
+    const coincide = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(texto || '').trim());
+    if (!coincide) return null;
+    const fecha = new Date(Number(coincide[1]), Number(coincide[2]) - 1, Number(coincide[3]));
+    if (fecha.getMonth() !== Number(coincide[2]) - 1) return null; // 2027-02-30
+    return fecha;
+  }
+
+  function diasHasta(vencimiento, ahora) {
+    const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+    return Math.round((vencimiento - hoy) / 86400000);
+  }
+
+  // El documento es válido hasta el día de vencimiento inclusive.
+  function evaluarEstado(documento, plazoDias, ahora) {
+    if (!documento) return { estado: 'SIN_DOCUMENTO', dias: null };
+    const vencimiento = fechaLocal(documento.vencimiento);
+    if (!vencimiento) return { estado: 'SIN_FECHA', dias: null };
+    const dias = diasHasta(vencimiento, ahora);
+    if (dias < 0) return { estado: 'VENCIDO', dias };
+    if (dias <= plazoDias) return { estado: 'PROXIMO_A_VENCER', dias };
+    return { estado: 'VIGENTE', dias };
+  }
+
+  // Si hay varios del mismo tipo (renovaciones), manda el de vencimiento
+  // más lejano; los anteriores quedan como historial.
+  // Una póliza acredita también la otra cobertura que se leyó en su original.
+  function cubre(documento, tipo) {
+    return TIPOS_POLIZA.includes(tipo) && TIPOS_POLIZA.includes(documento.tipo) && documento.tipo !== tipo
+      && Array.isArray(documento.coberturas) && documento.coberturas.includes(tipo);
+  }
+
+  function documentoVigentePorTipo(documentos, tipo) {
+    const delTipoTodos = (documentos || []).filter((d) => d && d.tipo === tipo);
+    const pendientes = delTipoTodos.filter(esPendienteExtraccion);
+    const todos = delTipoTodos.filter((d) => !esPendienteExtraccion(d));
+    const porCobertura = (documentos || []).filter((d) => d && !esPendienteExtraccion(d) && !d.reemplazado_por && cubre(d, tipo));
+    const delTipo = [...todos.filter((d) => !d.reemplazado_por), ...porCobertura];
+    if (!delTipo.length) return { actual: null, anteriores: todos.length, pendientes };
+    const ordenados = [...delTipo].sort((a, b) => {
+      const fa = fechaLocal(a.vencimiento);
+      const fb = fechaLocal(b.vencimiento);
+      return (fb ? fb.getTime() : -Infinity) - (fa ? fa.getTime() : -Infinity);
+    });
+    // Los anteriores se cuentan sólo en su propio tipo (una póliza doble no se cuenta dos veces).
+    return { actual: ordenados[0], anteriores: todos.length - (porCobertura.includes(ordenados[0]) ? 0 : 1), pendientes };
+  }
+
+  function estadoDocumentos(documentos, tipos, plazos, ahora) {
+    const filas = tipos.map((tipo) => {
+      const { actual, anteriores, pendientes } = documentoVigentePorTipo(documentos, tipo);
+      const { estado, dias } = evaluarEstado(actual, plazos[tipo], ahora);
+      return { tipo, nombre: NOMBRES_TIPO[tipo], documento: actual, anteriores, pendientes, estado, dias };
+    });
+    const peor = filas.reduce((acc, f) => (ESTADOS[f.estado].gravedad > ESTADOS[acc].gravedad ? f.estado : acc), 'VIGENTE');
+    return { filas, resumen: peor };
+  }
+
+  // Vincula una ficha del catálogo (CHOFER/VEHICULO) con el almacén
+  // documental de la empresa. Devuelve null si la ficha no es de un tipo
+  // con documentos.
+  function documentosDeFicha(ficha, almacen, ahora = new Date()) {
+    if (!ficha || (ficha.tipo !== 'CHOFER' && ficha.tipo !== 'VEHICULO')) return null;
+    const plazos = plazosEfectivos(almacen && almacen.plazos_alerta_dias);
+    if (ficha.tipo === 'CHOFER') {
+      if (almacen && almacen.version === 2) {
+        if (ficha.empresa !== almacen.empresa) return { vinculable: false, motivo: 'La ficha pertenece a otra empresa.' };
+        const registro = almacen.choferes_por_referencia?.[ficha.identificador];
+        if (!registro || registro.ficha_id !== ficha.ficha_digital?.ficha_id) {
+          return { vinculable: false, motivo: 'La ficha digital no tiene un vínculo confirmado con este registro del catálogo.' };
+        }
+        return { vinculable: true, ...estadoDocumentos(registro.documentos, TIPOS_CHOFER, plazos, ahora) };
+      }
+      const rut = ficha.rut || {};
+      // Un RUT en conflicto no tiene una identidad única: nunca se le
+      // asignan documentos de uno de los candidatos.
+      const clave = rut.estado === 'CONFLICTO' ? '' : normalizarRut(rut.valor);
+      if (!clave) return { vinculable: false, motivo: 'El chofer no tiene un RUT único en el catálogo; no se pueden asociar documentos.' };
+      const registro = almacen && almacen.choferes ? almacen.choferes[clave] : null;
+      return { vinculable: true, ...estadoDocumentos(registro && registro.documentos, TIPOS_CHOFER, plazos, ahora) };
+    }
+    const clave = normalizarPatente(ficha.patente);
+    if (!clave) return { vinculable: false, motivo: 'El vehículo no tiene patente en el catálogo.' };
+    const registro = almacen && almacen.vehiculos ? almacen.vehiculos[clave] : null;
+    const operativos = ((registro && registro.documentos) || []).filter((d) => d && !d.rechazado);
+    const porIdentificar = operativos.filter((d) => d.tipo === TIPO_PENDIENTE && !d.reemplazado_por);
+    return { vinculable: true, ...estadoDocumentos(operativos, TIPOS_VEHICULO, plazos, ahora), porIdentificar };
+  }
+
+  // Nombre visible: el tipo acreditado por OCR, con lo informado al cargar cuando difiere,
+  // y la póliza que acredita la cobertura cuando no es del mismo tipo.
+  function nombreDocumento(nombre, documento, tipoFila) {
+    if (!documento) return nombre;
+    let texto = documento.tipo === TIPO_PENDIENTE ? NOMBRES_TIPO[TIPO_PENDIENTE] : nombre;
+    if (tipoFila && documento.tipo !== tipoFila && NOMBRES_TIPO[documento.tipo]) {
+      texto += ` (cubierto por ${NOMBRES_TIPO[documento.tipo].toLowerCase()})`;
+    }
+    if (documento.tipo_informado && documento.tipo_informado !== documento.tipo) {
+      texto += ` (informado: ${NOMBRES_TIPO[documento.tipo_informado] || documento.tipo_informado})`;
+    }
+    return texto;
+  }
+
+  function textoVencimiento(fila) {
+    if (!fila.documento) return '—';
+    const fecha = fechaLocal(fila.documento.vencimiento);
+    if (!fecha) return 'No registrada';
+    const visible = `${String(fecha.getDate()).padStart(2, '0')}/${String(fecha.getMonth() + 1).padStart(2, '0')}/${fecha.getFullYear()}`;
+    // Fecha registrada por el OCR del Motor, sin revisión humana.
+    const origen = fila.documento.vencimiento_automatico ? ' · OCR automático' : '';
+    if (fila.dias < 0) return `${visible} · venció hace ${-fila.dias} día${fila.dias === -1 ? '' : 's'}${origen}`;
+    if (fila.dias === 0) return `${visible} · vence hoy${origen}`;
+    return `${visible} · vence en ${fila.dias} día${fila.dias === 1 ? '' : 's'}${origen}`;
+  }
+
+  // Columna Vencimiento de un original pendiente: la fecha de recepción,
+  // nunca un vencimiento (todavía no se conoce).
+  function textoRecibido(documento) {
+    // Cuántas caras trae realmente: una licencia antigua de una imagen nunca
+    // se presenta como de frente y reverso.
+    const caras = documento.tipo === 'LICENCIA_CONDUCIR' ? (esFrenteReverso(documento) ? ' · frente y reverso' : documento.origen === 'MOBILE' ? ' · una cara (envío anterior)' : '') : '';
+    const verbo = documento.origen === 'DESKTOP' ? 'Adjuntada' : 'Recibida';
+    const fecha = new Date(String(documento.recibido_en || ''));
+    if (Number.isNaN(fecha.getTime())) return `${verbo}${caras} · sin vencimiento registrado`;
+    const visible = `${String(fecha.getDate()).padStart(2, '0')}/${String(fecha.getMonth() + 1).padStart(2, '0')}/${fecha.getFullYear()}`;
+    return `${verbo} ${visible}${caras} · sin vencimiento registrado`;
+  }
+
+  function esFrenteReverso(documento) {
+    return Boolean(documento) && documento.formato === 'FRENTE_REVERSO' && Array.isArray(documento.caras) && documento.caras.length === 2;
+  }
+
+  // Lo que reciben «Ver archivo» y «Descargar»: la referencia del archivo, o
+  // las dos caras (frente, reverso) de una licencia como un solo documento.
+  function referenciaArchivo(documento) {
+    if (!documento) return null;
+    return esFrenteReverso(documento) ? documento.caras.map((c) => c.archivo) : documento.archivo || null;
+  }
+
+  // La más reciente de las recibidas desde Mobile y aún pendientes.
+  function pendienteReciente(pendientes) {
+    return [...(pendientes || [])].sort((a, b) => String(b.recibido_en || '').localeCompare(String(a.recibido_en || '')))[0] || null;
+  }
+
+  // ---- Presentación -- misma estructura visual que el resto de la ficha
+  // (details.ficha-seccion + tabla.ficha-tabla + badges). ----
+
+  function badge(doc, estado) {
+    const info = ESTADOS[estado];
+    const nodo = doc.createElement('span');
+    nodo.className = info.clase ? `badge ${info.clase}` : 'ficha-campo-valor';
+    nodo.textContent = info.texto;
+    return nodo;
+  }
+
+  function celda(doc, valor) {
+    const td = doc.createElement('td');
+    td.textContent = (valor === null || valor === undefined || valor === '') ? '—' : String(valor);
+    return td;
+  }
+
+  // `vista` (opcional, la conserva quien dibuja la ficha): recuerda si la
+  // persona dejó la sección desplegada, para que un refresco automático no
+  // la vuelva a cerrar. Sin `vista`, la sección nace cerrada como siempre.
+  function seccionBase(doc, resumenEstado, vista = null) {
+    const detalle = doc.createElement('details');
+    detalle.className = 'ficha-seccion ficha-documentos';
+    detalle.open = Boolean(vista && vista.abierta);
+    if (vista) detalle.addEventListener('toggle', () => { vista.abierta = Boolean(detalle.open); });
+    const resumen = doc.createElement('summary');
+    resumen.textContent = 'Documentos';
+    // El encabezado sólo alerta (Próximo a vencer / Vencido); los estados
+    // neutros ya se leen en la tabla.
+    if (resumenEstado && ESTADOS[resumenEstado].gravedad >= 2) {
+      resumen.appendChild(doc.createTextNode(' '));
+      resumen.appendChild(badge(doc, resumenEstado));
+    }
+    detalle.appendChild(resumen);
+    const cuerpo = doc.createElement('div');
+    cuerpo.className = 'ficha-seccion-cuerpo';
+    detalle.appendChild(cuerpo);
+    return { detalle, cuerpo };
+  }
+
+  function nota(doc, texto) {
+    const p = doc.createElement('p');
+    p.className = 'catalogo-vacio';
+    p.textContent = texto;
+    return p;
+  }
+
+  // Un error del Motor llega como stderr completo de Python dentro del
+  // mensaje IPC ("Error invoking remote method ...: Error: Traceback ...
+  // ValueError: <motivo>"); al usuario sólo le sirve el motivo final.
+  function mensajeErrorComprensible(error) {
+    const texto = String((error && error.message) || error || '').trim();
+    const lineas = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    let ultima = lineas.length ? lineas[lineas.length - 1] : '';
+    ultima = ultima.replace(/^Error invoking remote method '[^']*':\s*/, '');
+    ultima = ultima.replace(/^(?:[A-Za-z_.]*(?:Error|Exception)):\s*/, '');
+    return ultima || 'Error desconocido.';
+  }
+
+  // Clases de licencia chilena, en el orden en que se muestran (mismo orden que el Motor).
+  const CLASES_LICENCIA = Object.freeze(['A1', 'A2', 'A3', 'A4', 'A5', 'B', 'C', 'D', 'E', 'F']);
+
+  // Clases registradas de un documento: `clases` (Motor con varias clases) o su única `clase` (licencias anteriores).
+  function clasesDeLicencia(documento) {
+    if (!documento) return [];
+    if (Array.isArray(documento.clases) && documento.clases.length) return documento.clases.map(String);
+    return String(documento.clase || '').toUpperCase().split(/[,;\s]+/).filter(Boolean);
+  }
+
+  // Clases que el OCR reconoció en el original: la única leída o, si leyó varias, cada una (pendientes de confirmar).
+  function clasesReconocidas(campo) {
+    if (!campo) return [];
+    if (campo.estado === 'EXTRAIDO' && typeof campo.valor === 'string' && campo.valor) return [campo.valor];
+    if (campo.motivo === 'VARIAS_CLASES') {
+      const valores = Array.isArray(campo.valores) && campo.valores.length ? campo.valores : (campo.observados || []);
+      return CLASES_LICENCIA.filter((c) => valores.includes(c));
+    }
+    return [];
+  }
+
+  function validarLicencia(vencimiento, clase) {
+    if (!fechaLocal(vencimiento)) return 'Indique la fecha de vencimiento de la licencia.';
+    if (!/^[A-Za-z][0-9]{0,2}$/.test(String(clase || '').trim())) return 'Indique una clase de licencia válida (por ejemplo, A5 o B).';
+    return '';
+  }
+
+  // Formulario en la misma sección Documentos (sin ventana nueva): Electron
+  // no implementa window.prompt(). `alAdjuntar({ vencimiento, clase })`
+  // abre el selector nativo en el proceso principal y devuelve el
+  // resultado del Motor ({ cancelado } si no se eligió archivo).
+  //
+  // `estado` (opcional) es de quien dibuja la ficha y sobrevive a que ésta se
+  // vuelva a dibujar (refresco automático de Catálogos o del almacén): guarda
+  // si el formulario está abierto, los valores escritos, si hay un guardado
+  // en curso y el último mensaje. `estado.pintar` apunta siempre al último
+  // formulario dibujado, así el resultado de un guardado que terminó después
+  // de un refresco aparece en el formulario visible y no en uno ya retirado.
+  // `aviso` ({ texto, clase }) se muestra mientras el formulario no tenga un
+  // mensaje propio. `alTerminarEdicion()` avisa que se cerró el formulario.
+  function formularioLicencia(doc, alAdjuntar, textoBoton, estado = {}, aviso = null, alTerminarEdicion = null) {
+    const contenedor = doc.createElement('div');
+    contenedor.className = 'ficha-licencia';
+    const abrir = doc.createElement('button');
+    abrir.type = 'button';
+    abrir.className = 'ficha-documento-cargar';
+    abrir.textContent = textoBoton;
+    const formulario = doc.createElement('div');
+    formulario.className = 'ficha-licencia-formulario';
+    formulario.hidden = true;
+    const etiquetaFecha = doc.createElement('label');
+    etiquetaFecha.textContent = 'Vencimiento ';
+    const fecha = doc.createElement('input');
+    fecha.type = 'date';
+    fecha.className = 'ficha-licencia-vencimiento';
+    etiquetaFecha.appendChild(fecha);
+    const etiquetaClase = doc.createElement('label');
+    etiquetaClase.textContent = 'Clase ';
+    const clase = doc.createElement('input');
+    clase.type = 'text';
+    clase.className = 'ficha-licencia-clase';
+    clase.maxLength = 3;
+    clase.placeholder = 'A5';
+    etiquetaClase.appendChild(clase);
+    const guardar = doc.createElement('button');
+    guardar.type = 'button';
+    guardar.className = 'ficha-licencia-guardar';
+    guardar.textContent = 'Seleccionar PDF y guardar';
+    const cancelar = doc.createElement('button');
+    cancelar.type = 'button';
+    cancelar.className = 'ficha-licencia-cancelar';
+    cancelar.textContent = 'Cancelar';
+    const mensaje = doc.createElement('p');
+    mensaje.className = 'ficha-licencia-mensaje';
+    for (const nodo of [etiquetaFecha, etiquetaClase, guardar, cancelar]) formulario.appendChild(nodo);
+    // Valores restaurados una sola vez al dibujar: nunca se reescriben
+    // mientras la persona escribe.
+    fecha.value = estado.vencimiento || '';
+    clase.value = estado.clase || '';
+    const recordarValores = () => {
+      estado.vencimiento = String(fecha.value || '');
+      estado.clase = String(clase.value || '');
+    };
+    fecha.addEventListener('input', recordarValores);
+    fecha.addEventListener('change', recordarValores);
+    clase.addEventListener('input', recordarValores);
+    const pintar = () => {
+      formulario.hidden = !estado.abierto;
+      abrir.hidden = Boolean(estado.abierto);
+      guardar.disabled = cancelar.disabled = Boolean(estado.guardando);
+      const visible = estado.mensaje !== undefined ? estado.mensaje : (aviso && aviso.texto ? aviso : { texto: '', clase: '' });
+      mensaje.textContent = visible.texto || '';
+      mensaje.className = `ficha-licencia-mensaje${visible.clase ? ` ${visible.clase}` : ''}`;
+    };
+    estado.pintar = pintar;
+    // Siempre sobre el formulario visible (el último dibujado).
+    const repintar = () => (typeof estado.pintar === 'function' ? estado.pintar() : pintar());
+    const avisar = (texto, claseMensaje) => {
+      estado.mensaje = { texto, clase: claseMensaje };
+      repintar();
+    };
+    const terminarEdicion = () => {
+      if (typeof alTerminarEdicion === 'function') alTerminarEdicion();
+    };
+    abrir.addEventListener('click', () => {
+      estado.abierto = true;
+      avisar('', '');
+    });
+    cancelar.addEventListener('click', () => {
+      estado.abierto = false;
+      avisar('', '');
+      terminarEdicion();
+    });
+    guardar.addEventListener('click', async () => {
+      recordarValores();
+      const vencimiento = String(fecha.value || '').trim();
+      const claseLicencia = String(clase.value || '').trim().toUpperCase();
+      const invalido = validarLicencia(vencimiento, claseLicencia);
+      if (invalido) return avisar(invalido, 'error');
+      estado.guardando = true;
+      avisar('Guardando licencia…', '');
+      let guardada = false;
+      try {
+        const resultado = await alAdjuntar({ vencimiento, clase: claseLicencia });
+        if (resultado && resultado.cancelado) return avisar('No se seleccionó ningún archivo; no se guardó nada.', '');
+        if (!resultado || resultado.ok !== true) throw new Error('El Motor no confirmó el guardado.');
+        guardada = true;
+        // Guardada: el formulario se cierra y el resultado queda a la vista.
+        estado.abierto = false;
+        estado.vencimiento = estado.clase = '';
+        avisar(resultado.reemplazados ? 'Licencia reemplazada. La anterior quedó en el historial.' : 'Licencia guardada.', 'ok');
+      } catch (error) {
+        avisar(`No se pudo guardar la licencia: ${mensajeErrorComprensible(error)}`, 'error');
+      } finally {
+        estado.guardando = false;
+        repintar();
+        if (guardada) terminarEdicion();
+      }
+    });
+    pintar();
+    contenedor.appendChild(abrir);
+    contenedor.appendChild(formulario);
+    contenedor.appendChild(mensaje);
+    return contenedor;
+  }
+
+  const NOMBRES_CAMPO_LICENCIA = Object.freeze({ rut: 'RUT', nombre: 'nombre', clase: 'clase', vencimiento: 'vencimiento' });
+
+  function fechaVisible(texto) {
+    const fecha = fechaLocal(texto);
+    return fecha ? `${String(fecha.getDate()).padStart(2, '0')}/${String(fecha.getMonth() + 1).padStart(2, '0')}/${fecha.getFullYear()}` : '';
+  }
+
+  function listaCampos(campos) {
+    const nombres = (campos || []).map((c) => NOMBRES_CAMPO_LICENCIA[c]).filter(Boolean);
+    return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres[nombres.length - 1]}` : nombres.join('');
+  }
+
+  // Qué le pasó a la licencia recién adjuntada, en palabras de la oficina.
+  function mensajeAdjuntoAutomatico(resultado) {
+    if (resultado.estado === 'REGISTRADA') {
+      let texto = `Licencia guardada. Vence el ${fechaVisible(resultado.vencimiento)} (leído del documento).`;
+      if (resultado.porCompletar && resultado.porCompletar.length) texto += ` Falta completar: ${listaCampos(resultado.porCompletar)}.`;
+      if (resultado.reemplazados) texto += ' La anterior quedó en el historial.';
+      return texto;
+    }
+    if (resultado.estado === 'POR_COMPLETAR') {
+      return resultado.porCompletar && resultado.porCompletar.length
+        ? `Licencia guardada. No se pudo leer con seguridad: ${listaCampos(resultado.porCompletar)}. Complete los datos en «Revisar datos».`
+        : 'Licencia guardada. Sus datos deben revisarse antes de registrarla: use «Revisar datos».';
+    }
+    return 'Licencia guardada. Atlas leerá sus datos automáticamente en unos minutos.';
+  }
+
+  // Adjuntar sin escribir datos: un botón abre el selector y el Motor lee el
+  // documento. `estado` sobrevive a los redibujos igual que en
+  // `formularioLicencia` (guardado en curso y último mensaje).
+  function adjuntoLicenciaAutomatica(doc, alAdjuntar, textoBoton, estado = {}, aviso = null, alTerminarEdicion = null) {
+    const contenedor = doc.createElement('div');
+    contenedor.className = 'ficha-licencia';
+    const boton = doc.createElement('button');
+    boton.type = 'button';
+    boton.className = 'ficha-documento-cargar ficha-licencia-automatica';
+    boton.textContent = textoBoton;
+    const ayuda = doc.createElement('span');
+    ayuda.className = 'ficha-licencia-ayuda';
+    ayuda.textContent = ' PDF o foto; los datos se leen del documento.';
+    const mensaje = doc.createElement('p');
+    mensaje.className = 'ficha-licencia-mensaje';
+    const pintar = () => {
+      boton.disabled = Boolean(estado.guardando);
+      const visible = estado.mensaje !== undefined ? estado.mensaje : (aviso && aviso.texto ? aviso : { texto: '', clase: '' });
+      mensaje.textContent = visible.texto || '';
+      mensaje.className = `ficha-licencia-mensaje${visible.clase ? ` ${visible.clase}` : ''}`;
+    };
+    estado.pintar = pintar;
+    const avisar = (texto, clase) => {
+      estado.mensaje = { texto, clase };
+      if (typeof estado.pintar === 'function') estado.pintar(); else pintar();
+    };
+    boton.addEventListener('click', async () => {
+      if (estado.guardando) return;
+      estado.guardando = true;
+      avisar('Elija el archivo de la licencia…', '');
+      let guardada = false;
+      try {
+        const resultado = await alAdjuntar();
+        if (resultado && resultado.cancelado) return avisar('No se seleccionó ningún archivo; no se guardó nada.', '');
+        if (!resultado || resultado.ok !== true) throw new Error('El Motor no confirmó el guardado.');
+        guardada = true;
+        avisar(mensajeAdjuntoAutomatico(resultado), resultado.estado === 'REGISTRADA' && !(resultado.porCompletar || []).length ? 'ok' : '');
+        // Aviso de «leerá en unos minutos»: se retira cuando la lectura termina (ver renderizarSeccionDocumentos).
+        if (resultado.estado === 'LECTURA_PENDIENTE') estado.mensaje.lecturaEnCurso = true;
+      } catch (error) {
+        avisar(`No se pudo guardar la licencia: ${mensajeErrorComprensible(error)}`, 'error');
+      } finally {
+        estado.guardando = false;
+        if (typeof estado.pintar === 'function') estado.pintar(); else pintar();
+        if (guardada && typeof alTerminarEdicion === 'function') alTerminarEdicion();
+      }
+    });
+    pintar();
+    contenedor.appendChild(boton);
+    contenedor.appendChild(ayuda);
+    contenedor.appendChild(mensaje);
+    return contenedor;
+  }
+
+  // La confirmación opera sobre el documento mostrado, nunca crea una copia.
+  // `textoAbrir`: «Revisar datos» (pendiente), «Completar datos» o «Corregir
+  // datos» (licencia ya registrada). Lo registrado se propone antes que la lectura.
+  // `alEstado(abierta)` avisa a quien dibuja la ficha que el formulario se abrió
+  // o se cerró (cancelado o confirmado), para no redibujar mientras se escribe.
+  function revisionLicencia(doc, documento, confirmar, textoAbrir = 'Revisar datos', alEstado = null) {
+    const avisarEstado = (abierta) => { if (typeof alEstado === 'function') alEstado(abierta); };
+    const contenedor = doc.createElement('div');
+    contenedor.style.marginTop = '12px';
+    const abrir = doc.createElement('button');
+    abrir.type = 'button'; abrir.textContent = textoAbrir; abrir.className = 'ficha-licencia-revisar';
+    const formulario = doc.createElement('form');
+    formulario.hidden = true; formulario.className = 'ficha-licencia-revision';
+    formulario.style.cssText = 'margin-top:8px;max-width:480px';
+    // La validación la hace Atlas (abajo), con un mensaje visible que dice qué falta. La del navegador
+    // («required») cancelaba el envío sin ejecutar este código: el botón parecía no hacer nada.
+    formulario.noValidate = true;
+    const campos = (documento.extraccion_automatica || {}).campos || {};
+    const entradas = {};
+    // Clases: una casilla por clase. Se marcan las registradas o, si aún no hay, las que el OCR reconoció en el
+    // original (una o varias, cada una individual; nunca un rango). La persona las confirma o corrige.
+    const clasesOcr = clasesReconocidas(campos.clase);
+    const registradas = clasesDeLicencia(documento);
+    const marcadas = new Set(registradas.length ? registradas : clasesOcr);
+    const opcionesClase = [];
+    const grupoClases = () => {
+      const grupo = doc.createElement('fieldset'); grupo.className = 'ficha-revision-clases'; grupo.style.cssText = 'margin:8px 0;border:0;padding:0';
+      const titulo = doc.createElement('legend'); titulo.textContent = 'Clases'; grupo.appendChild(titulo);
+      if (clasesOcr.length) {
+        const leidas = doc.createElement('p'); leidas.className = 'ficha-revision-clases-ocr'; leidas.style.cssText = 'margin:2px 0 6px';
+        leidas.textContent = `Clases reconocidas en el original: ${clasesOcr.join(', ')}. Confírmelas o corríjalas contra el original.`;
+        grupo.appendChild(leidas);
+      }
+      for (const clase of [...CLASES_LICENCIA, ...registradas.filter((c) => !CLASES_LICENCIA.includes(c))]) {
+        const etiqueta = doc.createElement('label'); etiqueta.style.cssText = 'display:inline-block;margin-right:10px';
+        const casilla = doc.createElement('input'); casilla.type = 'checkbox'; casilla.className = 'ficha-revision-clase-opcion';
+        casilla.value = clase; casilla.checked = marcadas.has(clase);
+        etiqueta.appendChild(casilla); etiqueta.appendChild(doc.createTextNode(` ${clase}`));
+        grupo.appendChild(etiqueta); opcionesClase.push(casilla);
+      }
+      return grupo;
+    };
+    for (const [nombre, etiqueta, tipo] of [['rut', 'RUT', 'text'], ['nombre', 'Nombre completo', 'text'],
+      ['clases'], ['vencimiento', 'Vencimiento', 'date'], ['autor', 'Revisado por', 'text']]) {
+      if (nombre === 'clases') { formulario.appendChild(grupoClases()); continue; }
+      const label = doc.createElement('label'); label.textContent = etiqueta + ' '; label.style.cssText = 'display:grid;gap:3px;margin:8px 0';
+      const input = doc.createElement('input'); input.type = tipo; input.required = true;
+      input.className = 'ficha-revision-' + nombre;
+      const ocr = campos[nombre];
+      const registrado = nombre === 'vencimiento' && fechaLocal(documento.vencimiento) && documento.vencimiento;
+      if (registrado) input.value = registrado;
+      else if (ocr && ocr.estado === 'EXTRAIDO' && typeof ocr.valor === 'string') input.value = ocr.valor;
+      label.appendChild(input); formulario.appendChild(label); entradas[nombre] = input;
+    }
+    const labelConfirmar = doc.createElement('label');
+    const check = doc.createElement('input'); check.type = 'checkbox'; check.className = 'ficha-revision-confirmacion';
+    labelConfirmar.appendChild(check); labelConfirmar.appendChild(doc.createTextNode(' Revisé el original y confirmo estos datos'));
+    formulario.appendChild(labelConfirmar);
+    const guardar = doc.createElement('button'); guardar.type = 'submit'; guardar.textContent = 'Confirmar licencia'; guardar.className = 'ficha-revision-guardar';
+    const cancelar = doc.createElement('button'); cancelar.type = 'button'; cancelar.textContent = 'Cancelar'; cancelar.className = 'ficha-revision-cancelar';
+    const mensaje = doc.createElement('p'); mensaje.className = 'ficha-licencia-mensaje'; mensaje.setAttribute?.('role', 'status');
+    formulario.appendChild(guardar); formulario.appendChild(cancelar); formulario.appendChild(mensaje);
+    abrir.addEventListener('click', () => { formulario.hidden = false; abrir.hidden = true; avisarEstado(true); });
+    cancelar.addEventListener('click', () => {
+      formulario.hidden = true; abrir.hidden = false; mensaje.textContent = ''; check.checked = false; avisarEstado(false);
+    });
+    // Cada intento deja un mensaje visible (se desplaza a la vista y, si falla, marca y enfoca el campo):
+    // nunca un botón que parece inactivo.
+    const avisar = (texto, clase = '', campo = null) => {
+      mensaje.className = `ficha-licencia-mensaje${clase ? ` ${clase}` : ''}`;
+      mensaje.textContent = texto;
+      for (const input of [...Object.values(entradas), ...opcionesClase]) input.removeAttribute?.('aria-invalid');
+      if (campo) { campo.setAttribute?.('aria-invalid', 'true'); if (typeof campo.focus === 'function') campo.focus(); }
+      if (typeof mensaje.scrollIntoView === 'function') mensaje.scrollIntoView({ block: 'nearest' });
+    };
+    const ETIQUETAS = { rut: 'RUT', nombre: 'Nombre completo', clases: 'Clases', vencimiento: 'Vencimiento', autor: 'Revisado por' };
+    formulario.addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      if (guardar.disabled) return;
+      const datos = Object.fromEntries(Object.entries(entradas).map(([k, input]) => [k, String(input.value || '').trim()]));
+      const clases = opcionesClase.filter((c) => c.checked).map((c) => c.value);
+      Object.assign(datos, { clases, clase: clases.join(', ') });
+      const faltan = Object.keys(ETIQUETAS).filter((k) => (k === 'clases' ? !clases.length : !datos[k]));
+      if (entradas.vencimiento.validity && entradas.vencimiento.validity.badInput) {
+        avisar('La fecha de vencimiento está incompleta: escríbala completa (día, mes y año).', 'error', entradas.vencimiento); return;
+      }
+      if (faltan.length) {
+        avisar(`Falta completar: ${faltan.map((k) => ETIQUETAS[k]).join(', ')}.`, 'error', faltan[0] === 'clases' ? opcionesClase[0] : entradas[faltan[0]]); return;
+      }
+      if (!fechaLocal(datos.vencimiento)) { avisar('Indique la fecha de vencimiento de la licencia.', 'error', entradas.vencimiento); return; }
+      if (!check.checked) { avisar('Marque «Revisé el original y confirmo estos datos» para confirmar la licencia.', 'error', check); return; }
+      guardar.disabled = cancelar.disabled = true; avisar('Guardando confirmación…');
+      try {
+        const resultado = await confirmar({ ...datos, documentoId: documento.documento_id, sha256: documento.sha256, confirmacionHumana: true });
+        if (!resultado || resultado.ok !== true) throw new Error('No se confirmó la licencia.');
+        avisar('Licencia confirmada.', 'ok');
+        avisarEstado(false);
+      } catch (error) {
+        const texto = mensajeErrorComprensible(error);
+        const mensajes = ['El RUT de la licencia no es válido', 'El RUT de la licencia no corresponde al chofer de esta ficha',
+          'El nombre de la licencia no coincide con el chofer de esta ficha', 'Indique el nombre completo tal como figura en la licencia',
+          'Indique quién confirma la licencia', 'La licencia cambió desde que se revisó; recargue la ficha antes de confirmar',
+          'El chofer no tiene RUT confirmado en el catálogo; regularícelo antes de confirmar la licencia',
+          'Esa licencia fue reemplazada por otra; confirme la licencia vigente',
+          'Indique cada clase por separado (por ejemplo, A2 y A5); «A2-A5» no se interpreta como rango',
+          'Esta instalación no admite licencias con varias clases.'];
+        const conocido = mensajes.find(m => texto.endsWith(m));
+        if (conocido) avisar(conocido, 'error');
+        // Un Motor anterior no conoce `--clases` (argparse termina con código 2): no guarda nada.
+        else if (/unrecognized arguments: --clases|argument --clase: expected/i.test(texto)
+          || (datos.clases.length > 1 && /terminó con error: 2\b/i.test(texto)))
+          avisar('El Motor instalado aún no admite licencias con varias clases; confirme una sola clase o actualice Atlas.', 'error');
+        else if (/Bloqueo activo|Escritor ocupado|otra sesión de Atlas/i.test(texto))
+          avisar('Atlas está realizando otra operación. Espere a que termine y vuelva a intentarlo.', 'error');
+        else if (/Escritor global perdido|perdió la exclusividad|exclusividad no verificable/i.test(texto))
+          avisar('No se pudo verificar la exclusividad de escritura. Vuelva a intentarlo cuando Atlas esté disponible.', 'error');
+        else if (/PRIORIDAD_OTRO_EQUIPO|Otro computador Atlas es el escritor activo/i.test(texto))
+          avisar('Otro equipo Atlas está escribiendo. Espere a que termine y vuelva a intentarlo.', 'error');
+        else avisar('No se pudo confirmar la licencia. Revise los datos y vuelva a intentarlo.', 'error');
+      } finally { guardar.disabled = cancelar.disabled = false; }
+    });
+    contenedor.appendChild(abrir); contenedor.appendChild(formulario); return contenedor;
+  }
+
+  // Licencia registrada de una sola imagen: una persona ve el original y
+  // registra que es el ANVERSO. No cambia datos, formato ni confirmación y
+  // no marca reverso; Motor exige la misma huella que se mostró.
+  function clasificacionAnverso(doc, documento, leerImagen, clasificar) {
+    const contenedor = doc.createElement('div');
+    contenedor.className = 'ficha-licencia-anverso';
+    contenedor.style.cssText = 'margin-top:12px;line-height:1.5';
+    const titulo = doc.createElement('strong'); titulo.textContent = 'Licencia de conducir · imagen única (envío anterior)';
+    contenedor.appendChild(titulo);
+    const abrir = doc.createElement('button');
+    abrir.type = 'button'; abrir.textContent = 'Clasificar imagen como anverso'; abrir.className = 'ficha-anverso-revisar';
+    const formulario = doc.createElement('form');
+    formulario.hidden = true; formulario.className = 'ficha-anverso-formulario';
+    const vista = doc.createElement('img');
+    vista.className = 'ficha-anverso-vista'; vista.alt = 'Imagen original de la licencia'; vista.hidden = true;
+    vista.style.cssText = 'display:block;max-width:100%;max-height:420px;object-fit:contain;margin:8px 0';
+    const huella = doc.createElement('div'); huella.className = 'ficha-anverso-huella';
+    const labelAutor = doc.createElement('label'); labelAutor.textContent = 'Revisado por ';
+    const autor = doc.createElement('input'); autor.type = 'text'; autor.required = true; autor.className = 'ficha-anverso-autor';
+    labelAutor.appendChild(autor);
+    const labelConfirmar = doc.createElement('label');
+    const check = doc.createElement('input'); check.type = 'checkbox'; check.className = 'ficha-anverso-confirmacion';
+    labelConfirmar.appendChild(check); labelConfirmar.appendChild(doc.createTextNode(' Vi la imagen original y corresponde al anverso de la licencia'));
+    const guardar = doc.createElement('button'); guardar.type = 'submit'; guardar.textContent = 'Confirmar anverso'; guardar.className = 'ficha-anverso-guardar';
+    const cancelar = doc.createElement('button'); cancelar.type = 'button'; cancelar.textContent = 'Cancelar'; cancelar.className = 'ficha-anverso-cancelar';
+    const mensaje = doc.createElement('p'); mensaje.className = 'ficha-licencia-mensaje'; mensaje.setAttribute?.('role', 'status');
+    for (const nodo of [vista, huella, labelAutor, labelConfirmar, guardar, cancelar, mensaje]) formulario.appendChild(nodo);
+    let vista_ok = false;
+    const cerrar = () => { formulario.hidden = true; abrir.hidden = false; vista.hidden = true; vista.removeAttribute?.('src'); vista_ok = false; check.checked = false; mensaje.textContent = ''; huella.textContent = ''; };
+    abrir.addEventListener('click', async () => {
+      abrir.hidden = true; formulario.hidden = false; guardar.disabled = true; mensaje.textContent = 'Cargando la imagen original…';
+      try {
+        const imagen = await leerImagen(documento.archivo);
+        // Sólo se clasifica la misma imagen registrada en la licencia.
+        if (!imagen || typeof imagen.dataUrl !== 'string' || String(imagen.sha256 || '').toLowerCase() !== String(documento.sha256).toLowerCase()) {
+          throw new Error('La imagen no coincide con la registrada; recargue la ficha.');
+        }
+        vista.src = imagen.dataUrl; vista.hidden = false; vista_ok = true; guardar.disabled = false;
+        // La huella ya se comprobó arriba; en pantalla sólo el resultado, el valor queda como dato técnico.
+        huella.textContent = 'Imagen verificada: es la misma registrada en la licencia.';
+        if (huella.dataset) huella.dataset.sha256 = documento.sha256;
+        mensaje.textContent = '';
+      } catch (error) {
+        mensaje.textContent = mensajeErrorComprensible(error) || 'No se pudo mostrar la imagen original.';
+      }
+    });
+    cancelar.addEventListener('click', cerrar);
+    formulario.addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      if (guardar.disabled) return;
+      const quien = String(autor.value || '').trim();
+      if (!vista_ok || !check.checked || quien.length < 2) {
+        mensaje.textContent = 'Revise la imagen, indique quién revisó y confirme que es el anverso.'; return;
+      }
+      guardar.disabled = cancelar.disabled = true; mensaje.textContent = 'Guardando clasificación…';
+      try {
+        const resultado = await clasificar({ documentoId: documento.documento_id, sha256: documento.sha256, autor: quien, confirmacionHumana: true });
+        if (!resultado || resultado.ok !== true) throw new Error('No se clasificó la imagen.');
+        mensaje.textContent = 'Imagen clasificada como anverso.';
+      } catch (error) {
+        const texto = mensajeErrorComprensible(error);
+        const mensajes = ['Indique quién clasifica la imagen', 'La imagen cambió desde que se revisó; recargue la ficha antes de clasificarla',
+          'El archivo conservado no coincide con la huella registrada; no se clasificó', 'Esa licencia fue reemplazada por otra',
+          'No se encuentra el archivo original de la licencia', 'Sólo se clasifica una licencia de una sola imagen'];
+        mensaje.textContent = mensajes.includes(texto) ? texto : 'No se pudo clasificar la imagen. Vuelva a intentarlo.';
+      } finally { guardar.disabled = cancelar.disabled = false; }
+    });
+    contenedor.appendChild(abrir); contenedor.appendChild(formulario);
+    return contenedor;
+  }
+
+  function textoAnverso(doc, documento) {
+    const linea = doc.createElement('div');
+    linea.className = 'ficha-licencia-anverso-registrado';
+    linea.style.cssText = 'margin-top:12px;line-height:1.5';
+    const fecha = new Date(documento.anverso_clasificado.fecha);
+    const visible = Number.isNaN(fecha.getTime()) ? '' : ` el ${String(fecha.getDate()).padStart(2, '0')}/${String(fecha.getMonth() + 1).padStart(2, '0')}/${fecha.getFullYear()}`;
+    linea.textContent = `Licencia de conducir · imagen única clasificada como anverso por ${documento.anverso_clasificado.autor}${visible}. Reverso: no recibido.`;
+    return linea;
+  }
+
+  // La persona está escribiendo en el formulario de licencia (abierto y sin
+  // guardado en curso): un redibujo automático la interrumpiría.
+  function licenciaEnEdicion(vista) {
+    const licencia = vista && vista.licencia;
+    return Boolean(licencia && licencia.abierto && !licencia.guardando);
+  }
+
+  // `opciones.alAbrirArchivo(archivo)` sólo se ofrece si la instalación
+  // tiene el puente de apertura; sin él la columna Archivo informa "Adjunto".
+  // `opciones.alDescargarArchivo(archivo)` agrega "Descargar" (copia elegida
+  // por el usuario). `opciones.avisoLicencia` ({ texto, clase }) muestra la
+  // confirmación de un guardado anterior tras recargar la ficha.
+  // `opciones.estadoVista` ({ abierta, licencia }), si se entrega, conserva
+  // entre dibujos de la MISMA ficha la sección desplegada y el formulario de
+  // licencia (valores, guardado en curso, mensaje); quien dibuja la ficha lo
+  // descarta al cambiar de ficha. `opciones.alTerminarEdicionLicencia()` avisa
+  // que el formulario se cerró (cancelado o guardado).
+  function renderizarSeccionDocumentos(doc, ficha, almacen, opciones = {}) {
+    const ahora = opciones.ahora || new Date();
+    const vista = opciones.estadoVista || null;
+    if (!almacen) {
+      const { detalle, cuerpo } = seccionBase(doc, null, vista);
+      cuerpo.appendChild(nota(doc, opciones.mensajeSinAlmacen || 'Documentos digitales aún no disponibles en esta instalación.'));
+      return detalle;
+    }
+    const resultado = documentosDeFicha(ficha, almacen, ahora);
+    if (!resultado) return null;
+    if (!resultado.vinculable) {
+      const { detalle, cuerpo } = seccionBase(doc, null, vista);
+      cuerpo.appendChild(nota(doc, resultado.motivo));
+      return detalle;
+    }
+    const esChofer = ficha.tipo === 'CHOFER';
+    const { detalle, cuerpo } = seccionBase(doc, resultado.resumen, vista);
+    const tabla = doc.createElement('table');
+    tabla.className = 'ficha-tabla ficha-tabla-documentos';
+    const encabezado = doc.createElement('tr');
+    const columnas = esChofer
+      ? ['Documento', 'Clase', 'Vencimiento', 'Estado', 'Archivo']
+      : ['Documento', 'Vencimiento', 'Estado', 'Archivo'];
+    for (const c of columnas) {
+      const th = doc.createElement('th');
+      th.textContent = c;
+      encabezado.appendChild(th);
+    }
+    const thead = doc.createElement('thead');
+    thead.appendChild(encabezado);
+    tabla.appendChild(thead);
+    const tbody = doc.createElement('tbody');
+    const revisiones = [];
+    // Formulario de datos de licencia abierto: quien dibuja la ficha no la
+    // redibuja hasta que se cierre (mismo criterio que «Adjuntar licencia»).
+    if (vista) vista.revisionAbierta = false;
+    const estadoRevision = (abierta) => {
+      if (vista) vista.revisionAbierta = abierta;
+      if (!abierta && typeof opciones.alTerminarEdicionLicencia === 'function') opciones.alTerminarEdicionLicencia();
+    };
+    const celdaArchivo = (archivo) => {
+      const tdArchivo = doc.createElement('td');
+      const acciones = [
+        ['Ver archivo', 'ficha-documento-ver', opciones.alAbrirArchivo],
+        ['Descargar', 'ficha-documento-descargar', opciones.alDescargarArchivo],
+      ].filter(([, , accion]) => archivo && typeof accion === 'function');
+      for (const [texto, clase, accion] of acciones) {
+        const boton = doc.createElement('button');
+        boton.type = 'button';
+        boton.className = clase;
+        boton.textContent = texto;
+        boton.addEventListener('click', () => accion(archivo));
+        tdArchivo.appendChild(boton);
+      }
+      if (!acciones.length) tdArchivo.textContent = archivo ? 'Adjunto' : '—';
+      return tdArchivo;
+    };
+    const filaPendiente = (nombreBase, pendiente) => {
+      const nombre = nombreDocumento(nombreBase, pendiente);
+      const trPendiente = doc.createElement('tr');
+      trPendiente.className = 'ficha-documento-pendiente';
+      const tdNombre = celda(doc, nombre);
+      const campos = pendiente.extraccion_automatica && pendiente.extraccion_automatica.campos;
+      const esLicencia = pendiente.tipo === 'LICENCIA_CONDUCIR';
+      // Sólo la licencia pide confirmación humana («Revisado por»); un documento vehicular nunca.
+      const confirmable = esLicencia && typeof opciones.alConfirmarLicencia === 'function' && pendiente.documento_id && pendiente.sha256;
+      if (campos || confirmable) {
+        const lectura = doc.createElement('div');
+        lectura.className = 'ficha-licencia-lectura';
+        lectura.style.cssText = 'margin-top:12px;line-height:1.5';
+        // Adjuntada en Desktop: lo confiable ya se registró solo; aquí queda lo que falta.
+        const deDesktop = esLicencia && pendiente.origen === 'DESKTOP';
+        const situacion = !deDesktop ? 'lectura automática pendiente de confirmación'
+          : campos ? 'datos por completar' : 'Atlas está leyendo el documento; también puede completar los datos a mano';
+        const titulo = doc.createElement('strong'); titulo.textContent = `${esLicencia ? 'Licencia de conducir' : nombre} · ${situacion}`; lectura.appendChild(titulo);
+        const camposLectura = esLicencia ? [['rut', 'RUT'], ['nombre', 'Nombre'], ['clase', 'Clase'], ['vencimiento', 'Vencimiento']] : [['vencimiento', 'Vencimiento']];
+        for (const [clave, etiqueta] of camposLectura) {
+          const campo = campos && campos[clave];
+          const encontrado = campo && campo.estado === 'EXTRAIDO' && typeof campo.valor === 'string' && campo.valor.trim();
+          // Vehículo: la fecha propuesta se muestra dd/mm/aaaa; no es el vencimiento registrado.
+          const fecha = !esLicencia && encontrado ? fechaLocal(campo.valor) : null;
+          const valor = fecha ? `${String(fecha.getDate()).padStart(2, '0')}/${String(fecha.getMonth() + 1).padStart(2, '0')}/${fecha.getFullYear()}` : encontrado ? campo.valor : '';
+          const linea = doc.createElement('div');
+          const varias = clave === 'clase' && esLicencia && campo && campo.motivo === 'VARIAS_CLASES' ? clasesReconocidas(campo) : [];
+          linea.textContent = varias.length ? `Clases: ${varias.join(', ')} · reconocidas, por confirmar`
+            : `${etiqueta}: ${valor ? `${valor} · encontrado` : 'pendiente de revisión'}`;
+          lectura.appendChild(linea);
+        }
+        if (!esLicencia && pendiente.posible_reemplazo) {
+          const aviso = doc.createElement('div');
+          aviso.textContent = 'Se conserva el documento anterior hasta resolver si éste lo reemplaza.';
+          lectura.appendChild(aviso);
+        } else if (!esLicencia && pendiente.transicion_programada) {
+          const desde = fechaLocal(pendiente.transicion_programada.fecha);
+          const aviso = doc.createElement('div');
+          aviso.textContent = `Reemplaza al anterior desde el ${String(desde.getDate()).padStart(2, '0')}/${String(desde.getMonth() + 1).padStart(2, '0')}/${desde.getFullYear()}; hasta entonces rige el anterior.`;
+          lectura.appendChild(aviso);
+        }
+        if (confirmable) lectura.appendChild(revisionLicencia(doc, pendiente, opciones.alConfirmarLicencia, 'Revisar datos', estadoRevision));
+        revisiones.push(lectura);
+      }
+      trPendiente.appendChild(tdNombre);
+      if (esChofer) trPendiente.appendChild(celda(doc, ''));
+      trPendiente.appendChild(celda(doc, textoRecibido(pendiente)));
+      const tdPendiente = doc.createElement('td');
+      const estadoPendiente = pendiente.tipo === TIPO_PENDIENTE ? 'TIPO_POR_IDENTIFICAR'
+        : pendiente.posible_reemplazo ? 'POSIBLE_REEMPLAZO' : pendiente.transicion_programada ? 'REEMPLAZO_PROGRAMADO'
+          : campos ? (esLicencia && pendiente.origen === 'DESKTOP' ? 'POR_COMPLETAR' : 'PENDIENTE_REVISION') : 'PENDIENTE_EXTRACCION';
+      tdPendiente.appendChild(badge(doc, estadoPendiente));
+      trPendiente.appendChild(tdPendiente);
+      trPendiente.appendChild(celdaArchivo(referenciaArchivo(pendiente)));
+      return trPendiente;
+    };
+    for (const fila of resultado.filas) {
+      // Vehículo: qué se exige lo decide el Motor por tipo (expediente digital). Esta tabla sólo lista lo
+      // recibido; nunca agrega filas «Sin documento registrado» por una lista propia de Desktop.
+      if (!esChofer && !fila.documento && !fila.pendientes.length) continue;
+      if (!esChofer && fila.pendientes.length) {
+        if (fila.documento) {
+          const tr = doc.createElement('tr');
+          tr.appendChild(celda(doc, nombreDocumento(fila.nombre, fila.documento, fila.tipo))); tr.appendChild(celda(doc, textoVencimiento(fila)));
+          const tdEstado = doc.createElement('td'); tdEstado.appendChild(badge(doc, fila.estado)); tr.appendChild(tdEstado);
+          tr.appendChild(celdaArchivo(referenciaArchivo(fila.documento))); tbody.appendChild(tr);
+        }
+        for (const pendiente of fila.pendientes) tbody.appendChild(filaPendiente(fila.nombre, pendiente));
+        continue;
+      }
+      const pendiente = pendienteReciente(fila.pendientes);
+      // Sin documento registrado, la recibida desde Mobile ES la licencia:
+      // una sola fila, nunca «Sin documento registrado» más el adjunto.
+      if (!fila.documento && pendiente) {
+        tbody.appendChild(filaPendiente(fila.nombre, pendiente));
+        continue;
+      }
+      const tr = doc.createElement('tr');
+      tr.appendChild(celda(doc, esChofer ? fila.nombre : nombreDocumento(fila.nombre, fila.documento, fila.tipo)));
+      if (esChofer) tr.appendChild(celda(doc, fila.documento ? clasesDeLicencia(fila.documento).join(', ') : ''));
+      tr.appendChild(celda(doc, textoVencimiento(fila)));
+      const tdEstado = doc.createElement('td');
+      tdEstado.appendChild(badge(doc, fila.estado));
+      tr.appendChild(tdEstado);
+      const tdAcciones = celdaArchivo(referenciaArchivo(fila.documento));
+      // Licencia registrada con vencimiento: «Corregir fechas» por el canal del expediente (el Motor decide
+      // si es corregible; una pendiente de revisión se completa con «Revisar datos», no aquí).
+      if (esChofer && fila.tipo === 'LICENCIA_CONDUCIR' && fila.documento && fila.documento.documento_id && fila.documento.vencimiento
+          && !fila.documento.reemplazado_por && typeof opciones.alCorregirFechas === 'function') {
+        const corregir = doc.createElement('button');
+        corregir.type = 'button';
+        corregir.className = 'ficha-documento-cargar ficha-licencia-corregir-fechas';
+        corregir.textContent = 'Corregir fechas';
+        const documento = fila.documento;
+        corregir.addEventListener('click', () => opciones.alCorregirFechas(documento, cuerpo));
+        if (!tdAcciones.children.length) tdAcciones.textContent = '';
+        tdAcciones.appendChild(corregir);
+      }
+      tr.appendChild(tdAcciones);
+      tbody.appendChild(tr);
+      const registrada = fila.documento;
+      if (esChofer && fila.tipo === 'LICENCIA_CONDUCIR' && registrada && !esFrenteReverso(registrada)) {
+        if (registrada.anverso_clasificado) revisiones.push(textoAnverso(doc, registrada));
+        else if (typeof opciones.alClasificarAnverso === 'function' && typeof opciones.alLeerImagenLicencia === 'function'
+          && registrada.documento_id && registrada.sha256 && registrada.archivo && !registrada.reemplazado_por) {
+          revisiones.push(clasificacionAnverso(doc, registrada, opciones.alLeerImagenLicencia, opciones.alClasificarAnverso));
+        }
+      }
+      // Licencia registrada sin clase, o leída automáticamente al adjuntarla
+      // en Desktop: una persona completa o corrige con el mismo formulario.
+      if (esChofer && fila.tipo === 'LICENCIA_CONDUCIR' && registrada && typeof opciones.alConfirmarLicencia === 'function'
+          && registrada.documento_id && registrada.sha256 && !registrada.reemplazado_por
+          && (!registrada.clase || (registrada.origen === 'DESKTOP' && registrada.extraccion_automatica))) {
+        const revision = doc.createElement('div');
+        revision.className = 'ficha-licencia-lectura';
+        revision.style.cssText = 'margin-top:12px;line-height:1.5';
+        if (!registrada.clase) {
+          const falta = doc.createElement('div'); falta.textContent = 'Licencia de conducir · falta completar la clase.'; revision.appendChild(falta);
+        }
+        revision.appendChild(revisionLicencia(doc, registrada, opciones.alConfirmarLicencia,
+          registrada.clase ? 'Corregir datos' : 'Completar datos', estadoRevision));
+        revisiones.push(revision);
+      }
+      // Renovación enviada desde Mobile (o adjuntada y aún sin datos) después
+      // de la registrada: otro documento, en su propia fila hasta registrarse.
+      if (pendiente) tbody.appendChild(filaPendiente(`${fila.nombre} (${pendiente.origen === 'DESKTOP' ? 'nueva, por completar' : 'enviada desde Mobile'})`, pendiente));
+    }
+    // Recibidos cuyo tipo no se pudo identificar: visibles con su original, sin acreditar ningún requisito.
+    for (const recibido of resultado.porIdentificar || []) tbody.appendChild(filaPendiente(NOMBRES_TIPO[TIPO_PENDIENTE], recibido));
+    if (!esChofer && !tbody.children.length) {
+      cuerpo.appendChild(nota(doc, 'Sin documentos registrados'));
+    } else {
+      tabla.appendChild(tbody);
+      cuerpo.appendChild(tabla);
+    }
+    for (const revision of revisiones) cuerpo.appendChild(revision);
+    const automatica = typeof opciones.alAdjuntarLicenciaAutomatica === 'function';
+    const lecturaEnCurso = resultado.filas.some((f) => f.pendientes.some((p) => p.origen === 'DESKTOP' && !p.extraccion_automatica));
+    if (vista && vista.licencia && vista.licencia.mensaje && vista.licencia.mensaje.lecturaEnCurso && !lecturaEnCurso) {
+      delete vista.licencia.mensaje;
+    }
+    if (esChofer && (automatica || typeof opciones.alAdjuntarLicencia === 'function')) {
+      if (vista && (!vista.licencia || typeof vista.licencia !== 'object')) vista.licencia = {};
+      const textoBoton = resultado.filas.some((f) => f.tipo === 'LICENCIA_CONDUCIR' && f.documento)
+        ? 'Reemplazar licencia' : 'Adjuntar licencia';
+      // Con el canal automático, sólo se elige el archivo; si no, el formulario con clase y vencimiento.
+      const formulario = (automatica ? adjuntoLicenciaAutomatica : formularioLicencia)(doc,
+        automatica ? opciones.alAdjuntarLicenciaAutomatica : opciones.alAdjuntarLicencia, textoBoton,
+        vista ? vista.licencia : {}, opciones.avisoLicencia || null, opciones.alTerminarEdicionLicencia || null);
+      cuerpo.appendChild(formulario);
+    }
+    const anteriores = resultado.filas.reduce((n, f) => n + f.anteriores, 0);
+    if (anteriores) cuerpo.appendChild(nota(doc, `${anteriores} documento${anteriores === 1 ? '' : 's'} anterior${anteriores === 1 ? '' : 'es'} reemplazado${anteriores === 1 ? '' : 's'} por una renovación.`));
+    return detalle;
+  }
+
+  // Vehículos asignados y confirmados del chofer (tracto y rampla, o camión rígido): cada uno con su tipo y
+  // patente y un contenedor donde el expediente digital (Motor) muestra directamente sus requisitos y
+  // acciones. Abierta por defecto; su estado (desplegada o no) es propio y sobrevive a los refrescos.
+  function renderizarVehiculosDeChofer(doc, ficha, almacen, opciones = {}) {
+    if (!ficha || ficha.tipo !== 'CHOFER') return null;
+    const placas = new Map();
+    const nombres = { tracto: 'Tracto', rampla: 'Rampla', camion_rigido: 'Cami\u00f3n r\u00edgido' };
+    for (const rol of ['tracto', 'rampla', 'camion_rigido']) {
+      const asignacion = ficha.asignaciones_vigentes && ficha.asignaciones_vigentes[rol];
+      if (asignacion && asignacion.estado === 'CONFIRMADO' && normalizarPatente(asignacion.patente)) {
+        const patente = normalizarPatente(asignacion.patente);
+        if (!placas.has(patente)) placas.set(patente, []);
+        placas.get(patente).push(nombres[rol]);
+      }
+    }
+    const { detalle, cuerpo } = seccionBase(doc, null);
+    detalle.className = 'ficha-seccion ficha-documentos ficha-documentos-vehiculos';
+    detalle.children[0].textContent = 'Documentos de vehículos';
+    const vista = opciones.estadoVista || null;
+    detalle.open = !(vista && vista.vehiculosAbierta === false);
+    if (vista) detalle.addEventListener('toggle', () => { vista.vehiculosAbierta = Boolean(detalle.open); });
+    detalle.vehiculosRequisitos = [];
+    if (!placas.size) {
+      cuerpo.appendChild(nota(doc, 'Sin tracto, rampla ni camión rígido asignados y confirmados.'));
+      return detalle;
+    }
+    const candidatosDelChofer = (d) => [...placas.keys()].filter((p) => Array.isArray(d.candidatos) && d.candidatos.map(normalizarPatente).includes(p));
+    for (const [patente, tipos] of placas) {
+      const cabecera = doc.createElement('div');
+      cabecera.className = 'ficha-vehiculo-cabecera';
+      const encabezado = doc.createElement('strong'); encabezado.textContent = `${tipos.length === 1 ? tipos[0] : "Clasificación en conflicto"} · ${patente}`; cabecera.appendChild(encabezado);
+      cuerpo.appendChild(cabecera);
+      const contenedor = doc.createElement('div');
+      contenedor.className = 'ficha-vehiculo-requisitos';
+      if (contenedor.dataset) contenedor.dataset.patente = patente;
+      contenedor.appendChild(nota(doc, 'Documentos del vehículo no disponibles en esta instalación.'));
+      cuerpo.appendChild(contenedor);
+      detalle.vehiculosRequisitos.push({ patente, contenedor });
+    }
+    const vistos = new Set();
+    const pendientes = ((almacen && almacen.documentos_vehiculo_pendientes) || []).filter((d) => {
+      if (d.rechazado || !candidatosDelChofer(d).length || !d.documento_id || vistos.has(d.documento_id)) return false;
+      vistos.add(d.documento_id); return true;
+    });
+    if (pendientes.length) {
+      const lista = doc.createElement('div'); lista.className = 'ficha-pendientes-chofer';
+      lista.appendChild(nota(doc, 'Documentos recibidos sin clasificar: no acreditan requisitos hasta su revisión.'));
+      for (const pendiente of pendientes) {
+        const fila = doc.createElement('div'); fila.className = 'ficha-pendiente-chofer';
+        const nombre = NOMBRES_TIPO[pendiente.tipo_informado || pendiente.tipo] || 'Documento de vehículo';
+        const descripcion = doc.createElement('div'); descripcion.textContent = `Tipo informado: ${nombre} · Pendiente de clasificación · Candidatos: ${(pendiente.candidatos || []).join(', ')}`; fila.appendChild(descripcion);
+        if (pendiente.archivo && typeof opciones.alAbrirArchivo === 'function') {
+          const ver = doc.createElement('button'); ver.type = 'button'; ver.className = 'ficha-documento-ver'; ver.textContent = 'Ver original';
+          ver.addEventListener('click', () => opciones.alAbrirArchivo(pendiente.archivo)); fila.appendChild(ver);
+        }
+        if (pendiente.origen === 'MOBILE' && pendiente.estado_revision === 'PENDIENTE_EXTRACCION' && !pendiente.revision_humana && !pendiente.reemplazado_por && !pendiente.transicion_programada && typeof opciones.alRevisarPendiente === 'function') {
+          const revisar = doc.createElement('button'); revisar.type = 'button'; revisar.className = 'ficha-documento-cargar'; revisar.textContent = 'Revisar';
+          revisar.addEventListener('click', () => opciones.alRevisarPendiente(pendiente, lista)); fila.appendChild(revisar);
+        }
+        agregarDescarte(doc, fila, pendiente, opciones.alDescartarPendiente);
+        lista.appendChild(fila);
+      }
+      cuerpo.appendChild(lista);
+    }
+    return detalle;
+  }
+
+  function agregarDescarte(doc, contenedor, pendiente, accion) {
+    if (typeof accion !== 'function' || !pendiente.documento_id || !/^[0-9a-f]{64}$/.test(pendiente.sha256 || '') ||
+        pendiente.origen !== 'MOBILE' || pendiente.estado_revision !== 'PENDIENTE_EXTRACCION' ||
+        pendiente.rechazado || pendiente.revision_humana || pendiente.reemplazado_por || pendiente.transicion_programada) return;
+    const boton = doc.createElement('button'); boton.type = 'button'; boton.className = 'ficha-documento-descartar';
+    boton.textContent = 'Descartar';
+    boton.addEventListener('click', () => {
+      boton.disabled = true;
+      const panel = doc.createElement('div'); panel.className = 'ficha-descarte-confirmacion';
+      const etiqueta = doc.createElement('label'); etiqueta.textContent = 'Motivo del descarte: ';
+      const selector = doc.createElement('select'); selector.setAttribute('aria-label', 'Motivo del descarte');
+      for (const [valor, texto] of [['', 'Selecciona un motivo'], ['DUPLICADO', 'Duplicado'],
+        ['DOCUMENTO_INCORRECTO', 'Documento incorrecto'], ['NO_CORRESPONDE', 'No corresponde'], ['OTRO', 'Otro']]) {
+        const opcion = doc.createElement('option'); opcion.value = valor; opcion.textContent = texto; selector.appendChild(opcion);
+      }
+      etiqueta.appendChild(selector); panel.appendChild(etiqueta);
+      const mensaje = doc.createElement('span'); panel.appendChild(mensaje);
+      const confirmar = doc.createElement('button'); confirmar.type = 'button'; confirmar.textContent = 'Confirmar descarte';
+      const cancelar = doc.createElement('button'); cancelar.type = 'button'; cancelar.textContent = 'Cancelar';
+      confirmar.addEventListener('click', async () => {
+        if (!selector.value) { mensaje.textContent = 'Selecciona un motivo.'; return; }
+        confirmar.disabled = true; cancelar.disabled = true;
+        try { await accion(pendiente, selector.value); } finally { confirmar.disabled = false; cancelar.disabled = false; }
+      });
+      panel.appendChild(confirmar);
+      cancelar.addEventListener('click', () => { panel.remove(); boton.disabled = false; }); panel.appendChild(cancelar);
+      contenedor.appendChild(panel);
+    });
+    contenedor.appendChild(boton);
+  }
+
+  // Lista independiente: un documento sin clasificar no se atribuye a una patente.
+  function renderizarPendientesVehiculos(doc, almacen, opciones = {}) {
+    const todos = (almacen && almacen.documentos_vehiculo_pendientes) || [];
+    const pendientes = todos.filter((d) => !d.rechazado);
+    const rechazados = todos.filter((d) => d.rechazado);
+    if (!pendientes.length && !rechazados.length) return null;
+    const { detalle, cuerpo } = seccionBase(doc, null);
+    detalle.open = true; // Lista general fuera del expediente: conserva su estado anterior.
+    detalle.children[0].textContent = 'Documentos vehiculares pendientes de clasificación';
+    const aviso = doc.createElement('p'); aviso.textContent = 'Aún no están asignados a un vehículo.'; cuerpo.appendChild(aviso);
+    const tabla = doc.createElement('table'); tabla.className = 'ficha-tabla ficha-tabla-documentos';
+    for (const pendiente of pendientes) {
+      const tr = doc.createElement('tr'); tr.appendChild(celda(doc, nombreDocumento(NOMBRES_TIPO[pendiente.tipo], pendiente)));
+      tr.appendChild(celda(doc, 'Pendiente de clasificación'));
+      const td = doc.createElement('td');
+      for (const [texto, clase, accion] of [['Ver archivo','ficha-documento-ver',opciones.alAbrirArchivo], ['Descargar','ficha-documento-descargar',opciones.alDescargarArchivo]]) {
+        if (!pendiente.archivo || typeof accion !== 'function') continue;
+        const boton = doc.createElement('button'); boton.type = 'button'; boton.textContent = texto; boton.className = clase;
+        boton.addEventListener('click', () => accion(pendiente.archivo)); td.appendChild(boton);
+      }
+      if (pendiente.documento_id && pendiente.origen === 'MOBILE' && pendiente.estado_revision === 'PENDIENTE_EXTRACCION'
+          && !pendiente.revision_humana && !pendiente.reemplazado_por && !pendiente.transicion_programada && typeof opciones.alRevisarPendiente === 'function') {
+        const boton = doc.createElement('button'); boton.type = 'button'; boton.textContent = 'Revisar'; boton.className = 'ficha-documento-cargar';
+        boton.addEventListener('click', () => opciones.alRevisarPendiente(pendiente)); td.appendChild(boton);
+      }
+      agregarDescarte(doc, td, pendiente, opciones.alDescartarPendiente);
+      tr.appendChild(td); tabla.appendChild(tr);
+    }
+    if (pendientes.length) cuerpo.appendChild(tabla);
+    if (rechazados.length) {
+      const historia = doc.createElement('details');
+      const resumen = doc.createElement('summary'); resumen.textContent = 'Documentos rechazados'; historia.appendChild(resumen);
+      for (const d of rechazados) {
+        const linea = doc.createElement('p');
+        const motivos = { DUPLICADO: 'Duplicado', DOCUMENTO_INCORRECTO: 'Documento incorrecto', NO_CORRESPONDE: 'No corresponde', OTRO: 'Otro' };
+        const motivo = motivos[d.rechazo?.motivo] || d.rechazo?.motivo;
+        linea.textContent = `${nombreDocumento(NOMBRES_TIPO[d.tipo], d)} · ${d.descartado ? 'Descartado' : 'Rechazado'}${d.rechazo?.autor ? ` por ${d.rechazo.autor}` : ''}${motivo ? ` · ${motivo}` : ''}`;
+        if (d.archivo && typeof opciones.alAbrirArchivo === 'function') {
+          const boton = doc.createElement('button'); boton.type = 'button'; boton.textContent = 'Ver archivo';
+          boton.addEventListener('click', () => opciones.alAbrirArchivo(d.archivo)); linea.appendChild(boton);
+        }
+        historia.appendChild(linea);
+      }
+      cuerpo.appendChild(historia);
+    }
+    return detalle;
+  }
+
+  return {
+    TIPOS_CHOFER, TIPOS_VEHICULO, TIPOS_VEHICULO_RECIBIDOS, TIPOS_POLIZA, TIPO_PENDIENTE, NOMBRES_TIPO, PLAZOS_ALERTA_DEFECTO, ESTADOS,
+    normalizarRut, normalizarPatente, plazosEfectivos, fechaLocal, evaluarEstado,
+    documentoVigentePorTipo, documentosDeFicha, textoVencimiento, textoRecibido, esPendienteExtraccion, renderizarSeccionDocumentos,
+    mensajeErrorComprensible, validarLicencia, clasesDeLicencia, clasesReconocidas, renderizarVehiculosDeChofer, renderizarPendientesVehiculos,
+    licenciaEnEdicion, mensajeAdjuntoAutomatico,
+  };
+});

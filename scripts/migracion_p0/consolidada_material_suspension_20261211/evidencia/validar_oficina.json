@@ -1,0 +1,182 @@
+﻿[
+    {
+        "caso":  "simulacion verifica base, paquetes, remoto y sin pendientes",
+        "ok":  true
+    },
+    {
+        "caso":  "simulacion no cambia nada",
+        "ok":  true
+    },
+    {
+        "caso":  "sin paquete de recuperacion: se detiene",
+        "ok":  true
+    },
+    {
+        "caso":  "paquete equivocado: se detiene",
+        "ok":  true
+    },
+    {
+        "caso":  "turno de custodia pendiente: se detiene",
+        "ok":  true
+    },
+    {
+        "caso":  "confirmacion incorrecta: se detiene",
+        "ok":  true
+    },
+    {
+        "caso":  "confirmacion incorrecta: PULL intacto y sin cambios",
+        "ok":  true
+    },
+    {
+        "caso":  "PULL de prueba en ejecucion",
+        "ok":  true
+    },
+    {
+        "caso":  "espera mas de 1 min de PULL con avance y luego instala",
+        "ok":  true
+    },
+    {
+        "caso":  "destino Motor ce969ed + asar 504A0387 + consulta_python 36B58BD4",
+        "ok":  true
+    },
+    {
+        "caso":  "estado INSTALADA con respaldos 2A74D1FB/36B58BD4 y recuperacion 2A74D1FB",
+        "ok":  true
+    },
+    {
+        "caso":  "Motor verificado (identidad real del Motor nuevo) antes de sustituir Desktop",
+        "ok":  true
+    },
+    {
+        "caso":  "rama de respaldo creada",
+        "ok":  true
+    },
+    {
+        "caso":  "tareas: activas restituidas, deshabilitada sigue deshabilitada",
+        "ok":  true
+    },
+    {
+        "caso":  "identidad intacta",
+        "ok":  true
+    },
+    {
+        "caso":  "segunda instalacion bloqueada por estado",
+        "ok":  true
+    },
+    {
+        "caso":  "reversion simulada",
+        "ok":  true
+    },
+    {
+        "caso":  "reversion con confirmacion incorrecta: se detiene",
+        "ok":  true
+    },
+    {
+        "caso":  "reversion aplicada",
+        "ok":  true
+    },
+    {
+        "caso":  "reversion = base OFICINA + 2A74D1FB",
+        "ok":  true
+    },
+    {
+        "caso":  "reversion conserva identidad y tareas",
+        "ok":  true
+    },
+    {
+        "caso":  "PULL sin avance: aborta sin cambios",
+        "ok":  true
+    },
+    {
+        "caso":  "PULL sin avance: tareas restituidas",
+        "ok":  true
+    },
+    {
+        "caso":  "tras abortar sin cambios se puede instalar",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_motor: termina con error",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_motor: Desktop 504A0387 nunca se instalo",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_motor: estado RECUPERADA",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_motor: queda base OFICINA + 2A74D1FB + 36B58BD4",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_motor: identidad intacta y PULL restituido",
+        "ok":  true
+    },
+    {
+        "caso":  "falla compuerta_motor: termina con error",
+        "ok":  true
+    },
+    {
+        "caso":  "falla compuerta_motor: Desktop 504A0387 nunca se instalo",
+        "ok":  true
+    },
+    {
+        "caso":  "falla compuerta_motor: estado RECUPERADA",
+        "ok":  true
+    },
+    {
+        "caso":  "falla compuerta_motor: queda base OFICINA + 2A74D1FB + 36B58BD4",
+        "ok":  true
+    },
+    {
+        "caso":  "falla compuerta_motor: identidad intacta y PULL restituido",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_asar: termina con error",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_asar: estado RECUPERADA",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_asar: queda base OFICINA + 2A74D1FB + 36B58BD4",
+        "ok":  true
+    },
+    {
+        "caso":  "falla despues_asar: identidad intacta y PULL restituido",
+        "ok":  true
+    },
+    {
+        "caso":  "falla fallar_recuperacion: termina con error",
+        "ok":  true
+    },
+    {
+        "caso":  "recuperacion fallida queda registrada",
+        "ok":  true
+    },
+    {
+        "caso":  "recuperacion fallida mantiene PULL pausado",
+        "ok":  true
+    },
+    {
+        "caso":  "reintento de recuperacion",
+        "ok":  true
+    },
+    {
+        "caso":  "falla fallar_recuperacion: queda base OFICINA + 2A74D1FB + 36B58BD4",
+        "ok":  true
+    },
+    {
+        "caso":  "falla fallar_recuperacion: identidad intacta y PULL restituido",
+        "ok":  true
+    },
+    {
+        "caso":  "instalacion real intacta (asar y consulta_python)",
+        "ok":  true
+    }
+]

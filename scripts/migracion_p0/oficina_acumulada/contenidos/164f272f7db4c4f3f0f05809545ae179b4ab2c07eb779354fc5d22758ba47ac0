@@ -1,0 +1,238 @@
+'use strict';
+
+// Puente del expediente digital en el proceso principal. Toda la lógica de
+// vigencia y escritura es del Motor; aquí sólo se validan los datos que llegan
+// de la ventana. La ruta del archivo la elige main (selector nativo), nunca la
+// ventana, y la empresa la informa el Motor, nunca la ventana.
+//   Lectura: `construir_fichas_catalogos.py`, por el canal SOLO CONSULTA.
+//   Escritura: `registrar_expediente_digital.py`, por el canal operacional.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { abrirCopiaOriginal } = require('./copia_original');
+
+const ENTIDADES = ['CHOFER', 'VEHICULO'];
+
+function texto(valor, nombre) {
+  const limpio = String(valor ?? '').trim();
+  // eslint-disable-next-line no-control-regex
+  if (!limpio || limpio.length > 128 || /[\u0000-\u001f]/.test(limpio)) throw new Error(`${nombre} no válido.`);
+  return limpio;
+}
+
+function entidadValida(valor) {
+  if (!ENTIDADES.includes(valor)) throw new Error('Entidad no válida.');
+  return valor;
+}
+
+function fechaOVacia(valor, nombre) {
+  const limpio = String(valor ?? '').trim();
+  if (limpio && !fechaReal(limpio)) throw new Error(`La fecha de ${nombre} no es válida.`);
+  return limpio;
+}
+
+function fechaReal(texto) {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+  if (!partes) return false;
+  const fecha = new Date(Date.UTC(+partes[1], +partes[2] - 1, +partes[3]));
+  return fecha.getUTCMonth() === +partes[2] - 1 && fecha.getUTCDate() === +partes[3];
+}
+
+function hoyLocal(ahora) {
+  return `${ahora.getFullYear()}-${String(ahora.getMonth() + 1).padStart(2, '0')}-${String(ahora.getDate()).padStart(2, '0')}`;
+}
+
+function solicitudRegistro(solicitud, ahora = new Date()) {
+  const s = solicitud || {};
+  const tipo = texto(s.tipo, 'Tipo de documento').toUpperCase();
+  if (!/^[A-Z][A-Z0-9_]{1,47}$/.test(tipo)) throw new Error('Tipo de documento no válido.');
+  if (tipo === 'LICENCIA_CONDUCIR') throw new Error('La licencia de conducir se adjunta desde la sección Documentos.');
+  const fechaEmision = fechaOVacia(s.fechaEmision, 'emisión');
+  const fechaVencimiento = fechaOVacia(s.fechaVencimiento, 'vencimiento');
+  // Las mismas reglas del Motor, para no pedir un archivo que va a rechazar.
+  if (fechaEmision && fechaEmision > hoyLocal(ahora)) throw new Error('La fecha de emisión no puede ser futura.');
+  if (fechaEmision && fechaVencimiento && fechaEmision > fechaVencimiento) throw new Error('La fecha de emisión es posterior al vencimiento.');
+  return { entidad: entidadValida(s.entidad), referencia: texto(s.referencia, 'Identificador'), tipo, fechaEmision, fechaVencimiento };
+}
+
+// Revisión humana de un documento vehicular pendiente. Sólo se validan formas;
+// qué se puede completar y qué consecuencia tiene lo decide el Motor.
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+function propuestaRevision(propuesta) {
+  const p = propuesta || {};
+  const salida = {};
+  const tipo = String(p.tipo ?? '').trim().toUpperCase();
+  if (tipo) {
+    if (!/^[A-Z][A-Z0-9_]{1,47}$/.test(tipo)) throw new Error('Tipo de documento no válido.');
+    salida.tipo = tipo;
+  }
+  const patente = String(p.patente ?? '').trim().toUpperCase();
+  if (patente) {
+    if (!/^[A-Z0-9][A-Z0-9 .-]{1,15}$/.test(patente)) throw new Error('Patente no válida.');
+    salida.patente = patente;
+  }
+  for (const [campo, nombre] of [['fecha_emision', 'emisión'], ['fecha_vencimiento', 'vencimiento'], ['inicio_vigencia', 'inicio de vigencia']]) {
+    const fecha = fechaOVacia(p[campo], nombre);
+    if (fecha) salida[campo] = fecha;
+  }
+  const reemplaza = String(p.reemplaza ?? '').trim();
+  if (reemplaza) {
+    if (!UUID.test(reemplaza)) throw new Error('Documento anterior no válido.');
+    salida.reemplaza = reemplaza;
+  }
+  // Coberturas de una póliza que la persona confirma en el original (el Motor valida cuáles admite).
+  if (p.coberturas !== undefined && p.coberturas !== null) {
+    if (!Array.isArray(p.coberturas) || p.coberturas.length > 8) throw new Error('Coberturas no válidas.');
+    const coberturas = [...new Set(p.coberturas.map((c) => String(c ?? '').trim().toUpperCase()))];
+    if (coberturas.some((c) => !/^[A-Z][A-Z0-9_]{1,47}$/.test(c))) throw new Error('Coberturas no válidas.');
+    if (coberturas.length) salida.coberturas = coberturas;
+  }
+  return salida;
+}
+
+function solicitudRevision(solicitud) {
+  const s = solicitud || {};
+  const documentoId = String(s.documentoId ?? '').trim();
+  if (!UUID.test(documentoId)) throw new Error('Documento no válido.');
+  return { referencia: texto(s.referencia, 'Identificador'), documentoId, propuesta: propuestaRevision(s.propuesta) };
+}
+
+function solicitudResolucion(solicitud) {
+  const s = solicitud || {};
+  const base = solicitudRevision(s);
+  const decision = String(s.decision ?? '');
+  if (!['CONFIRMAR', 'RECHAZAR', 'DESCARTAR'].includes(decision)) throw new Error('Decisión no válida.');
+  const sha256 = String(s.sha256 ?? '');
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw new Error('Huella del original no válida.');
+  // Contrato de aceptación 2 del Motor: sin nombre de revisor (persona no declarada); nunca ambos.
+  const revisorNoDeclarado = s.revisorNoDeclarado === true;
+  const autor = revisorNoDeclarado ? '' : String(s.autor ?? '').trim();
+  // eslint-disable-next-line no-control-regex
+  if (!revisorNoDeclarado && (!autor || autor.length > 80 || /[\u0000-\u001f]/.test(autor))) throw new Error('Indique quién revisó el documento.');
+  const motivo = String(s.motivo ?? '').trim();
+  // eslint-disable-next-line no-control-regex
+  if (motivo.length > 500 || /[\u0000-\u0008\u000b-\u001f]/.test(motivo)) throw new Error('Motivo no válido.');
+  if (decision === 'RECHAZAR' && !motivo) throw new Error('Indique el motivo del rechazo.');
+  if (decision === 'DESCARTAR' && (base.referencia !== 'SIN_CLASIFICAR' || Object.keys(base.propuesta).length ||
+      s.confirmacionHumana !== true || !['DUPLICADO', 'DOCUMENTO_INCORRECTO', 'NO_CORRESPONDE', 'OTRO'].includes(motivo))) {
+    throw new Error('Confirme el descarte e indique un motivo válido.');
+  }
+  const clave = String(s.clave ?? '');
+  if (decision === 'CONFIRMAR' && !/^[0-9a-f]{32}$/.test(clave)) throw new Error('Revise las consecuencias antes de confirmar.');
+  return { ...base, decision, sha256, autor, revisorNoDeclarado, confirmoOriginal: decision === 'CONFIRMAR' && s.confirmoOriginal === true,
+    motivo: ['RECHAZAR', 'DESCARTAR'].includes(decision) ? motivo : '', clave: decision === 'CONFIRMAR' ? clave : '' };
+}
+
+// Misma preferencia que usa main; `ATLAS_CONFIG_PATH` en perfiles de prueba.
+function carpetaMotorConfigurada({ env = process.env, crearAlmacen, fsMod = fs } = {}) {
+  let carpeta = '';
+  try {
+    const crear = crearAlmacen || (() => new (require('electron-store'))({ name: 'config_usuario' }));
+    carpeta = crear().get('carpetaProyectoPython', '');
+  } catch (_) { /* se intenta con el archivo de configuración */ }
+  if (!carpeta && env.ATLAS_CONFIG_PATH) {
+    try { carpeta = JSON.parse(fsMod.readFileSync(env.ATLAS_CONFIG_PATH, 'utf8')).carpetaProyectoPython || ''; }
+    catch (_) { /* queda sin Motor */ }
+  }
+  if (!carpeta || !fsMod.existsSync(carpeta)) throw new Error('No se encuentra el Motor configurado.');
+  return carpeta;
+}
+
+function leerJsonDeProceso(proceso) {
+  return new Promise((resolve, reject) => {
+    let salida = '';
+    let error = '';
+    proceso.stdout.on('data', (trozo) => { salida += trozo.toString(); });
+    proceso.stderr.on('data', (trozo) => { error += trozo.toString(); });
+    proceso.on('error', reject);
+    proceso.on('close', (codigo) => {
+      if (codigo !== 0) { reject(new Error(error.trim() || 'El Motor no pudo leer el expediente.')); return; }
+      try { resolve(JSON.parse(salida.trim())); } catch (e) { reject(new Error(`Respuesta inválida del Motor: ${e.message}`)); }
+    });
+  });
+}
+
+function registrarIpcExpedienteDigital({
+  ipcMain, resolverRaiz, shell, resolverArchivoAdjunto, validarEmpresa,
+  resolverMotor = carpetaMotorConfigurada, modoConsulta = null, operacion = null, dialog = null, ventanaDe = null, baseCopias,
+}) {
+  const consulta = () => modoConsulta || require('./instalacion_consulta');
+  const canal = () => operacion || require('./operacion_desktop');
+  let empresaMotor = '';
+
+  async function leer(argumentos) {
+    const motor = resolverMotor();
+    const resultado = await leerJsonDeProceso(consulta().ejecutarConsulta(
+      [path.join(motor, 'construir_fichas_catalogos.py'), '--raiz-atlas', resolverRaiz(), ...argumentos], motor));
+    empresaMotor = validarEmpresa(resultado.empresa);
+    return resultado;
+  }
+
+  ipcMain.handle('atlas:expediente-consultar', async (_evento, solicitud) => {
+    const s = solicitud || {};
+    const vista = await leer(['--expediente-entidad', entidadValida(s.entidad),
+      '--expediente-referencia', texto(s.referencia, 'Identificador')]);
+    return { ...vista, puede_registrar: canal().estado().autorizada === true };
+  });
+
+  ipcMain.handle('atlas:expediente-alertas', () => leer(['--expediente-alertas']));
+
+  ipcMain.handle('atlas:expediente-registrar', async (evento, solicitud) => {
+    const s = solicitudRegistro(solicitud);
+    if (canal().estado().autorizada !== true) throw new Error('Esta instalación está en modo consulta: no se pueden registrar documentos.');
+    const electron = dialog && ventanaDe ? null : require('electron');
+    const ventana = ventanaDe ? ventanaDe(evento) : electron.BrowserWindow.fromWebContents(evento.sender);
+    const seleccionado = await (dialog || electron.dialog).showOpenDialog(ventana, {
+      title: 'Seleccionar documento', properties: ['openFile'],
+      filters: [{ name: 'Documentos PDF o imagen', extensions: ['pdf', 'jpg', 'jpeg', 'png'] }],
+    });
+    if (seleccionado.canceled || !seleccionado.filePaths[0]) return { ok: false, cancelado: true };
+    const motor = resolverMotor();
+    const raiz = resolverRaiz();
+    const respuesta = await canal().ejecutar({ accion: 'script', raiz, argumentos: [
+      path.join(motor, 'registrar_expediente_digital.py'), '--raiz-atlas', raiz, '--entidad', s.entidad,
+      '--referencia', s.referencia, '--tipo', s.tipo, '--fecha-emision', s.fechaEmision,
+      '--fecha-vencimiento', s.fechaVencimiento, '--archivo', seleccionado.filePaths[0],
+    ] }, motor);
+    return { ok: true, documento: JSON.parse(String(respuesta.salida).trim()) };
+  });
+
+  // Vista previa: por el canal de lectura; nunca escribe.
+  ipcMain.handle('atlas:expediente-revisar', async (_evento, solicitud) => {
+    const s = solicitudRevision(solicitud);
+    const vista = await leer(['--expediente-referencia', s.referencia, '--expediente-revision-documento', s.documentoId,
+      '--expediente-revision-propuesta', JSON.stringify(s.propuesta)]);
+    return { ...vista, puede_resolver: canal().estado().autorizada === true };
+  });
+
+  ipcMain.handle('atlas:expediente-resolver', async (_evento, solicitud) => {
+    const s = solicitudResolucion(solicitud);
+    if (canal().estado().autorizada !== true) throw new Error('Esta instalación está en modo consulta: no se pueden resolver documentos.');
+    const motor = resolverMotor();
+    const raiz = resolverRaiz();
+    const respuesta = await canal().ejecutar({ accion: 'script', raiz, argumentos: [
+      path.join(motor, 'resolver_documento_expediente.py'), '--raiz-atlas', raiz, '--referencia', s.referencia,
+      '--documento-id', s.documentoId, '--sha256', s.sha256, '--decision', s.decision,
+      ...(s.revisorNoDeclarado ? ['--revisor-no-declarado'] : ['--autor', s.autor]),
+      '--motivo', s.motivo, '--propuesta', JSON.stringify(s.propuesta), '--clave-consecuencia', s.clave,
+      '--confirmo-revision-humana', ...(s.confirmoOriginal ? ['--confirmo-original'] : []),
+    ] }, motor);
+    return { ok: true, documento: JSON.parse(String(respuesta.salida).trim()) };
+  });
+
+  ipcMain.handle('atlas:expediente-abrir-original', async (_evento, archivo) => {
+    if (!empresaMotor) throw new Error('Consulte primero el expediente.');
+    // Abre una copia temporal: un visor externo no debe poder reescribir el original custodiado.
+    const raiz = resolverRaiz();
+    await abrirCopiaOriginal({ ruta: resolverArchivoAdjunto(raiz, empresaMotor, archivo), shell, raizProtegida: raiz, base: baseCopias });
+    return { ok: true };
+  });
+
+  require('./licencia_automatica_main').registrarIpcLicenciaAutomatica({ ipcMain, resolverRaiz, resolverMotor, canal, dialog, ventanaDe });
+  require('./fechas_documentales_main').registrarIpcFechasDocumentales({ ipcMain, leer, resolverRaiz, resolverMotor, canal });
+}
+
+module.exports = {
+  registrarIpcExpedienteDigital, carpetaMotorConfigurada, solicitudRegistro, solicitudRevision, solicitudResolucion, leerJsonDeProceso,
+};

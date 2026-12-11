@@ -1,0 +1,582 @@
+// Bloque CATALOGOS V2 -- fichas completas de entidades (choferes,
+// clientes, obras/destinos, vehículos), READ-ONLY. Reemplaza la lista
+// de sólo-nombres anterior (ver catalogos_visual_ui.js, que sigue
+// existiendo para la homologación de Viajes -- este módulo es nuevo y
+// aparte, nunca la reemplaza).
+//
+// Caso real que motivó el bloque: al buscar WLADIMIR AGUILAR, Javier
+// no podía ver su RUT ni nada más operacional -- Atlas ya lo sabía,
+// sólo no se mostraba.
+(function (raiz, fabrica) {
+  const api = fabrica();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else raiz.AtlasCatalogosFichas = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function normalizarTexto(valor) {
+    return String(valor || '')
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .toLocaleLowerCase('es').trim();
+  }
+
+  function soloDigitos(valor) {
+    return String(valor || '').replace(/[^0-9kK]/g, '').toUpperCase();
+  }
+
+  // Sección 10 -- estados técnicos traducidos a lenguaje humano. Nunca
+  // se muestra un enum crudo como texto principal.
+  const ESTADOS_HUMANOS = {
+    CONFIRMADO: 'Confirmado',
+    OBSERVADO_HISTORICO: 'Observado / histórico',
+    CONFLICTO: 'Conflicto de datos',
+    SIN_DATO: 'Sin dato',
+    SIN_CATALOGAR: 'Sin catalogar',
+    PENDIENTE: 'Pendiente de confirmar',
+    REQUIERE_REVISION: 'Requiere revisión',
+    ACTIVO: 'Activo',
+    INACTIVO: 'Inactivo',
+    OBSERVADO: 'Observado',
+    CANDIDATO: 'Candidato',
+    RECHAZADO: 'Rechazado',
+    CONFIRMADA: 'Confirmada',
+    OBSERVADA: 'Observada',
+    CANDIDATA: 'Candidata',
+    RECHAZADA: 'Rechazada',
+    INACTIVA: 'Inactiva',
+    // Bloque CATÁLOGOS VEHÍCULOS -- SEPARAR CONFIRMADOS (Sección 6):
+    // "Pendiente de corroborar" es el texto humano exacto pedido por el
+    // bloque para una patente que sigue realmente ambigua (caso real
+    // JF9565/JF9575) -- nunca se inventa una canónica.
+    AMBIGUO: 'Pendiente de corroborar',
+    // Bloque RELACIONES OPERACIONALES -- nivel de evidencia de una
+    // relación (chofer↔vehículo, tracto↔rampla): 3+ apariciones
+    // documentales independientes es "fuerte"; 1-2 sigue siendo real,
+    // pero puntual -- nunca se muestra como asignación confirmada.
+    FUERTE: 'Evidencia fuerte',
+    AISLADA: 'Evidencia aislada',
+  };
+  function estadoHumano(estado) {
+    return ESTADOS_HUMANOS[estado] || String(estado || '—');
+  }
+
+  // Bloque MICROAJUSTES DESKTOP -- badge verde para estado confirmado,
+  // coherente con el usado en el resto de Desktop (Revisión de Atlas /
+  // Mobile); advertencia (ámbar) para lo pendiente/observado; el resto
+  // se queda en texto humano plano, sin badge (Sección 3/4).
+  const CLASES_BADGE_ESTADO = {
+    CONFIRMADO: 'ok', CONFIRMADA: 'ok', ACTIVO: 'ok',
+    PENDIENTE: 'rev', OBSERVADO_HISTORICO: 'rev', OBSERVADO: 'rev', OBSERVADA: 'rev',
+    CANDIDATO: 'rev', CANDIDATA: 'rev', CONFLICTO: 'rev', REQUIERE_REVISION: 'rev', AMBIGUO: 'rev',
+  };
+  function claseBadgeEstado(estado) {
+    return CLASES_BADGE_ESTADO[estado] || '';
+  }
+
+  function campoEstado(doc, etiqueta, estadoTecnico) {
+    const fila = doc.createElement('div');
+    fila.className = 'ficha-campo';
+    const nombre = doc.createElement('span');
+    nombre.className = 'ficha-campo-etiqueta';
+    nombre.textContent = etiqueta;
+    const clase = claseBadgeEstado(estadoTecnico);
+    const valor = doc.createElement('span');
+    valor.className = clase ? `badge ${clase}` : 'ficha-campo-valor';
+    valor.textContent = estadoHumano(estadoTecnico);
+    fila.appendChild(nombre);
+    fila.appendChild(valor);
+    return fila;
+  }
+
+  // Bloque PULIDO OPERACIONAL (Sección 1) -- ACTIVIDAD OPERACIONAL es un
+  // concepto separado del ESTADO DE CATÁLOGO (Activo/Inactivo): nunca
+  // modifica ni sustituye ese estado, sólo informa hace cuánto hubo una
+  // guía real. Nunca inventa una fecha si no hay histórico -- ese es un
+  // tercer estado distinto, nunca se confunde con ">30 días".
+  function actividadChofer(ultimaAparicion, ahora) {
+    if (!ultimaAparicion) return { estado: 'SIN_HISTORICO', texto: 'Sin actividad registrada', clase: '' };
+    const fecha = new Date(`${ultimaAparicion}T00:00:00`);
+    if (Number.isNaN(fecha.getTime())) return { estado: 'SIN_HISTORICO', texto: 'Sin actividad registrada', clase: '' };
+    const hoy = new Date(ahora.getFullYear(), ahora.getMonth(), ahora.getDate());
+    const dias = Math.round((hoy - fecha) / 86400000);
+    if (dias <= 30) {
+      const texto = dias <= 0 ? 'Última actividad: hoy' : `Última actividad: hace ${dias} día${dias === 1 ? '' : 's'}`;
+      return { estado: 'CON_ACTIVIDAD', texto, clase: 'ok' };
+    }
+    return { estado: 'SIN_ACTIVIDAD_RECIENTE', texto: `Sin actividad reciente · ${dias} días`, clase: 'rev' };
+  }
+
+  // ---- Búsqueda (Sección 8) -- reutiliza normalización existente, un
+  // solo criterio por tipo de entidad, nunca un motor de búsqueda nuevo. ----
+
+  function buscarChoferes(fichas, consulta) {
+    const texto = normalizarTexto(consulta);
+    const digitos = soloDigitos(consulta);
+    if (!texto) return fichas;
+    return fichas.filter((f) => {
+      if (normalizarTexto(f.nombre_canonico).includes(texto)) return true;
+      if (f.aliases.some((a) => normalizarTexto(a).includes(texto))) return true;
+      if (digitos.length >= 3) {
+        if (f.rut.valor && soloDigitos(f.rut.valor).includes(digitos)) return true;
+        if ((f.rut.candidatos || []).some((c) => soloDigitos(c.valor).includes(digitos))) return true;
+      }
+      if (f.vehiculos.some((v) => normalizarTexto(v.patente).includes(texto))) return true;
+      return false;
+    });
+  }
+
+  function buscarClientes(fichas, consulta) {
+    const texto = normalizarTexto(consulta);
+    const digitos = soloDigitos(consulta);
+    if (!texto) return fichas;
+    return fichas.filter((f) => {
+      if (normalizarTexto(f.nombre_canonico).includes(texto)) return true;
+      if (f.aliases.some((a) => normalizarTexto(a).includes(texto))) return true;
+      if (digitos.length >= 3 && f.rut.valor && soloDigitos(f.rut.valor).includes(digitos)) return true;
+      return false;
+    });
+  }
+
+  function buscarObras(fichas, consulta) {
+    const texto = normalizarTexto(consulta);
+    if (!texto) return fichas;
+    return fichas.filter((f) => {
+      if (normalizarTexto(f.nombre_canonico).includes(texto)) return true;
+      if (f.cliente && normalizarTexto(f.cliente).includes(texto)) return true;
+      if ((f.destinos || []).some((d) => normalizarTexto(d.direccion).includes(texto))) return true;
+      return false;
+    });
+  }
+
+  function buscarVehiculos(fichas, consulta) {
+    const texto = normalizarTexto(consulta);
+    if (!texto) return fichas;
+    return fichas.filter((f) => {
+      if (normalizarTexto(f.patente).includes(texto)) return true;
+      // Sección 8 del bloque CATÁLOGOS VEHÍCULOS: buscar por chofer
+      // asociado también debe funcionar, en cualquiera de los dos
+      // niveles (confirmado o por verificar).
+      if ((f.choferes_asociados || []).some((c) => normalizarTexto(c.nombre).includes(texto))) return true;
+      return false;
+    });
+  }
+
+  function buscar(tipo, fichas, consulta) {
+    if (tipo === 'choferes') return buscarChoferes(fichas, consulta);
+    if (tipo === 'clientes') return buscarClientes(fichas, consulta);
+    if (tipo === 'obras') return buscarObras(fichas, consulta);
+    if (tipo === 'vehiculos') return buscarVehiculos(fichas, consulta);
+    return fichas;
+  }
+
+  // ---- Presentación (Sección 9) -- lista -> seleccionar -> ficha. ----
+
+  function etiquetaLista(tipo, ficha) {
+    if (tipo === 'vehiculos') return ficha.patente;
+    return ficha.nombre_canonico;
+  }
+
+  function renderizarLista(contenedor, tipo, fichas, doc, alSeleccionar) {
+    contenedor.replaceChildren();
+    if (!fichas.length) {
+      const vacio = doc.createElement('div');
+      vacio.className = 'ficha-lista-vacio';
+      vacio.textContent = 'Sin coincidencias';
+      contenedor.appendChild(vacio);
+      return;
+    }
+    for (const ficha of fichas) {
+      const item = doc.createElement('button');
+      item.type = 'button';
+      item.className = 'ficha-lista-item';
+      item.textContent = etiquetaLista(tipo, ficha);
+      item.addEventListener('click', () => alSeleccionar(ficha));
+      contenedor.appendChild(item);
+    }
+  }
+
+  function itemListaVehiculo(doc, ficha, alSeleccionar, { conEstado = false } = {}) {
+    const item = doc.createElement('button');
+    item.type = 'button';
+    item.className = 'ficha-lista-item';
+    if (conEstado) {
+      // "Por verificar": el resultado deja claro el estado sin abrir la
+      // ficha (Sección 8 del bloque) -- nunca se mezcla visualmente con
+      // los confirmados como si tuvieran la misma certeza.
+      item.className += ' ficha-lista-item-por-verificar';
+      item.appendChild(doc.createTextNode(ficha.patente));
+      const estado = doc.createElement('span');
+      const clase = claseBadgeEstado(ficha.clasificacion_visual);
+      estado.className = clase ? `badge ${clase}` : 'ficha-campo-valor';
+      estado.textContent = estadoHumano(ficha.clasificacion_visual);
+      item.appendChild(estado);
+    } else {
+      item.textContent = ficha.patente;
+    }
+    item.addEventListener('click', () => alSeleccionar(ficha));
+    return item;
+  }
+
+  // Bloque CATÁLOGOS VEHÍCULOS -- SEPARAR CONFIRMADOS: la lista
+  // principal es sólo CONFIRMADO (Sección 2 del bloque); Observado/
+  // Ambiguo quedan plegados en "Por verificar", nunca mezclados como si
+  // tuvieran la misma certeza. Usa `clasificacion_visual`, el mismo
+  // estado real que ya viene de Motor -- nunca un criterio nuevo. Se
+  // abre solo si la búsqueda activa encontró algo ahí (nunca oculta un
+  // resultado real).
+  function renderizarListaVehiculos(contenedor, fichas, doc, alSeleccionar, { consulta = '' } = {}) {
+    contenedor.replaceChildren();
+    if (!fichas.length) {
+      contenedor.appendChild(nodoTextoLista(doc, 'Sin coincidencias'));
+      return;
+    }
+    const confirmados = fichas.filter((f) => f.clasificacion_visual === 'CONFIRMADO');
+    const porVerificar = fichas.filter((f) => f.clasificacion_visual !== 'CONFIRMADO');
+
+    const contadores = doc.createElement('p');
+    contadores.className = 'ficha-lista-contadores';
+    contadores.textContent = `Vehículos confirmados: ${confirmados.length} · Por verificar: ${porVerificar.length}`;
+    contenedor.appendChild(contadores);
+
+    if (confirmados.length) {
+      for (const ficha of confirmados) contenedor.appendChild(itemListaVehiculo(doc, ficha, alSeleccionar));
+    } else {
+      contenedor.appendChild(nodoTextoLista(doc, 'Ningún vehículo confirmado coincide.'));
+    }
+
+    if (porVerificar.length) {
+      const detalle = doc.createElement('details');
+      detalle.className = 'ficha-lista-por-verificar-bloque';
+      detalle.open = Boolean(normalizarTexto(consulta));
+      const resumen = doc.createElement('summary');
+      resumen.textContent = `Por verificar (${porVerificar.length})`;
+      detalle.appendChild(resumen);
+      for (const ficha of porVerificar) detalle.appendChild(itemListaVehiculo(doc, ficha, alSeleccionar, { conEstado: true }));
+      contenedor.appendChild(detalle);
+    }
+  }
+
+  function nodoTextoLista(doc, texto) {
+    const vacio = doc.createElement('div');
+    vacio.className = 'ficha-lista-vacio';
+    vacio.textContent = texto;
+    return vacio;
+  }
+
+  // Bloque RELACIONES OPERACIONALES -- UX Desktop: "no mostrar grandes
+  // cajas vacías con '—'" (ver ticket). Si, tras filtrar los hijos
+  // nulos, la sección quedaría sin ningún contenido real, `seccion`
+  // devuelve `null` en vez de un `<details>` vacío -- cada llamador ya
+  // usa `if (seccionX) contenedor.appendChild(seccionX)` (mismo patrón
+  // que ya usaba este archivo para campos opcionales individuales,
+  // ahora también para secciones completas).
+  function seccion(doc, titulo, hijos) {
+    const hijosReales = hijos.filter(Boolean);
+    if (!hijosReales.length) return null;
+    const detalle = doc.createElement('details');
+    detalle.className = 'ficha-seccion';
+    detalle.open = false;
+    const resumen = doc.createElement('summary');
+    resumen.textContent = titulo;
+    detalle.appendChild(resumen);
+    const cuerpo = doc.createElement('div');
+    cuerpo.className = 'ficha-seccion-cuerpo';
+    for (const hijo of hijosReales) cuerpo.appendChild(hijo);
+    detalle.appendChild(cuerpo);
+    return detalle;
+  }
+
+  function campo(doc, etiqueta, valor) {
+    const fila = doc.createElement('div');
+    fila.className = 'ficha-campo';
+    const nombre = doc.createElement('span');
+    nombre.className = 'ficha-campo-etiqueta';
+    nombre.textContent = etiqueta;
+    const dato = doc.createElement('span');
+    dato.className = 'ficha-campo-valor';
+    dato.textContent = (valor === null || valor === undefined || valor === '') ? '—' : String(valor);
+    fila.appendChild(nombre);
+    fila.appendChild(dato);
+    return fila;
+  }
+
+  function tabla(doc, columnas, filas) {
+    if (!filas.length) return null;
+    const tabla = doc.createElement('table');
+    tabla.className = 'ficha-tabla';
+    const encabezado = doc.createElement('tr');
+    for (const c of columnas) {
+      const th = doc.createElement('th');
+      th.textContent = c;
+      encabezado.appendChild(th);
+    }
+    const thead = doc.createElement('thead');
+    thead.appendChild(encabezado);
+    tabla.appendChild(thead);
+    const tbody = doc.createElement('tbody');
+    for (const fila of filas) {
+      const tr = doc.createElement('tr');
+      for (const valor of fila) {
+        const td = doc.createElement('td');
+        td.textContent = (valor === null || valor === undefined || valor === '') ? '—' : String(valor);
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+    tabla.appendChild(tbody);
+    return tabla;
+  }
+
+  function seccionRut(doc, rut) {
+    const contenedor = doc.createElement('div');
+    contenedor.className = 'ficha-rut';
+    if (rut.estado === 'CONFLICTO') {
+      contenedor.appendChild(campo(doc, 'RUT', 'Conflicto de datos'));
+      const lista = doc.createElement('ul');
+      for (const c of rut.candidatos) {
+        const li = doc.createElement('li');
+        li.textContent = `${c.valor} (${c.apariciones} aparición${c.apariciones === 1 ? '' : 'es'})`;
+        lista.appendChild(li);
+      }
+      contenedor.appendChild(lista);
+      return contenedor;
+    }
+    contenedor.appendChild(campo(doc, 'RUT', rut.valor || '—'));
+    contenedor.appendChild(campo(doc, 'Estado del RUT', estadoHumano(rut.estado)));
+    return contenedor;
+  }
+
+  // Bloque MICROAJUSTES DESKTOP (Sección 1) -- identidad del chofer
+  // muestra sólo Nombre/RUT/Estado; nunca aliases/nombres observados
+  // (siguen existiendo internamente para Atlas, nunca en esta vista).
+  // El estado del RUT (observado/histórico) sigue visible, pero como
+  // parte del mismo dato -- no como una fila aparte "Estado del RUT".
+  function seccionRutChofer(doc, rut) {
+    const contenedor = doc.createElement('div');
+    contenedor.className = 'ficha-rut';
+    if (rut.estado === 'SIN_CONFIRMAR') {
+      contenedor.appendChild(campo(doc, 'RUT', 'Sin RUT confirmado'));
+      return contenedor;
+    }
+    if (rut.estado === 'CONFLICTO') {
+      contenedor.appendChild(campo(doc, 'RUT', 'Conflicto de datos'));
+      const lista = doc.createElement('ul');
+      for (const c of rut.candidatos) {
+        const li = doc.createElement('li');
+        li.textContent = `${c.valor} (${c.apariciones} aparición${c.apariciones === 1 ? '' : 'es'})`;
+        lista.appendChild(li);
+      }
+      contenedor.appendChild(lista);
+      return contenedor;
+    }
+    const valor = rut.valor
+      ? (rut.estado === 'CONFIRMADO' ? rut.valor : `${rut.valor} (${estadoHumano(rut.estado)})`)
+      : '—';
+    contenedor.appendChild(campo(doc, 'RUT', valor));
+    return contenedor;
+  }
+
+  // Ficha del chofer, vista operacional: sólo Identidad (nombre, RUT, estado y patentes vigentes
+  // confirmadas). Documentos (licencia) y Documentos de vehículos se agregan a continuación (fichas
+  // digitales). Datos complementarios, historial de viajes, histórico, relaciones y detalles técnicos ya no
+  // se muestran aquí; siguen almacenados y no se modifican.
+  function renderizarFichaChofer(contenedor, ficha, doc) {
+    contenedor.replaceChildren();
+    const actuales = ficha.asignaciones_vigentes;
+    const valorRol = (rol) => {
+      const dato = actuales && actuales[rol];
+      if (!actuales) return 'Información no disponible';
+      if (rol === 'camion_rigido' && !dato) return 'Información no disponible';
+      if (dato?.estado === 'NO_DISPONIBLE') return 'Catálogo de vehículos no disponible';
+      if (!dato || dato.estado === 'SIN_ASIGNACION') return 'Sin asignación confirmada';
+      if (dato.estado === 'CONFLICTO') return `Requiere revisión: ${(dato.candidatos || []).join(', ')}`;
+      return dato.patente;
+    };
+    // Tracto y rampla, o camión rígido: el rígido sólo cuando está asignado (o en revisión); tracto y rampla
+    // cuando lo están o cuando no hay rígido (así se ve «Sin asignación confirmada»).
+    const asignado = (rol) => Boolean(actuales && actuales[rol] && !['SIN_ASIGNACION', 'NO_DISPONIBLE'].includes(actuales[rol].estado));
+    const rigido = asignado('camion_rigido');
+    const conjunto = asignado('tracto') || asignado('rampla') || !rigido;
+    const identidad = seccion(doc, 'Identidad', [
+      campo(doc, 'Nombre', ficha.nombre_canonico),
+      seccionRutChofer(doc, ficha.rut_catalogo || ficha.rut),
+      campoEstado(doc, 'Estado', ficha.activo ? 'ACTIVO' : 'INACTIVO'),
+      conjunto ? campo(doc, 'Tracto vigente', valorRol('tracto')) : null,
+      conjunto ? campo(doc, 'Rampla vigente', valorRol('rampla')) : null,
+      rigido ? campo(doc, 'Camión rígido vigente', valorRol('camion_rigido')) : null,
+    ]);
+    identidad.open = true;
+    contenedor.appendChild(identidad);
+  }
+
+  function renderizarFichaCliente(contenedor, ficha, doc) {
+    contenedor.replaceChildren();
+    const identidad = seccion(doc, 'Identidad', [
+      campo(doc, 'Nombre canónico', ficha.nombre_canonico),
+      seccionRut(doc, ficha.rut),
+      ficha.aliases.length ? campo(doc, 'Aliases', ficha.aliases.join(', ')) : null,
+      campoEstado(doc, 'Estado', ficha.estado_calidad),
+    ]);
+    const historico = seccion(doc, 'Histórico', [
+      campo(doc, 'Número de viajes (guías)', ficha.historico.numero_guias),
+      campo(doc, 'Primera aparición', ficha.historico.primera_aparicion),
+      campo(doc, 'Última aparición', ficha.historico.ultima_aparicion),
+      tabla(doc, ['Obra frecuente', 'Apariciones'], ficha.historico.frecuentes.map((c) => [c.nombre, c.apariciones])),
+    ]);
+    const relaciones = seccion(doc, 'Relaciones', [
+      ficha.guias_relacionadas.length ? campo(doc, 'Guías relacionadas', ficha.guias_relacionadas.join(', ')) : null,
+    ]);
+    if (identidad) contenedor.appendChild(identidad);
+    if (historico) contenedor.appendChild(historico);
+    if (relaciones) contenedor.appendChild(relaciones);
+  }
+
+  // Bloque MICROAJUSTES DESKTOP (Sección 4) -- tabla de Destinos sin la
+  // columna Fuente (la evidencia sigue en "Coordenadas (detalle
+  // técnico)", nunca se borra, sólo deja de saturar la vista
+  // principal); Dirección ancha (~65%), Comuna secundaria, Estado
+  // compacto con badge humano -- nunca un enum crudo.
+  function tablaDestinos(doc, destinos) {
+    if (!destinos.length) return null;
+    const tabla = doc.createElement('table');
+    tabla.className = 'ficha-tabla ficha-tabla-destinos';
+    const colgroup = doc.createElement('colgroup');
+    for (const clase of ['ficha-col-direccion', 'ficha-col-comuna', 'ficha-col-estado']) {
+      const col = doc.createElement('col');
+      col.className = clase;
+      colgroup.appendChild(col);
+    }
+    tabla.appendChild(colgroup);
+    const encabezado = doc.createElement('tr');
+    for (const c of ['Dirección', 'Comuna', 'Estado']) {
+      const th = doc.createElement('th');
+      th.textContent = c;
+      encabezado.appendChild(th);
+    }
+    const thead = doc.createElement('thead');
+    thead.appendChild(encabezado);
+    tabla.appendChild(thead);
+    const tbody = doc.createElement('tbody');
+    for (const d of destinos) {
+      const tr = doc.createElement('tr');
+      const tdDireccion = doc.createElement('td');
+      tdDireccion.className = 'ficha-tabla-direccion';
+      tdDireccion.textContent = d.direccion || '—';
+      const tdComuna = doc.createElement('td');
+      tdComuna.textContent = d.comuna || '—';
+      const tdEstado = doc.createElement('td');
+      const clase = claseBadgeEstado(d.estado_calidad);
+      const badgeEstado = doc.createElement('span');
+      badgeEstado.className = clase ? `badge ${clase}` : 'ficha-campo-valor';
+      badgeEstado.textContent = estadoHumano(d.estado_calidad);
+      tdEstado.appendChild(badgeEstado);
+      tr.appendChild(tdDireccion);
+      tr.appendChild(tdComuna);
+      tr.appendChild(tdEstado);
+      tbody.appendChild(tr);
+    }
+    tabla.appendChild(tbody);
+    return tabla;
+  }
+
+  function renderizarFichaObra(contenedor, ficha, doc) {
+    contenedor.replaceChildren();
+    const identidad = seccion(doc, 'Identidad', [
+      campo(doc, 'Nombre obra', ficha.nombre_canonico),
+      campo(doc, 'Cliente', ficha.cliente),
+      campoEstado(doc, 'Estado', ficha.estado),
+      ficha.aliases.length ? campo(doc, 'Aliases', ficha.aliases.join(', ')) : null,
+    ]);
+    const destinos = seccion(doc, 'Destinos', [
+      tablaDestinos(doc, ficha.destinos),
+      // Coordenadas: detalle técnico, nunca dato principal (Sección 6).
+      ...(ficha.destinos.some((d) => d.latitud !== null) ? [
+        (function () {
+          const detalle = doc.createElement('details');
+          const resumen = doc.createElement('summary');
+          resumen.textContent = 'Coordenadas (detalle técnico)';
+          detalle.appendChild(resumen);
+          for (const d of ficha.destinos) {
+            if (d.latitud === null) continue;
+            detalle.appendChild(campo(doc, d.direccion, `${d.latitud}, ${d.longitud}`));
+          }
+          return detalle;
+        })(),
+      ] : []),
+    ]);
+    const historico = seccion(doc, 'Histórico', [
+      campo(doc, 'Número de viajes (guías)', ficha.historico.numero_guias),
+      campo(doc, 'Primera aparición', ficha.historico.primera_aparicion),
+      campo(doc, 'Última aparición', ficha.historico.ultima_aparicion),
+    ]);
+    if (identidad) contenedor.appendChild(identidad);
+    if (destinos) contenedor.appendChild(destinos);
+    if (historico) contenedor.appendChild(historico);
+  }
+
+  function renderizarFichaVehiculo(contenedor, ficha, doc) {
+    contenedor.replaceChildren();
+    // Bloque MICROAJUSTES DESKTOP (Sección 3) -- identidad sólo
+    // Patente/Tipo/Estado; los aliases OCR siguen existiendo
+    // internamente para Atlas, nunca en esta vista principal (mismo
+    // criterio que Choferes).
+    // Bloque CATÁLOGOS VEHÍCULOS -- SEPARAR CONFIRMADOS (Sección 7): el
+    // Estado visible es `clasificacion_visual` (Confirmado/Observado/
+    // Pendiente de corroborar), nunca `estado_calidad` crudo del
+    // catálogo -- hoy Motor marca CONFIRMADO a todo el catálogo por
+    // igual, así que mostrar ese campo tal cual nunca distinguía nada.
+    const identidad = seccion(doc, 'Identidad', [
+      campo(doc, 'Patente', ficha.patente),
+      campo(doc, 'Tipo', ficha.tipo_vehiculo),
+      campoEstado(doc, 'Estado', ficha.clasificacion_visual),
+    ]);
+    // Bloque RELACIONES OPERACIONALES -- VEHÍCULO del ticket: uno o
+    // varios choferes asociados, cada uno con apariciones/primera/
+    // última/evidencia -- nunca "un chofer fijo" (ver
+    // `_choferes_asociados` en Motor). Ninguna de las dos tablas se
+    // muestra si está vacía (`tabla` ya devuelve `null`, `seccion`
+    // oculta la sección entera si ambas quedan vacías).
+    const tablaChoferes = ficha.choferes_asociados.length
+      ? tabla(doc, ['Chofer asociado', 'Apariciones', 'Evidencia', 'Primera aparición', 'Última aparición'],
+          ficha.choferes_asociados.map((c) => [
+            c.nombre, c.apariciones, estadoHumano(c.nivel_evidencia), c.primera_aparicion, c.ultima_aparicion,
+          ]))
+      : null;
+    // TRACTO↔RAMPLA: para un tracto muestra las ramplas con las que se
+    // observó junto (y viceversa) -- puede servir para corroborar una
+    // lectura OCR débil de una de las dos patentes (ver docstring de
+    // `_combinaciones_tracto_rampla` en Motor).
+    const tablaCombinaciones = (ficha.combinaciones_tracto_rampla || []).length
+      ? tabla(doc, ['Tracto', 'Rampla', 'Apariciones', 'Evidencia', 'Última aparición'],
+          ficha.combinaciones_tracto_rampla.map((c) => [
+            c.tracto, c.rampla, c.apariciones, estadoHumano(c.nivel_evidencia), c.ultima_aparicion,
+          ]))
+      : null;
+    const relaciones = seccion(doc, 'Relaciones', [tablaChoferes, tablaCombinaciones]);
+    const historico = seccion(doc, 'Histórico', [
+      ficha.guias_relacionadas.length ? campo(doc, 'Primera aparición', ficha.primera_aparicion) : null,
+      ficha.guias_relacionadas.length ? campo(doc, 'Última aparición', ficha.ultima_aparicion) : null,
+      ficha.guias_relacionadas.length ? campo(doc, 'Guías relacionadas', ficha.guias_relacionadas.join(', ')) : null,
+    ]);
+    if (identidad) contenedor.appendChild(identidad);
+    if (relaciones) contenedor.appendChild(relaciones);
+    if (historico) contenedor.appendChild(historico);
+  }
+
+  function renderizarFicha(contenedor, ficha, doc) {
+    if (!ficha) {
+      contenedor.replaceChildren();
+      return;
+    }
+    if (ficha.tipo === 'CHOFER') return renderizarFichaChofer(contenedor, ficha, doc);
+    if (ficha.tipo === 'CLIENTE') return renderizarFichaCliente(contenedor, ficha, doc);
+    if (ficha.tipo === 'OBRA') return renderizarFichaObra(contenedor, ficha, doc);
+    if (ficha.tipo === 'VEHICULO') return renderizarFichaVehiculo(contenedor, ficha, doc);
+  }
+
+  return {
+    normalizarTexto, estadoHumano, claseBadgeEstado, actividadChofer,
+    buscarChoferes, buscarClientes, buscarObras, buscarVehiculos, buscar,
+    renderizarLista, renderizarListaVehiculos, renderizarFicha,
+  };
+});

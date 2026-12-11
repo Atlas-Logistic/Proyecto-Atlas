@@ -1,0 +1,428 @@
+'use strict';
+
+// Bloque P2 FICHAS DIGITALES -- almacén documental por empresa, SÓLO
+// LECTURA desde Desktop. Cada empresa tiene su propia carpeta y nada
+// cruza entre ellas:
+//
+//   <raíz Atlas>/fichas_digitales/<EMPRESA>/fichas_documentales.json
+//   <raíz Atlas>/fichas_digitales/<EMPRESA>/archivos/...   (adjuntos)
+//
+// La empresa la fija el proceso principal (nunca la ventana), el JSON
+// debe declarar esa misma empresa y cada adjunto debe quedar dentro de
+// archivos/ de esa empresa. Desktop nunca escribe aquí: el alta y la
+// renovación de documentos corresponden al escritor controlado de Motor
+// (pendiente, ver documentacion/fichas_digitales_p2_20261021.md).
+//
+// Formato (versión 1):
+// {
+//   "version": 1, "empresa": "MBT",
+//   "plazos_alerta_dias": { "LICENCIA_CONDUCIR": 30, "SOAP": 15, ... },
+//   "choferes":  [{ "rut": "12.345.678-5", "documentos": [
+//                   { "tipo": "LICENCIA_CONDUCIR", "clase": "A5",
+//                     "vencimiento": "2027-03-01", "archivo": "archivos/..." }] }],
+//   "vehiculos": [{ "patente": "AB1234", "documentos": [
+//                   { "tipo": "SOAP", "vencimiento": "2027-03-31", "archivo": "archivos/..." }] }]
+// }
+
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+const { abrirCopiaOriginal } = require('./copia_original');
+const {
+  TIPOS_CHOFER, TIPOS_VEHICULO, TIPOS_VEHICULO_RECIBIDOS, TIPOS_POLIZA, normalizarRut, normalizarPatente, fechaLocal,
+} = require('./fichas_documentales');
+
+const VERSION_ALMACEN = 2;
+const EMPRESA_DEFECTO = 'MBT';
+const CLASE_LICENCIA = /^[A-Z][0-9]{0,2}$/;
+const FORMATO_FRENTE_REVERSO = 'FRENTE_REVERSO';
+const CARAS_LICENCIA = ['FRENTE', 'REVERSO'];
+const MIME_CARA = { '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png' };
+const MAXIMO_CARA_BYTES = 20 * 1024 * 1024;
+const CARPETA_FICHAS = 'fichas_digitales';
+const ARCHIVO_ALMACEN = 'fichas_documentales.json';
+const CARPETA_ADJUNTOS = 'archivos';
+
+function validarEmpresa(empresa) {
+  const valor = String(empresa || '');
+  if (!/^[A-Z0-9][A-Z0-9_-]{1,39}$/.test(valor)) throw new Error(`Empresa inválida para fichas digitales: ${valor || '(vacía)'}`);
+  return valor;
+}
+
+// La empresa de este arranque, como la nombra el almacén (mayúsculas). Se
+// resuelve en cada uso: registrar los canales no debe fallar con una empresa
+// bloqueada, que además nunca llega a abrir ventana.
+function empresaActivaAlmacen(estado = require('./empresa_desktop').estadoActual()) {
+  if (estado.bloqueo) throw new Error(`No se puede abrir la empresa ${estado.empresa}: ${estado.bloqueo}`);
+  return validarEmpresa(String(estado.empresa).toUpperCase());
+}
+
+function carpetaEmpresa(raizAtlas, empresa) {
+  if (!raizAtlas) throw new Error('No hay una raíz de Atlas configurada.');
+  return path.join(raizAtlas, CARPETA_FICHAS, validarEmpresa(empresa));
+}
+
+function comprobarCarpetaEmpresa(raizAtlas, empresa, fsMod) {
+  const carpeta = carpetaEmpresa(raizAtlas, empresa);
+  const baseReal = fsMod.realpathSync(path.join(raizAtlas, CARPETA_FICHAS));
+  const empresaReal = fsMod.realpathSync(carpeta);
+  if (path.resolve(empresaReal) !== path.resolve(path.join(baseReal, empresa))) {
+    throw new Error('La carpeta documental apunta fuera de la empresa.');
+  }
+  return empresaReal;
+}
+
+function dentroDe(base, ruta) {
+  const relativa = path.relative(base, ruta);
+  return Boolean(relativa) && !relativa.startsWith('..') && !path.isAbsolute(relativa);
+}
+
+// Sólo rutas relativas que caen dentro de archivos/ de la empresa.
+function adjuntoValido(carpeta, archivo) {
+  if (typeof archivo !== 'string' || !archivo.trim() || path.isAbsolute(archivo) || /^[a-zA-Z]:/.test(archivo)) return false;
+  return dentroDe(path.join(carpeta, CARPETA_ADJUNTOS), path.resolve(carpeta, archivo));
+}
+
+function limpiarDocumentos(documentos, tiposPermitidos, carpeta, contexto, advertencias) {
+  const salida = [];
+  for (const crudo of Array.isArray(documentos) ? documentos : []) {
+    if (!crudo || !tiposPermitidos.includes(crudo.tipo)) {
+      advertencias.push(`${contexto}: documento de tipo no reconocido (${crudo && crudo.tipo}).`);
+      continue;
+    }
+    const documento = { tipo: crudo.tipo, vencimiento: fechaLocal(crudo.vencimiento) ? crudo.vencimiento : null };
+    if (crudo.rechazo || crudo.estado_revision === 'RECHAZADO_EN_REVISION') documento.rechazado = true;
+    if (crudo.descarte && crudo.estado_revision === 'RECHAZADO_EN_REVISION') documento.descartado = true;
+    if (crudo.rechazo && typeof crudo.rechazo === 'object') documento.rechazo = {
+      autor: String(crudo.rechazo.autor || ''), motivo: String(crudo.rechazo.motivo || ''), en: String(crudo.rechazo.en || ''),
+    };
+    if (crudo.revision_humana) documento.revision_humana = true;
+    if (typeof crudo.documento_id === 'string') documento.documento_id = crudo.documento_id;
+    if (crudo.tipo === 'LICENCIA_CONDUCIR' && /^[0-9a-f]{64}$/i.test(crudo.sha256 || '')) documento.sha256 = crudo.sha256;
+    if (crudo.origen === 'MOBILE' && /^[0-9a-f]{64}$/.test(crudo.sha256 || '')) documento.sha256 = crudo.sha256;
+    if (crudo.clase) documento.clase = String(crudo.clase).toUpperCase();
+    // Licencia con varias clases (Motor): cada una individual; sólo valores con formato de clase.
+    if (crudo.tipo === 'LICENCIA_CONDUCIR' && Array.isArray(crudo.clases)) {
+      const clases = crudo.clases.map((c) => String(c || '').toUpperCase()).filter((c) => CLASE_LICENCIA.test(c));
+      if (clases.length) documento.clases = [...new Set(clases)];
+    }
+    if (typeof crudo.reemplazado_por === 'string') documento.reemplazado_por = crudo.reemplazado_por;
+    // Licencia recibida desde Mobile, pendiente de extracción (Motor).
+    if (crudo.estado_revision === 'PENDIENTE_EXTRACCION') documento.estado_revision = crudo.estado_revision;
+    // Vencimiento de SOAP / revisión / permiso registrado por el OCR del Motor,
+    // sin confirmación humana: se muestra con su procedencia.
+    const registro = crudo.vencimiento_registro;
+    if (TIPOS_VEHICULO.includes(crudo.tipo) && documento.vencimiento && crudo.estado_revision === 'VENCIMIENTO_OCR_AUTOMATICO'
+        && registro && registro.procedencia === 'OCR_AUTOMATICO' && registro.confirmado_por_humano === false) {
+      documento.vencimiento_automatico = true;
+    }
+    // La lectura es una propuesta; no modifica el documento ni confirma sus
+    // datos. De SOAP, revisión técnica y permiso sólo se propone el vencimiento.
+    const camposLectura = crudo.tipo === 'LICENCIA_CONDUCIR' ? ['rut', 'nombre', 'clase', 'vencimiento']
+      : TIPOS_VEHICULO.includes(crudo.tipo) ? ['vencimiento'] : [];
+    if (camposLectura.length && crudo.extraccion_automatica && typeof crudo.extraccion_automatica.campos === 'object') {
+      documento.extraccion_automatica = { campos: {} };
+      for (const nombre of camposLectura) {
+        const campo = crudo.extraccion_automatica.campos?.[nombre];
+        if (campo && typeof campo === 'object') documento.extraccion_automatica.campos[nombre] = {
+          estado: campo.estado, valor: typeof campo.valor === 'string' ? campo.valor : null,
+        };
+        // Clase: si el OCR reconoció varias (motivo VARIAS_CLASES), cada una; la persona las confirma.
+        if (nombre === 'clase' && campo && typeof campo === 'object' && campo.motivo === 'VARIAS_CLASES') {
+          const reconocidas = (Array.isArray(campo.valores) ? campo.valores : Array.isArray(campo.observados) ? campo.observados : [])
+            .map((c) => String(c || '').toUpperCase()).filter((c) => CLASE_LICENCIA.test(c));
+          Object.assign(documento.extraccion_automatica.campos.clase, { motivo: 'VARIAS_CLASES', valores: [...new Set(reconocidas)] });
+        }
+      }
+    }
+    // Tipo seleccionado al cargar, cuando el OCR acreditó otro o aún no lo acredita.
+    if (TIPOS_VEHICULO.includes(crudo.tipo_informado) && crudo.tipo_informado !== crudo.tipo) documento.tipo_informado = crudo.tipo_informado;
+    // Coberturas leídas de una póliza: un mismo original puede acreditar RC y robo.
+    const coberturas = crudo.extraccion_automatica?.campos?.coberturas;
+    if (TIPOS_POLIZA.includes(crudo.tipo) && coberturas && coberturas.estado === 'EXTRAIDO' && !coberturas.motivo
+        && Array.isArray(coberturas.evidencia) && coberturas.evidencia.length && Array.isArray(coberturas.valor)) {
+      documento.coberturas = coberturas.valor.filter((v) => TIPOS_POLIZA.includes(v));
+    }
+    // Renovación ambigua: Motor conserva ambos y deja el nuevo pendiente (nunca se activa solo).
+    const posible = crudo.posible_reemplazo;
+    if (posible && Array.isArray(posible.documentos) && posible.documentos.every((d) => typeof d === 'string')) {
+      documento.posible_reemplazo = posible.documentos.slice();
+    }
+    // Renovación con vigencia futura acreditada: el anterior rige hasta esa fecha.
+    const programada = crudo.transicion_programada;
+    if (programada && fechaLocal(programada.fecha) && Array.isArray(programada.reemplaza)
+        && programada.reemplaza.every((d) => typeof d === 'string')) {
+      documento.transicion_programada = { fecha: programada.fecha, reemplaza: programada.reemplaza.slice() };
+    }
+    if (typeof crudo.origen === 'string') documento.origen = crudo.origen;
+    if (typeof crudo.recibido_en === 'string') documento.recibido_en = crudo.recibido_en;
+    // Recibido sin vehículo acreditado: vehículos candidatos (sólo para avisar; nunca lo asigna).
+    const candidatos = crudo.clasificacion && crudo.clasificacion.candidatos;
+    if (Array.isArray(candidatos) && candidatos.every((c) => typeof c === 'string')) documento.candidatos = candidatos.slice(0, 10);
+    if (crudo.archivo) {
+      if (adjuntoValido(carpeta, crudo.archivo)) documento.archivo = crudo.archivo;
+      else advertencias.push(`${contexto}: adjunto fuera de la carpeta de la empresa, ignorado.`);
+    }
+    // Imagen única clasificada por una persona como anverso: sólo si es la
+    // misma imagen del documento (archivo y huella). No implica reverso.
+    const clasificacion = crudo.clasificacion_cara;
+    if (crudo.tipo === 'LICENCIA_CONDUCIR' && clasificacion && clasificacion.cara === 'FRENTE'
+        && clasificacion.archivo === documento.archivo && documento.sha256
+        && String(clasificacion.sha256 || '').toLowerCase() === documento.sha256.toLowerCase()) {
+      documento.anverso_clasificado = { autor: String(clasificacion.autor || ''), fecha: String(clasificacion.fecha || '') };
+    }
+    // Licencia de frente y reverso: sólo cuenta como tal con sus dos caras
+    // válidas; si no, queda como el documento de una imagen que es.
+    if (crudo.formato === FORMATO_FRENTE_REVERSO) {
+      const caras = CARAS_LICENCIA.map((cara) => (Array.isArray(crudo.caras) ? crudo.caras : [])
+        .find((c) => c && c.cara === cara && adjuntoValido(carpeta, c.archivo)));
+      if (caras.every(Boolean)) {
+        documento.formato = FORMATO_FRENTE_REVERSO;
+        documento.caras = caras.map((c) => ({ cara: c.cara, archivo: c.archivo }));
+      } else {
+        advertencias.push(`${contexto}: licencia de dos caras incompleta, se muestra sólo su archivo principal.`);
+      }
+    }
+    salida.push(documento);
+  }
+  return salida;
+}
+
+// Indexa por clave normalizada; dos entradas con el mismo RUT/patente se
+// funden (nunca se crean dos identidades).
+function indexar(entradas, campo, normalizar, tipos, carpeta, advertencias) {
+  const indice = {};
+  for (const entrada of Array.isArray(entradas) ? entradas : []) {
+    const clave = normalizar(entrada && entrada[campo]);
+    if (!clave) {
+      advertencias.push(`Registro sin ${campo === 'rut' ? 'RUT' : 'patente'}, ignorado.`);
+      continue;
+    }
+    const documentos = limpiarDocumentos(entrada.documentos, tipos, carpeta, clave, advertencias);
+    if (!indice[clave]) indice[clave] = { documentos: [] };
+    indice[clave].documentos.push(...documentos);
+  }
+  return indice;
+}
+
+function leerAlmacenEmpresa(raizAtlas, empresa = EMPRESA_DEFECTO, { fsMod = fs } = {}) {
+  const carpeta = carpetaEmpresa(raizAtlas, empresa);
+  const ruta = path.join(carpeta, ARCHIVO_ALMACEN);
+  const vacio = { ok: true, existe: false, empresa, plazos_alerta_dias: {}, choferes: {}, vehiculos: {}, advertencias: [] };
+  let texto;
+  try {
+    comprobarCarpetaEmpresa(raizAtlas, empresa, fsMod);
+    texto = fsMod.readFileSync(ruta, 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT') return vacio;
+    return { ...vacio, ok: false, error: `No se pudo leer el almacén documental: ${error.message}` };
+  }
+  let json;
+  try {
+    json = JSON.parse(texto.replace(/^﻿/, ''));
+  } catch (error) {
+    return { ...vacio, ok: false, error: `Almacén documental ilegible: ${error.message}` };
+  }
+  if (!json || ![1, VERSION_ALMACEN].includes(json.version)) {
+    return { ...vacio, ok: false, error: `Versión de almacén documental no soportada: ${json && json.version}` };
+  }
+  // Aislamiento: un archivo que declara otra empresa nunca se muestra,
+  // aunque esté en esta carpeta (copia equivocada entre empresas).
+  if (json.empresa !== empresa) {
+    return { ...vacio, ok: false, error: 'El almacén documental pertenece a otra empresa; no se muestra.' };
+  }
+  const advertencias = [];
+  const porReferencia = {};
+  if (json.version === 2) {
+    const ids = new Set();
+    for (const ficha of Array.isArray(json.choferes) ? json.choferes : []) {
+      const refs = ficha.referencias_catalogo;
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ficha.ficha_id || '') || ids.has(ficha.ficha_id.toLowerCase())
+          || !Array.isArray(refs) || !refs.length || refs.some((r) => typeof r !== 'string' || !r || porReferencia[r])) {
+        return { ...vacio, ok: false, error: 'Identidad de ficha inválida o duplicada; no se muestran documentos.' };
+      }
+      ids.add(ficha.ficha_id.toLowerCase());
+      if (new Set(refs).size !== refs.length) return { ...vacio, ok: false, error: 'Referencia de catálogo duplicada.' };
+      const registro = { ficha_id: ficha.ficha_id,
+        documentos: limpiarDocumentos(ficha.documentos, TIPOS_CHOFER, carpeta, ficha.ficha_id, advertencias) };
+      for (const ref of refs) porReferencia[ref] = registro;
+    }
+  }
+  if ((json.choferes_legacy_sin_vincular || []).length) {
+    advertencias.push('Hay documentos anteriores sin vínculo único con un chofer; se conservan sin asociarlos automáticamente.');
+  }
+  return {
+    ok: true,
+    existe: true,
+    empresa,
+    plazos_alerta_dias: json.plazos_alerta_dias && typeof json.plazos_alerta_dias === 'object' ? json.plazos_alerta_dias : {},
+    version: json.version,
+    choferes_por_referencia: porReferencia,
+    choferes: json.version === 1 ? indexar(json.choferes, 'rut', normalizarRut, TIPOS_CHOFER, carpeta, advertencias) : {},
+    vehiculos: indexar(json.vehiculos, 'patente', normalizarPatente, TIPOS_VEHICULO_RECIBIDOS, carpeta, advertencias),
+    documentos_vehiculo_pendientes: limpiarDocumentos(json.documentos_vehiculo_pendientes, TIPOS_VEHICULO_RECIBIDOS, carpeta, 'Documentos por clasificar', advertencias),
+    advertencias,
+  };
+}
+
+// Ruta absoluta de un adjunto, verificada también tras resolver enlaces
+// (una junction dentro de archivos/ no puede apuntar fuera de la empresa).
+function resolverArchivoAdjunto(raizAtlas, empresa, archivo, { fsMod = fs } = {}) {
+  const carpeta = carpetaEmpresa(raizAtlas, empresa);
+  if (!adjuntoValido(carpeta, archivo)) throw new Error('Adjunto fuera de la carpeta de la empresa.');
+  const absoluta = path.resolve(carpeta, archivo);
+  const real = fsMod.realpathSync(absoluta);
+  const baseReal = fsMod.realpathSync(path.join(carpeta, CARPETA_ADJUNTOS));
+  const empresaReal = comprobarCarpetaEmpresa(raizAtlas, empresa, fsMod);
+  if (!dentroDe(empresaReal, baseReal)) throw new Error('Adjunto fuera de la carpeta de la empresa.');
+  if (!dentroDe(baseReal, real)) throw new Error('Adjunto fuera de la carpeta de la empresa.');
+  return real;
+}
+
+// Guarda una copia del adjunto donde elija el usuario. El original en el
+// almacén de la empresa nunca se mueve ni se modifica; el renderer sólo
+// entrega la referencia relativa ya publicada, nunca una ruta de destino.
+// `nombre`: nombre sugerido sin carpeta (sólo letras, números y guiones); sin él, el de la licencia.
+function nombreSugeridoDescarga(nombre, extension) {
+  const base = path.basename(String(nombre || '')).replace(/\.[A-Za-z0-9]{1,5}$/, '')
+    .replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+  return `${base || 'licencia-conducir'}${extension}`;
+}
+
+async function descargarArchivoAdjunto({ raizAtlas, empresa, archivo, nombre = '', dialog, ventana, fsMod = fs }) {
+  const origen = resolverArchivoAdjunto(raizAtlas, empresa, archivo, { fsMod });
+  const extension = path.extname(origen).toLowerCase();
+  const eleccion = await dialog.showSaveDialog(ventana, {
+    title: 'Descargar documento', defaultPath: nombreSugeridoDescarga(nombre, extension),
+    filters: [{ name: 'Documento', extensions: [extension.replace('.', '') || '*'] }],
+  });
+  if (eleccion.canceled || !eleccion.filePath) return { ok: false, cancelado: true };
+  if (path.resolve(eleccion.filePath) === path.resolve(origen)) throw new Error('Elija una ubicación distinta del almacén de Atlas.');
+  await fsMod.promises.copyFile(origen, eleccion.filePath);
+  return { ok: true };
+}
+
+// Frente y reverso de una licencia: las dos referencias relativas, cada una
+// verificada dentro del almacén y con extensión de foto (JPG/PNG).
+function resolverCaras(raizAtlas, empresa, archivos, { fsMod = fs } = {}) {
+  if (!Array.isArray(archivos) || archivos.length !== CARAS_LICENCIA.length) throw new Error('La licencia debe tener frente y reverso.');
+  return archivos.map((archivo) => {
+    const ruta = resolverArchivoAdjunto(raizAtlas, empresa, archivo, { fsMod });
+    const mime = MIME_CARA[path.extname(ruta).toLowerCase()];
+    if (!mime) throw new Error('Cada cara de la licencia debe ser una foto JPG o PNG.');
+    return { ruta, mime };
+  });
+}
+
+// Las dos caras como data URL, para mostrarlas juntas en el visor de Desktop.
+// Sólo lectura: los originales no se tocan.
+function leerCarasLicencia(raizAtlas, empresa, archivos, { fsMod = fs } = {}) {
+  return resolverCaras(raizAtlas, empresa, archivos, { fsMod }).map(({ ruta, mime }, i) => {
+    const bytes = fsMod.readFileSync(ruta);
+    if (!bytes.length || bytes.length > MAXIMO_CARA_BYTES) throw new Error('Una cara de la licencia no se puede mostrar.');
+    return { cara: CARAS_LICENCIA[i], dataUrl: `data:${mime};base64,${bytes.toString('base64')}` };
+  });
+}
+
+// La imagen única de una licencia, con su huella, para revisarla antes de
+// clasificarla. Sólo lectura: el original no se toca.
+function leerImagenLicencia(raizAtlas, empresa, archivo, { fsMod = fs } = {}) {
+  const ruta = resolverArchivoAdjunto(raizAtlas, empresa, archivo, { fsMod });
+  const mime = MIME_CARA[path.extname(ruta).toLowerCase()];
+  if (!mime) throw new Error('La licencia no es una foto JPG o PNG.');
+  const bytes = fsMod.readFileSync(ruta);
+  if (!bytes.length || bytes.length > MAXIMO_CARA_BYTES) throw new Error('La imagen de la licencia no se puede mostrar.');
+  return { dataUrl: `data:${mime};base64,${bytes.toString('base64')}`, sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
+}
+
+// HTML de impresión: cada cara en su página. Referencia los originales por
+// file:// (nunca se copian ni recomprimen); Chromium lo convierte en PDF.
+function htmlPdfCaras(caras) {
+  const { pathToFileURL } = require('url');
+  return '<!doctype html><html><head><meta charset="utf-8"><style>'
+    + '@page{size:A4;margin:12mm}html,body{margin:0}'
+    + '.cara{height:270mm;display:flex;align-items:center;justify-content:center;page-break-after:always;break-after:page}'
+    + '.cara:last-child{page-break-after:auto;break-after:auto}img{max-width:100%;max-height:100%;object-fit:contain}'
+    + '</style></head><body>'
+    + caras.map(({ ruta }, i) => `<div class="cara"><img alt="${CARAS_LICENCIA[i].toLowerCase()}" src="${pathToFileURL(ruta).href}"></div>`).join('')
+    + '</body></html>';
+}
+
+// Descarga de una licencia de dos caras: un PDF de dos páginas (frente y
+// reverso). `generarPdf(html)` -> Buffer lo resuelve Electron
+// (`generarPdfElectron`); se inyecta para poder probarlo sin ventana.
+async function descargarCarasPdf({ raizAtlas, empresa, archivos, dialog, ventana, generarPdf, fsMod = fs }) {
+  const caras = resolverCaras(raizAtlas, empresa, archivos, { fsMod });
+  const eleccion = await dialog.showSaveDialog(ventana, {
+    title: 'Descargar licencia de conducir', defaultPath: 'licencia-conducir.pdf',
+    filters: [{ name: 'PDF', extensions: ['pdf'] }],
+  });
+  if (eleccion.canceled || !eleccion.filePath) return { ok: false, cancelado: true };
+  if (caras.some(({ ruta }) => path.resolve(eleccion.filePath) === path.resolve(ruta))) throw new Error('Elija una ubicación distinta del almacén de Atlas.');
+  const pdf = await generarPdf(htmlPdfCaras(caras));
+  if (!pdf || !pdf.length || !Buffer.from(pdf.subarray(0, 5)).equals(Buffer.from('%PDF-'))) throw new Error('No se pudo generar el PDF de la licencia.');
+  await fsMod.promises.writeFile(eleccion.filePath, pdf);
+  return { ok: true };
+}
+
+// PDF con Chromium en una ventana oculta, sin JavaScript; el HTML temporal
+// vive fuera del almacén y se borra al terminar.
+async function generarPdfElectron(html) {
+  const { BrowserWindow } = require('electron');
+  const os = require('os');
+  const temporal = path.join(os.tmpdir(), `atlas-licencia-${process.pid}-${Date.now()}.html`);
+  fs.writeFileSync(temporal, html, 'utf8');
+  const ventana = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+  try {
+    await ventana.loadFile(temporal);
+    return await ventana.webContents.printToPDF({ pageSize: 'A4', printBackground: false, margins: { marginType: 'none' } });
+  } finally {
+    ventana.destroy();
+    fs.rmSync(temporal, { force: true });
+  }
+}
+
+// Integración en main.js (pendiente de autorización, ver documentación):
+//   registrarIpcFichasDocumentales({ ipcMain, resolverRaiz: raizAtlasParaFichas, shell });
+// `dialog` y la ventana se obtienen de electron si main no los inyecta
+// (main.js protegido: la descarga se agrega sin modificarlo).
+function registrarIpcFichasDocumentales({ ipcMain, resolverRaiz, shell, empresa: empresaFija = null, fsMod = fs, dialog = null, ventanaDe = null, generarPdf = null, baseCopias }) {
+  if (empresaFija) validarEmpresa(empresaFija);
+  const activa = () => empresaFija || empresaActivaAlmacen();
+  ipcMain.handle('atlas:cargar-fichas-documentales', () => leerAlmacenEmpresa(resolverRaiz(), activa(), { fsMod }));
+  // Abre una copia temporal: un visor externo no debe poder reescribir el original custodiado.
+  ipcMain.handle('atlas:abrir-archivo-ficha-documental', async (_evento, archivo) => {
+    const raiz = resolverRaiz();
+    const ruta = resolverArchivoAdjunto(raiz, activa(), archivo, { fsMod });
+    await abrirCopiaOriginal({ ruta, shell, raizProtegida: raiz, base: baseCopias, fsMod });
+    return { ok: true };
+  });
+  // `archivo`: la referencia de un documento de una imagen (copia tal cual), las
+  // dos caras de una licencia (PDF de dos páginas) o `{ archivo, nombre }` con el
+  // nombre sugerido (documentos de vehículos).
+  ipcMain.handle('atlas:descargar-archivo-ficha-documental', async (evento, archivo) => {
+    const electron = dialog && ventanaDe ? null : require('electron');
+    const ventana = ventanaDe ? ventanaDe(evento) : electron.BrowserWindow.fromWebContents(evento.sender);
+    if (Array.isArray(archivo)) {
+      return descargarCarasPdf({ raizAtlas: resolverRaiz(), empresa: activa(), archivos: archivo,
+        dialog: dialog || electron.dialog, ventana, generarPdf: generarPdf || generarPdfElectron, fsMod });
+    }
+    const conNombre = archivo && typeof archivo === 'object';
+    return descargarArchivoAdjunto({ raizAtlas: resolverRaiz(), empresa: activa(),
+      archivo: conNombre ? archivo.archivo : archivo, nombre: conNombre ? archivo.nombre : '',
+      dialog: dialog || electron.dialog, ventana, fsMod });
+  });
+  ipcMain.handle('atlas:leer-caras-ficha-documental', (_evento, archivos) => leerCarasLicencia(resolverRaiz(), activa(), archivos, { fsMod }));
+  ipcMain.handle('atlas:leer-imagen-licencia', (_evento, archivo) => leerImagenLicencia(resolverRaiz(), activa(), archivo, { fsMod }));
+  // main.js protegido: el expediente digital se registra desde aquí.
+  require('./expediente_digital_main').registrarIpcExpedienteDigital({
+    ipcMain, resolverRaiz, shell, validarEmpresa, baseCopias,
+    resolverArchivoAdjunto: (raiz, empresaMotor, archivo) => resolverArchivoAdjunto(raiz, empresaMotor, archivo, { fsMod }),
+  });
+}
+
+module.exports = {
+  VERSION_ALMACEN, EMPRESA_DEFECTO, CARPETA_FICHAS, ARCHIVO_ALMACEN, CARPETA_ADJUNTOS, FORMATO_FRENTE_REVERSO,
+  validarEmpresa, empresaActivaAlmacen, carpetaEmpresa, leerAlmacenEmpresa, resolverArchivoAdjunto, descargarArchivoAdjunto,
+  leerCarasLicencia, leerImagenLicencia, descargarCarasPdf, htmlPdfCaras, registrarIpcFichasDocumentales,
+};

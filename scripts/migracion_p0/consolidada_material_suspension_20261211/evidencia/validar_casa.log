@@ -1,0 +1,206 @@
+﻿[10:25:25] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:25:25] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:25:25] SIMULACION: precondiciones verificadas; no se modifico nada
+OK simulacion verifica base, paquetes, remoto y sin pendientes
+OK simulacion no cambia nada
+Falta -PaqueteRecuperacion (desktop-bc804ce-2a74d1fb.zip)
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 268 Carácter: 34
++ ... peracion) { throw 'Falta -PaqueteRecuperacion (desktop-bc804ce-2a74d1 ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Falta -PaqueteR...e-2a74d1fb.zip):String) [], RuntimeException
+    + FullyQualifiedErrorId : Falta -PaqueteRecuperacion (desktop-bc804ce-2a74d1fb.zip)
+ 
+OK sin paquete de recuperacion: se detiene
+Archivo ausente o huella incorrecta: C:\Atlas\distribucion-20261211\desktop-bc804ce-2a74d1fb.zip
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 63 Carácter: 111
++ ... lla $p) -ne $h) { throw "Archivo ausente o huella incorrecta: $p" } }
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Archivo ausente...ce-2a74d1fb.zip:String) [], RuntimeException
+    + FullyQualifiedErrorId : Archivo ausente o huella incorrecta: C:\Atlas\distribucion-20261211\desktop-bc804ce-2a74 
+   d1fb.zip
+ 
+OK paquete equivocado: se detiene
+Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 146 Carácter: 125
++ ... odia $n)) { throw "Operacion pendiente de custodia: $n (dejar que el  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Operacion pendi...PULL la cierre):String) [], RuntimeException
+    + FullyQualifiedErrorId : Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+ 
+OK turno de custodia pendiente: se detiene
+[10:25:32] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:25:32] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+Confirmacion incorrecta
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 291 Carácter: 36
++ if ($Confirmo -ne $Confirmacion) { throw 'Confirmacion incorrecta' }
++                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK confirmacion incorrecta: se detiene
+OK confirmacion incorrecta: PULL intacto y sin cambios
+OK PULL de prueba en ejecucion
+[10:25:38] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico con avance=Running; PULL sintetico deshabilitado=Disabled
+[10:25:38] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:25:40] Tareas pausadas: PULL sintetico activo, PULL sintetico con avance
+[10:26:46] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 0 s
+[10:27:19] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:27:19] Motor en ce969ed
+[10:27:19] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[10:27:19] Motor nuevo: materiales (focal fragmentada), tarjetas (contexto de revision) y suspension documental presentes
+[10:27:19] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[10:27:20] Desktop en 504A0387 (e9632bc)
+[10:27:21] INSTALADA: Motor ce969ed verificado antes de Desktop 504A0387; tareas restituidas; Desktop permanece cerrado.
+OK espera mas de 1 min de PULL con avance y luego instala
+OK destino Motor ce969ed + asar 504A0387 + consulta_python 36B58BD4
+OK estado INSTALADA con respaldos 2A74D1FB/36B58BD4 y recuperacion 2A74D1FB
+OK Motor verificado (identidad real del Motor nuevo) antes de sustituir Desktop
+OK rama de respaldo creada
+OK tareas: activas restituidas, deshabilitada sigue deshabilitada
+OK identidad intacta
+Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continuar
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 263 Carácter: 63
++ ... CAMBIOS') { throw "Existe estado de instalacion anterior ($($previo.e ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Existe estado d...es de continuar:String) [], RuntimeException
+    + FullyQualifiedErrorId : Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continua 
+   r
+ 
+OK segunda instalacion bloqueada por estado
+[10:27:24] SIMULACION: recuperacion compatible (98aaf4c + 2A74D1FB) verificada; sin cambios
+OK reversion simulada
+Confirmacion incorrecta
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 233 Carácter: 46
++ ... firmo -ne $ConfirmacionRecuperar) { throw 'Confirmacion incorrecta' }
++                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK reversion con confirmacion incorrecta: se detiene
+[10:27:28] Recuperacion compatible completa (98aaf4c + 2A74D1FB); Desktop permanece cerrado.
+OK reversion aplicada
+OK reversion = base CASA + 2A74D1FB
+OK reversion conserva identidad y tareas
+[10:27:35] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled; PULL sintetico sin avance=Running
+[10:27:35] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:27:36] Tareas pausadas: PULL sintetico activo, PULL sintetico sin avance
+[10:28:43] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 66 s
+[10:28:44] ABORTADA SIN CAMBIOS: PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit) (tareas restituidas)
+PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit)
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 140 Carácter: 74
++ ... Progreso) { throw "PULL sin progreso durante $MinutosSinProgreso min: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PULL sin progre...s desde el kit):String) [], RuntimeException
+    + FullyQualifiedErrorId : PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no termina 
+   r procesos desde el kit)
+ 
+OK PULL sin avance: aborta sin cambios
+OK PULL sin avance: tareas restituidas
+[10:28:48] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:28:48] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:28:50] Tareas pausadas: PULL sintetico activo
+[10:28:50] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:28:50] Motor en ce969ed
+[10:28:51] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[10:28:51] Motor nuevo: materiales (focal fragmentada), tarjetas (contexto de revision) y suspension documental presentes
+[10:28:51] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[10:28:51] Desktop en 504A0387 (e9632bc)
+[10:28:52] INSTALADA: Motor ce969ed verificado antes de Desktop 504A0387; tareas restituidas; Desktop permanece cerrado.
+OK tras abortar sin cambios se puede instalar
+[10:28:54] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:28:54] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:28:56] Tareas pausadas: PULL sintetico activo
+[10:28:56] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:28:57] Motor en ce969ed
+[10:28:57] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible 98aaf4c + 2A74D1FB
+[10:28:58] Falla: recuperacion compatible completa (98aaf4c + 2A74D1FB), Desktop cerrado.
+PRUEBA: falla tras Motor
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 335 Carácter: 67
++ ... s_motor','fallar_recuperacion')) { throw 'PRUEBA: falla tras Motor' }
++                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla tras Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla tras Motor
+ 
+OK falla despues_motor: termina con error
+OK falla despues_motor: Desktop 504A0387 nunca se instalo
+OK falla despues_motor: estado RECUPERADA
+OK falla despues_motor: queda base CASA + 2A74D1FB + 36B58BD4
+OK falla despues_motor: identidad intacta y PULL restituido
+[10:29:01] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:29:01] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:03] Tareas pausadas: PULL sintetico activo
+[10:29:04] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:04] Motor en ce969ed
+[10:29:04] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[10:29:04] Motor nuevo: materiales (focal fragmentada), tarjetas (contexto de revision) y suspension documental presentes
+[10:29:04] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[10:29:04] FALLA: PRUEBA: compuerta del Motor -> recuperacion compatible 98aaf4c + 2A74D1FB
+[10:29:06] Falla: recuperacion compatible completa (98aaf4c + 2A74D1FB), Desktop cerrado.
+PRUEBA: compuerta del Motor
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 337 Carácter: 44
++ ... aFalla -eq 'compuerta_motor') { throw 'PRUEBA: compuerta del Motor' }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: compuerta del Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: compuerta del Motor
+ 
+OK falla compuerta_motor: termina con error
+OK falla compuerta_motor: Desktop 504A0387 nunca se instalo
+OK falla compuerta_motor: estado RECUPERADA
+OK falla compuerta_motor: queda base CASA + 2A74D1FB + 36B58BD4
+OK falla compuerta_motor: identidad intacta y PULL restituido
+[10:29:09] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:29:09] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:10] Tareas pausadas: PULL sintetico activo
+[10:29:11] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:11] Motor en ce969ed
+[10:29:11] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[10:29:11] Motor nuevo: materiales (focal fragmentada), tarjetas (contexto de revision) y suspension documental presentes
+[10:29:11] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[10:29:12] Desktop en 504A0387 (e9632bc)
+[10:29:12] FALLA: PRUEBA: falla tras Desktop -> recuperacion compatible 98aaf4c + 2A74D1FB
+[10:29:14] Falla: recuperacion compatible completa (98aaf4c + 2A74D1FB), Desktop cerrado.
+PRUEBA: falla tras Desktop
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 344 Carácter: 41
++ ... ruebaFalla -eq 'despues_asar') { throw 'PRUEBA: falla tras Desktop' }
++                                      ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla tras Desktop:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla tras Desktop
+ 
+OK falla despues_asar: termina con error
+OK falla despues_asar: estado RECUPERADA
+OK falla despues_asar: queda base CASA + 2A74D1FB + 36B58BD4
+OK falla despues_asar: identidad intacta y PULL restituido
+[10:29:17] Equipo CASA; base 98aaf4c + 2A74D1FB + 36B58BD4; paquetes verificados; remoto ce969ed / 98aaf4c (integracion/casa-destinos-lote-cache-20261210); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[10:29:17] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:19] Tareas pausadas: PULL sintetico activo
+[10:29:19] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[10:29:19] Motor en ce969ed
+[10:29:19] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible 98aaf4c + 2A74D1FB
+[10:29:20] RECUPERACION FALLIDA: Desktop cerrado; se intento mantener PULL pausado.
+PRUEBA: falla de recuperacion
+En C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\kit\scripts\migracion_p0\consolidada_material_suspension_2
+0261211\actualizar.ps1: 100 Carácter: 66
++ ... on','fallar_recuperacion')) { throw 'PRUEBA: falla de recuperacion' }
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla de recuperacion:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla de recuperacion
+ 
+OK falla fallar_recuperacion: termina con error
+OK recuperacion fallida queda registrada
+OK recuperacion fallida mantiene PULL pausado
+[10:29:23] Recuperacion compatible completa (98aaf4c + 2A74D1FB); Desktop permanece cerrado.
+OK reintento de recuperacion
+OK falla fallar_recuperacion: queda base CASA + 2A74D1FB + 36B58BD4
+OK falla fallar_recuperacion: identidad intacta y PULL restituido
+OK instalacion real intacta (asar y consulta_python)
+TODO OK: 45 comprobaciones. Resultado: C:\Atlas\pruebas\consolidacion-material-tarjetas-20261211\ensayo-casa\resultado.json

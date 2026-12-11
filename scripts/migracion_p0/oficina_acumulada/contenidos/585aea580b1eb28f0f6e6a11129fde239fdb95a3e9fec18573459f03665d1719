@@ -1,0 +1,110 @@
+'use strict';
+
+// Corrección manual de fechas de emisión y vencimiento de un documento de la
+// ficha (proceso principal). Toda la validación de fondo es del Motor:
+//   Vista previa: `construir_fichas_catalogos.py --expediente-fechas-documento`,
+//     por el canal SOLO CONSULTA (nunca escribe).
+//   Guardar: `corregir_fechas_documento.py`, por el canal operacional, con la
+//     clave de la vista previa y la confirmación de quien revisó el original.
+// Aquí sólo se valida la forma de lo que llega de la ventana. La empresa y la
+// raíz las fija el proceso principal.
+
+const path = require('path');
+
+const ENTIDADES = ['CHOFER', 'VEHICULO'];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const CAMPOS = [['fecha_emision', 'emisión'], ['fecha_vencimiento', 'vencimiento']];
+
+function fechaReal(texto) {
+  const partes = /^(\d{4})-(\d{2})-(\d{2})$/.exec(texto);
+  if (!partes) return false;
+  const fecha = new Date(Date.UTC(+partes[1], +partes[2] - 1, +partes[3]));
+  return fecha.getUTCMonth() === +partes[2] - 1 && fecha.getUTCDate() === +partes[3];
+}
+
+function textoSimple(valor, nombre, maximo) {
+  const limpio = String(valor ?? '').trim();
+  // eslint-disable-next-line no-control-regex
+  if (limpio.length > maximo || /[\u0000-\u001f\u007f]/.test(limpio)) throw new Error(`${nombre} no válido.`);
+  return limpio;
+}
+
+// Sólo las fechas que la persona escribió; una vacía no borra la registrada.
+function propuestaFechas(propuesta) {
+  const p = propuesta && typeof propuesta === 'object' ? propuesta : {};
+  const salida = {};
+  for (const [campo, nombre] of CAMPOS) {
+    const valor = String(p[campo] ?? '').trim();
+    if (!valor) continue;
+    if (!fechaReal(valor)) throw new Error(`La fecha de ${nombre} no es válida.`);
+    salida[campo] = valor;
+  }
+  return salida;
+}
+
+function solicitudPrevia(solicitud) {
+  const s = solicitud || {};
+  if (!ENTIDADES.includes(s.entidad)) throw new Error('Entidad no válida.');
+  const referencia = textoSimple(s.referencia, 'Identificador', 128);
+  if (!referencia) throw new Error('Identificador no válido.');
+  const documentoId = String(s.documentoId ?? '').trim();
+  if (!UUID.test(documentoId)) throw new Error('Documento no válido.');
+  return { entidad: s.entidad, referencia, documentoId, propuesta: propuestaFechas(s.propuesta) };
+}
+
+function solicitudCorreccion(solicitud) {
+  const s = solicitud || {};
+  const base = solicitudPrevia(s);
+  if (!Object.keys(base.propuesta).length) throw new Error('Indique al menos una fecha nueva.');
+  const sha256 = String(s.sha256 ?? '');
+  if (sha256 && !/^[0-9a-f]{64}$/.test(sha256)) throw new Error('Huella del original no válida.');
+  const autor = textoSimple(s.autor, 'Autor', 80);
+  if (autor.length < 2) throw new Error('Indique quién revisó el documento.');
+  const motivo = textoSimple(s.motivo, 'Motivo', 300);
+  const clave = String(s.clave ?? '');
+  if (!/^[0-9a-f]{32}$/.test(clave)) throw new Error('Revise los cambios antes de guardar.');
+  if (s.confirmacionHumana !== true) throw new Error('Confirme que revisó el original.');
+  return { ...base, sha256, autor, motivo, clave };
+}
+
+// Lo que la ventana necesita para mostrar el resultado; nunca rutas de respaldo.
+function resultadoVisible(salida) {
+  const r = JSON.parse(String(salida || '').trim());
+  if (!r || r.ok !== true || !UUID.test(String(r.documento_id || ''))) throw new Error('El Motor no confirmó el guardado.');
+  const fecha = (valor) => (/^\d{4}-\d{2}-\d{2}$/.test(valor || '') ? valor : '');
+  const cambios = {};
+  for (const [campo] of CAMPOS) {
+    const c = r.cambios && r.cambios[campo];
+    if (c) cambios[campo] = { antes: fecha(c.antes), despues: fecha(c.despues) };
+  }
+  const vigencia = r.vigencia && typeof r.vigencia === 'object' ? {
+    estado: String(r.vigencia.estado || ''), dias_para_vencer: Number.isInteger(r.vigencia.dias_para_vencer) ? r.vigencia.dias_para_vencer : null,
+  } : null;
+  return { ok: true, documento_id: r.documento_id, fuente: String(r.fuente || ''), cambios,
+    fecha_emision: fecha(r.fecha_emision), fecha_vencimiento: fecha(r.fecha_vencimiento), vigencia };
+}
+
+function registrarIpcFechasDocumentales({ ipcMain, leer, resolverRaiz, resolverMotor, canal }) {
+  ipcMain.handle('atlas:expediente-fechas-previa', async (_evento, solicitud) => {
+    const s = solicitudPrevia(solicitud);
+    const vista = await leer(['--expediente-entidad', s.entidad, '--expediente-referencia', s.referencia,
+      '--expediente-fechas-documento', s.documentoId, '--expediente-fechas-propuesta', JSON.stringify(s.propuesta)]);
+    return { ...vista, puede_corregir: canal().estado().autorizada === true };
+  });
+
+  ipcMain.handle('atlas:expediente-fechas-corregir', async (_evento, solicitud) => {
+    const s = solicitudCorreccion(solicitud);
+    if (canal().estado().autorizada !== true) throw new Error('Esta instalación está en modo consulta: no se pueden corregir fechas.');
+    const motor = resolverMotor();
+    const raiz = resolverRaiz();
+    const respuesta = await canal().ejecutar({ accion: 'script', raiz, argumentos: [
+      path.join(motor, 'corregir_fechas_documento.py'), '--raiz-atlas', raiz, '--entidad', s.entidad,
+      '--referencia', s.referencia, '--documento-id', s.documentoId, '--sha256', s.sha256,
+      '--propuesta', JSON.stringify(s.propuesta), '--autor', s.autor, '--motivo', s.motivo, '--clave', s.clave,
+      '--confirmo-revision-humana',
+    ] }, motor);
+    return resultadoVisible(respuesta.salida);
+  });
+}
+
+module.exports = { registrarIpcFechasDocumentales, solicitudPrevia, solicitudCorreccion, propuestaFechas, resultadoVisible };

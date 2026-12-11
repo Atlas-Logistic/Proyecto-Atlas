@@ -1,0 +1,162 @@
+// preload.js
+// Puente seguro entre la ventana (donde vive atlas_viajes.html) y el
+// sistema de archivos de Windows. La ventana en sí sigue sin acceso
+// directo al disco (por seguridad); solo puede pedirle a este puente
+// que le traiga el contenido de los 2 archivos fijos que configuramos.
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+contextBridge.exposeInMainWorld('atlasAPI', {
+  seleccionarGuias: () => ipcRenderer.invoke('atlas:seleccionar-guias'),
+  modoOperacion: () => ipcRenderer.invoke('atlas:modo-operacion'),
+  cargarAutomatico: () => ipcRenderer.invoke('atlas:cargar-automatico'),
+  // Bloque P2 ARRANQUE -- fast-path de apertura: lectura puramente local
+  // (nunca dispara `reconciliar_estado_derivado.py`). Usado SOLO para el
+  // primer render al abrir Atlas; la reconciliación en segundo plano que
+  // el renderer dispara justo después sigue usando `cargarAutomatico`
+  // (idéntica a como ya reconcilia tras aplicar una decisión).
+  cargarLocalRapido: () => ipcRenderer.invoke('atlas:cargar-local-rapido'),
+  // Bloque DESACOPLAR BANDEJA DE DECISIONES DE RECONCILIACIÓN GLOBAL --
+  // lectura liviana de decisiones_pendientes.json (sin disparar
+  // reconciliar_estado_derivado.py) para que la tarjeta ya aplicada
+  // pueda desaparecer sin esperar la reconciliación completa.
+  cargarDecisionesPendientes: () => ipcRenderer.invoke('atlas:cargar-decisiones-pendientes'),
+  estadoOperacionVigente: () => ipcRenderer.invoke('atlas:estado-operacion-vigente'),
+  // Bloque REFRESCO AUTOMÁTICO DESKTOP -- firma barata (sólo lectura) para
+  // detectar cambios hechos por el runner Mobile fuera de Desktop.
+  firmaOperacion: () => ipcRenderer.invoke('atlas:firma-operacion'),
+  // Bloque GUÍAS MÓVILES -- registro local nuevo/visto (userData, nunca G:).
+  leerMobileVistos: () => ipcRenderer.invoke('atlas:mobile-vistos-leer'),
+  marcarMobileVistos: (ids) => ipcRenderer.invoke('atlas:mobile-vistos-marcar', ids),
+  cargarIncidenciasDocumentales: () => ipcRenderer.invoke('atlas:cargar-incidencias-documentales'),
+  cargarEnviosMobilePendientes: () => ipcRenderer.invoke('atlas:cargar-envios-mobile-pendientes'),
+  revisionMobile: (id, sha, accion, supervisor) => ipcRenderer.invoke('atlas:revision-mobile', id, sha, accion, supervisor),
+  cargarEnviosMobileHistorial: () => ipcRenderer.invoke('atlas:cargar-envios-mobile-historial'),
+  // Bloque DESKTOP-1: foto original de un envío Mobile, bajo demanda.
+  cargarFotoMobile: (envioId) => ipcRenderer.invoke('atlas:cargar-foto-mobile', envioId),
+  asociarEnvioMobile: (envioId, numeroTransporte) =>
+    ipcRenderer.invoke('atlas:asociar-envio-mobile', envioId, numeroTransporte),
+  // Bloque R1 -- EVIDENCIA VISUAL EN REVISIONES.
+  resolverEvidenciaDocumental: (archivo) => ipcRenderer.invoke('atlas:resolver-evidencia-documental', archivo),
+  cargarEvidenciasAdicionales: () => ipcRenderer.invoke('atlas:cargar-evidencias-adicionales'),
+  guardarEvidencia: (archivo) => ipcRenderer.invoke('atlas:guardar-evidencia', archivo),
+  descargarGuiaMobilePDF: (archivo, numeroGuia) => ipcRenderer.invoke('atlas:descargar-guia-mobile-pdf', { archivo, numeroGuia }),
+  exportarInformeMBTPDF: (html, nombreArchivo, tipo) => ipcRenderer.invoke('atlas:exportar-informe-mbt-pdf', { html, nombreArchivo, tipo }),
+  empresaActiva: () => ipcRenderer.invoke('atlas:empresa-activa'),
+  asociarEvidenciaMobile: (envioId, numeroGuia) => ipcRenderer.invoke('atlas:asociar-evidencia-mobile', envioId, numeroGuia),
+  reintentarEvidenciasMobile: () => ipcRenderer.invoke('atlas:reintentar-evidencias-mobile'),
+  configurarRaizAtlas: (ruta) => ipcRenderer.invoke('atlas:configurar-raiz-atlas', ruta),
+  aplicarDecisionObra: (decisionId, accion, tipoVehiculo = null, plantaIdElegida = null, patenteElegida = null, direccionManual = null, razonSocialManual = null, comunaManual = null, nombreObraManual = null, clienteCorreccionManual = null, rutChoferElegido = null, pesoCorregido = null) =>
+    ipcRenderer.invoke('atlas:aplicar-decision-obra', { decisionId, accion, tipoVehiculo, plantaIdElegida, patenteElegida, direccionManual, razonSocialManual, comunaManual, nombreObraManual, clienteCorreccionManual, rutChoferElegido, pesoCorregido }),
+  // Registro completo de obra nueva (caso real 475629): vista previa de
+  // sólo lectura de obra + destino, y REGISTRAR que confirma ambos con la
+  // huella de esa vista previa.
+  previsualizarRegistroObra: (decisionId, nombreObraManual = null) =>
+    ipcRenderer.invoke('atlas:previsualizar-registro-obra', { decisionId, nombreObraManual }),
+  registrarObraConDestino: (decisionId, nombreObraManual, huellaVistaPrevia) =>
+    ipcRenderer.invoke('atlas:aplicar-decision-obra', { decisionId, accion: 'REGISTRAR', nombreObraManual, registroConjunto: { huellaVistaPrevia } }),
+  // Bloque P0 REVISIÓN RÁPIDA / APLICACIÓN MÚLTIPLE -- `solicitudes` es un
+  // arreglo de objetos con la MISMA forma de campos que un llamado
+  // individual a `aplicarDecisionObra` (mismos nombres); el proceso
+  // principal valida cada una con el mismo criterio y las reenvía a Motor
+  // en un solo lote.
+  aplicarDecisionesMultiples: (solicitudes) => ipcRenderer.invoke('atlas:aplicar-decisiones-multiples', solicitudes),
+  // Bloque CORRECCIÓN HUMANA DE DESTINO -- "Corregir destino" (Logística).
+  forzarCorreccionDestino: (numeroGuia) => ipcRenderer.invoke('atlas:forzar-correccion-destino', numeroGuia),
+  estadoCatalogos: () => ipcRenderer.invoke('atlas:estado-catalogos'),
+  cargarCatalogosResumen: () => ipcRenderer.invoke('atlas:cargar-catalogos-resumen'),
+  cargarObservaciones: () => ipcRenderer.invoke('atlas:cargar-observaciones'),
+  guardarObservaciones: (datos) => ipcRenderer.invoke('atlas:guardar-observaciones', datos),
+  // Bloque EVENTOS OPERACIONALES CANÓNICOS V1 -- la fuente de verdad de
+  // estadías/devoluciones/doble vuelta vive ahora en el Motor
+  // (`operacion/actual/eventos_operacionales.json`). Desktop pide la
+  // persistencia y confirma su UI SÓLO tras un ACK { ok: true }.
+  cargarEventosOperacionales: () => ipcRenderer.invoke('atlas:cargar-eventos-operacionales'),
+  cargarTerritorioChile: () => ipcRenderer.invoke('atlas:cargar-territorio-chile'),
+  marcarEventoOperacional: (solicitud) => ipcRenderer.invoke('atlas:evento-operacional-marcar', solicitud),
+  actualizarEstadoEstadia: (solicitud) => ipcRenderer.invoke('atlas:estado-estadia-actualizar', solicitud),
+  desmarcarEventoOperacional: (solicitud) => ipcRenderer.invoke('atlas:evento-operacional-desmarcar', solicitud),
+  guardarNotaEventoOperacional: (solicitud) => ipcRenderer.invoke('atlas:evento-operacional-nota', solicitud),
+  // Mapa GPS: la ventana nunca hace la peticion de red directamente (sigue
+  // bloqueada por completo); solo pide al proceso principal que la haga
+  // por ella y le devuelva ya el JSON.
+  gpsEstadoConfiguracion: () => ipcRenderer.invoke('atlas:gps-estado-configuracion'),
+  gpsConfigurar: (config) => ipcRenderer.invoke('atlas:gps-configurar', config),
+  gpsObtenerPosiciones: () => ipcRenderer.invoke('atlas:gps-obtener-posiciones'),
+  mapaObtenerTile: (z, x, y) => ipcRenderer.invoke('atlas:mapa-obtener-tile', { z, x, y }),
+
+  // Procesar guías arrastradas: invoke() devuelve una promesa que se resuelve
+  // (o rechaza) al terminar TODO el flujo (los 2 scripts Python); el progreso
+  // por imagen llega aparte, en vivo, vía este evento.
+  procesarImagenes: (rutas) => ipcRenderer.invoke('atlas:procesar-imagenes', rutas),
+  // Bloque RECUPERACIÓN DE ENTRADAS DESKTOP -- entradas recibidas que nunca se procesaron.
+  entradasDesktopPendientes: () => ipcRenderer.invoke('atlas:entradas-desktop-pendientes'),
+  retomarEntradaDesktop: (lote) => ipcRenderer.invoke('atlas:retomar-entrada-desktop', lote),
+  onProcesamientoProgreso: (cb) => ipcRenderer.on('atlas:procesamiento-progreso', (_e, datos) => cb(datos)),
+  onCorreccionProgreso: (cb) => ipcRenderer.on('atlas:correccion-progreso', (_e, datos) => cb(datos)),
+  // Bloque P0 INGESTA FOCAL -- INSTRUMENTAR FLUJO POST-GUARDADO: sólo
+  // append a un archivo local en userData, nunca toca G:\.
+  registrarDiagnosticoTiempo: (datos) => ipcRenderer.invoke('atlas:registrar-diagnostico-tiempo', datos),
+
+  // Bloque CONSULTAS ATLAS V1 -- pregunta natural sobre la operación
+  // real; el proceso principal invoca el Motor Python (read-only,
+  // nunca escribe nada) y devuelve la respuesta ya calculada.
+  consultarAtlas: (pregunta, rutaViajes) => ipcRenderer.invoke('atlas:consultar-atlas', { pregunta, rutaViajes }),
+
+  // Bloque INCIDENCIAS OPERACIONALES V1.2 -- WIRING DESKTOP: "proponer"
+  // nunca escribe (sólo interpreta + preview, devuelve un `token` que
+  // ata la ventana a esa propuesta exacta); "confirmar" recibe SÓLO el
+  // token (nunca reenvía el lote -- evita que la ventana pueda mandar
+  // algo distinto de lo que ya se mostró); "cancelar" descarta el token
+  // sin llamar a Python; "consultar" es de sólo lectura, mismo patrón
+  // que `consultarAtlas`.
+  incidenciasProponer: (texto, rutaViajes) => ipcRenderer.invoke('atlas:incidencias-proponer', { texto, rutaViajes }),
+  incidenciasConfirmar: (token, rutaViajes) => ipcRenderer.invoke('atlas:incidencias-confirmar', { token, rutaViajes }),
+  incidenciasCancelar: (token) => ipcRenderer.invoke('atlas:incidencias-cancelar', { token }),
+  incidenciasConsultar: (texto, rutaViajes) => ipcRenderer.invoke('atlas:incidencias-consultar', { texto, rutaViajes }),
+  // B1 · Atlas operador: sólo texto + conversación estable; nunca propuestas.
+  b1Atender: (conversacionId, texto) => ipcRenderer.invoke('atlas:b1-atender', { conversacionId, texto }),
+
+  // Bloque CATALOGOS V2 -- snapshot completo de fichas de entidades
+  // (choferes/clientes/obras/vehículos), read-only.
+  cargarFichasCatalogos: () => ipcRenderer.invoke('atlas:cargar-fichas-catalogos'),
+  // Bloque CATÁLOGOS DISPONIBLES AL ENTRAR -- caché local por firma de
+  // contenido; reconstrucción en segundo plano sólo si cambió algo.
+  precargarFichasCatalogos: () => ipcRenderer.invoke('atlas:precargar-fichas-catalogos'),
+  onFichasCatalogosActualizadas: (cb) => ipcRenderer.on('atlas:fichas-catalogos-actualizadas', (_e, datos) => cb(datos)),
+  // Bloque P2 FICHAS DIGITALES -- documentos de choferes/vehículos de la
+  // empresa (read-only; la empresa la fija main, nunca la ventana).
+  cargarFichasDocumentales: () => ipcRenderer.invoke('atlas:cargar-fichas-documentales'),
+  abrirArchivoFichaDocumental: (archivo) => ipcRenderer.invoke('atlas:abrir-archivo-ficha-documental', archivo),
+  descargarArchivoFichaDocumental: (archivo) => ipcRenderer.invoke('atlas:descargar-archivo-ficha-documental', archivo),
+  // Frente y reverso de una licencia, para verlos juntos en el visor.
+  leerCarasFichaDocumental: (archivos) => ipcRenderer.invoke('atlas:leer-caras-ficha-documental', archivos),
+  adjuntarLicenciaChofer: (solicitud) => ipcRenderer.invoke('atlas:adjuntar-licencia-chofer', solicitud),
+  // Solo el original: el Motor lee y registra lo confiable; el resto se completa en la ficha.
+  adjuntarLicenciaAutomatica: (solicitud) => ipcRenderer.invoke('atlas:adjuntar-licencia-automatica', solicitud),
+  consultarExpedienteDigital: (solicitud) => ipcRenderer.invoke('atlas:expediente-consultar', solicitud),
+  alertasExpedienteDigital: () => ipcRenderer.invoke('atlas:expediente-alertas'),
+  registrarDocumentoExpediente: (solicitud) => ipcRenderer.invoke('atlas:expediente-registrar', solicitud),
+  abrirOriginalExpediente: (archivo) => ipcRenderer.invoke('atlas:expediente-abrir-original', archivo),
+  revisarDocumentoExpediente: (solicitud) => ipcRenderer.invoke('atlas:expediente-revisar', solicitud),
+  resolverDocumentoExpediente: (solicitud) => ipcRenderer.invoke('atlas:expediente-resolver', solicitud),
+  previsualizarFechasDocumento: (solicitud) => ipcRenderer.invoke('atlas:expediente-fechas-previa', solicitud),
+  corregirFechasDocumento: (solicitud) => ipcRenderer.invoke('atlas:expediente-fechas-corregir', solicitud),
+  confirmarLicenciaChofer: (solicitud) => ipcRenderer.invoke('atlas:confirmar-licencia-chofer', solicitud),
+  confirmarLicenciaChoferClases: (solicitud) => ipcRenderer.invoke('atlas:confirmar-licencia-chofer-clases', solicitud),
+  leerImagenLicencia: (archivo) => ipcRenderer.invoke('atlas:leer-imagen-licencia', archivo),
+  clasificarAnversoLicencia: (solicitud) => ipcRenderer.invoke('atlas:clasificar-anverso-licencia', solicitud),
+
+  preactivacion: process.env.ATLAS_PREACTIVACION === '1',
+  imagenSinteticaPreactivacion: process.env.ATLAS_PREACTIVACION === '1'
+    ? process.env.ATLAS_PREACTIVACION_IMAGEN
+    : undefined,
+  guardarExcelPreactivacion: (bytes) =>
+    process.env.ATLAS_PREACTIVACION === '1'
+      ? ipcRenderer.invoke('atlas:preactivacion-guardar-excel', bytes)
+      : Promise.reject(new Error('La preactivación no está habilitada.')),
+  finalizarPreactivacion: (resultado) =>
+    process.env.ATLAS_PREACTIVACION === '1'
+      ? ipcRenderer.invoke('atlas:preactivacion-finalizar', resultado)
+      : Promise.reject(new Error('La preactivación no está habilitada.')),
+});
