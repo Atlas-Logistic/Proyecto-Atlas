@@ -121,8 +121,15 @@ def santa_isabel(caso):
               planta_origen_id="COLINA"),
         # Cita el registro que se conserva pero sin punto guardado: sus km pueden
         # ser del punto equivocado (caso GALVARINO 482597), así que se recalcula.
-        _fila("482597", despachar_a_crudo="SANTA ISABEL 585", distancia_km="5.9", localidad_entrega="LAMPA",
+        _fila("482597", despachar_a_crudo="SANTA ISABEL 585", distancia_km="7.7", localidad_entrega="LAMPA",
               planta_origen_id="COLINA"),
+        # Rutas sólo desde el documento con los MISMOS km, desde la misma planta,
+        # que una ruta con punto guardado (huella): 484902 llega a B (como
+        # 484436) y se recalcula; 484903 llega a A (como 484437) y no cambia.
+        _fila("484902", despachar_a_crudo="SANTA ISABEL 585 LAMPA", distancia_km="5.9000",
+              localidad_entrega="Lampa", planta_origen_id="COLINA"),
+        _fila("484903", despachar_a_crudo="SANTA ISABEL 585 LAMPA", distancia_km="5.0564",
+              localidad_entrega="Lampa", planta_origen_id="COLINA"),
         # Ruta calculada sólo desde el documento: sin punto registrado, se conserva.
         _fila("482229", despachar_a_crudo="SANTA ISABEL 585 SANTIAGO LAMPA", distancia_km="6.5048",
               localidad_entrega="Lampa", planta_origen_id="COLINA"),
@@ -216,13 +223,16 @@ def test_consulta_presenta_ubicaciones_evidencia_y_guias_sin_escribir(santa_isab
         assert guias == {
             "482458": ("24,78 km", "punto no registrado; su decisión cita uno de estos registros",
                        "decisión que cita el registro"),
-            "482597": ("5,90 km", "punto no registrado; su decisión cita uno de estos registros",
+            "482597": ("7,70 km", "punto no registrado; su decisión cita uno de estos registros",
                        "decisión que cita el registro"),
             "484436": ("5,90 km", "ubicación 2", "confirmado por persona"),
             "484437": ("5,06 km", "ubicación 1", "confirmado por persona"),
             "493364": ("sin km", "ruta pendiente", "confirmado por persona")}
         sin_punto = respuesta["tablas"][-1]
-        assert sin_punto["filas"] == [["6,50 km", "1", "482229"]]
+        assert sin_punto["filas"] == [
+            ["5,06 km", "1", "ubicación 1 (mismos km desde la misma planta que la guía 484437)", "484903"],
+            ["5,90 km", "1", "ubicación 2 (mismos km desde la misma planta que la guía 484436)", "484902"],
+            ["6,50 km", "1", "no se puede saber: no se modifica", "482229"]]
     assert {r: _sha(r) for r in huellas} == huellas
     assert caso["b1"].pendiente(CONV) is None
 
@@ -257,10 +267,10 @@ def test_elegir_ubicacion_propone_lote_y_solo_el_si_aplica(santa_isabel):
     assert preview["estado"] == "PREVIEW_PENDIENTE", preview
     assert {r: _sha(r) for r in antes} == antes  # la propuesta no escribe datos
     datos = preview["preview"]
-    assert datos["guias_recalcular"] == ["482458", "482597", "484436", "493364"]
-    assert datos["guias_sin_cambio"] == ["484437"]
+    assert datos["guias_recalcular"] == ["482458", "482597", "484436", "484902", "493364"]
+    assert datos["guias_sin_cambio"] == ["484437", "484903"]
     pasos = [f[0] for f in preview["tablas"][0]["filas"]]
-    assert pasos == ["Registro duplicado", "Ruta", "Ruta", "Ruta", "Ruta"]  # obra ya vinculada a ambos
+    assert pasos == ["Registro duplicado", "Ruta", "Ruta", "Ruta", "Ruta", "Ruta"]  # obra ya vinculada a ambos
     assert "482229" not in str(datos) and "490001" not in str(datos) and "474172" not in str(datos)
     assert "se conservan sin cambios" in preview["mensaje"] and "¿Confirmas?" in preview["mensaje"]
 
@@ -284,7 +294,7 @@ def test_elegir_ubicacion_propone_lote_y_solo_el_si_aplica(santa_isabel):
     ledger = _ledger(caso)
     assert ledger[:len(ledger_antes)] == ledger_antes  # historial y confirmaciones originales intactos
     nuevas = ledger[len(ledger_antes):]
-    assert sorted(e["documento"]["numero_guia"] for e in nuevas) == ["482458", "482597", "484436", "493364"]
+    assert sorted(e["documento"]["numero_guia"] for e in nuevas) == ["482458", "482597", "484436", "484902", "493364"]
     assert all(e["destino_operacional"] == {"direccion": "SANTA ISABEL 585", "comuna": "LAMPA"} for e in nuevas)
     assert {(float(e["ruta_operacional"]["latitud_entrega"]), float(e["ruta_operacional"]["longitud_entrega"]))
             for e in nuevas} == {A}
@@ -295,7 +305,8 @@ def test_elegir_ubicacion_propone_lote_y_solo_el_si_aplica(santa_isabel):
     assert proyectadas["484437"]["distancia_km"] == "5.0564"     # ya estaba ahí: misma decisión
     assert proyectadas["493364"]["estado_ruta"] == "RUTA_CALCULADA"
     filas = _filas(caso)
-    for guia in ("482229", "490001", "474172"):  # sin punto atribuible, otra comuna, otro destino
+    assert proyectadas["484902"]["distancia_km"] == "5.0564"     # huella hacia B: recalculada a A
+    for guia in ("482229", "484903", "490001", "474172"):  # sin punto atribuible, otra comuna, otro destino
         assert filas[guia]["distancia_km"] == filas_antes[guia]["distancia_km"]
         assert proyectadas[guia]["distancia_km"] == filas_antes[guia]["distancia_km"]
     tabla_rutas = hecho["tablas"][-1]
@@ -405,3 +416,43 @@ def test_recalcular_ruta_vuelve_a_fijar_la_misma_direccion(santa_isabel):
                                  actor="B1")
     assert forzada["estado"] == "PREVIEW"
     assert any("la decisión anterior queda en el historial" in c for c in forzada["consecuencias"])
+
+
+def test_km_iguales_hacia_dos_ubicaciones_no_se_atribuyen(santa_isabel):
+    caso = santa_isabel
+    filas = [_fila("500001", despachar_a_crudo="SANTA ISABEL 585", planta_origen_id="COLINA"),
+             _fila("500002", despachar_a_crudo="SANTA ISABEL 585", planta_origen_id="COLINA"),
+             _fila("500003", despachar_a_crudo="SANTA ISABEL 585 LAMPA", distancia_km="5.0", localidad_entrega="Lampa",
+                   planta_origen_id="COLINA")]
+    _escribir(caso, filas, [_decision("500001", "SANTA ISABEL 585", "LAMPA", _ruta(A, "5.0")),
+                            _decision("500002", "SANTA ISABEL 585", "LAMPA", _ruta(B, "5.0"))])
+    consulta = caso["b1"].consultar("destinos duplicados de SANTA ISABEL 585")
+    assert consulta["tablas"][-1]["filas"] == [["5,00 km", "1", "no se puede saber: no se modifica", "500003"]]
+    preview = caso["b1"].atender(CONV, "la ubicación correcta de SANTA ISABEL 585 es la 1")
+    assert "500003" not in preview["preview"]["guias_recalcular"] and preview["preview"]["guias_recalcular"] == ["500002"]
+
+
+def test_lote_pide_cada_recorrido_una_sola_vez_al_proveedor():
+    from atlas_core.destinos_duplicados_b1 import _RutasDelLote
+    from atlas_core.rutas.modelos import EstadoRuta
+
+    class Resultado:
+        def __init__(self, estado):
+            self.estado = estado
+
+    class Proveedor:
+        nombre = "real"
+        llamadas = 0
+        estados = [EstadoRuta.REQUIERE_REVISION, EstadoRuta.RUTA_CALCULADA]
+
+        def calcular_ruta(self, origen, destino, perfil):
+            Proveedor.llamadas += 1
+            return Resultado(self.estados.pop(0) if self.estados else EstadoRuta.RUTA_CALCULADA)
+
+    rutas = _RutasDelLote(Proveedor())
+    assert rutas.nombre == "real"
+    assert rutas.calcular_ruta((1, 2), (3, 4), "driving-hgv").estado == EstadoRuta.REQUIERE_REVISION  # no se guarda
+    for _ in range(5):
+        assert rutas.calcular_ruta((1, 2), (3, 4), "driving-hgv").estado == EstadoRuta.RUTA_CALCULADA
+    rutas.calcular_ruta((1, 2), (5, 6), "driving-hgv")
+    assert Proveedor.llamadas == 3 and rutas.consultas == 3

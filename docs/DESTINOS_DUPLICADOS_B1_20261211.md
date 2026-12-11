@@ -65,12 +65,25 @@ antiguo, que se mueve al punto elegido. Sin ningún registro CONFIRMADO → rech
 | Punto guardado a >150 m de la ubicación elegida | recalcular |
 | Punto guardado a ≤150 m | ya llega: no se toca |
 | Calculada sin punto pero su decisión cita un registro del grupo | recalcular, salvo que todo el grupo sea un único punto que no se mueve (RIESCO) |
-| Calculada solo desde el documento (sin punto, sin cita) | se conserva y se informa agrupada por km |
+| Calculada solo desde el documento con **los mismos km, desde la misma planta**, que una ruta con punto guardado de UNA sola ubicación (huella) | se atribuye a esa ubicación: recalcular si no es la elegida; si lo es, no se toca |
+| Calculada solo desde el documento sin huella (o km de más de una ubicación) | se conserva y se informa agrupada por km |
 | Pendiente sin decisión humana | queda al reintento automático del PULL (su huella incluye `destinos_maestros`) |
 | Misma calle y número en otra comuna, u otro destino | nunca se toca |
 
 La regla de la cita sin punto viene de GALVARINO: 482597/484096 citan el registro correcto
 pero tienen los 13,18 km del punto equivocado. Una cita no prueba hacia qué punto se calculó.
+
+**Huella de ruta (validación final, 11/12).** Con el proveedor real, la ruta planta
+22429e82 → punto pendiente de GALVARINO da exactamente 13,1788 km y la ruta → punto
+confirmado da 9,6654 km. Las 53 guías GALVARINO con 13,1788 km no guardaban punto y la
+versión 85d7a6f las conservaba. Ahora se atribuyen por huella a la ubicación equivocada y se
+recalculan. El proveedor de rutas es determinista; nunca se compara por nombres.
+
+Dentro de un lote todas las guías van de la misma planta al mismo punto. Por eso el recorrido
+se pide **una vez** al proveedor real y se reutiliza (`_RutasDelLote`): 56 guías = 1 consulta
+ORS. Sin esto, el límite por minuto de ORS dejaría rutas pendientes. Solo se reutilizan rutas
+calculadas, y la geocodificación se delega intacta, con el mismo respaldo que el camino por
+defecto.
 
 Límite: 60 recálculos por propuesta; por encima, B1 rechaza sin cambiar nada.
 
@@ -85,7 +98,7 @@ Límite: 60 recálculos por propuesta; por encima, B1 rechaza sin cambiar nada.
 
 ## Pruebas
 
-- `tests/test_destinos_duplicados_b1.py`: 21 pruebas sintéticas que replican los tres casos:
+- `tests/test_destinos_duplicados_b1.py`: 23 pruebas sintéticas (huella de ruta y recorrido único por lote incluidos) que replican los tres casos:
   - frases y no colisión con las de coordenada y destino por alcance;
   - consulta sin escritura (hashes);
   - comuna distinta;
@@ -101,7 +114,33 @@ Límite: 60 recálculos por propuesta; por encima, B1 rechaza sin cambiar nada.
 - Subconjunto amplio (218 archivos b1/destino/ruta/catálogo/revisión/decisión/obra/ficha/
   convergencia/pendiente): 3292 OK, 29 fallas, **idénticas en c1a5959**.
 
-## Validación con casos reales aislados
+## Validación final con proveedores reales (11/12, integración 85d7a6f + huella)
+
+Copia aislada de los datos reales de CASA en `C:\T\idd\raiz`:
+- `operacion/actual`, `catalogos_privados`, `cache`, `datos_privados/geografia` y `reportes/vigentes`;
+- **OpenRouteService real** y caché de geocodificación real de la copia;
+- sin token Cloud, con escritor simulado e identidad vacía.
+
+Producción no se tocó. Javier no eligió nada en producción: las elecciones se hicieron solo en
+la copia.
+
+| Caso → ubicación | Consultas ORS | Rutas cambiadas (km antes → después) | Fuera de la propuesta | Ledger | Revisión | Tiempo «sí» |
+|---|---|---|---|---|---|---|
+| SANTA ISABEL 585 → 1 (51b4cd04) | 1 | 6: 5 pendientes → 5,0564; 482458 24,7765 → 5,0564 | 0 | 689 → 695, previas intactas | 23 → 18, 0 nuevas | 17 s |
+| GALVARINO 8501 → 1 (3cc01911) | 1 | **56: 53 × 13,1788 → 9,6654**; 3 pendientes → 9,6654 | 0 | 695 → 751, previas intactas | 18 → 15, 0 nuevas | 41 s |
+| PDTE. RIESCO 5903 → 1 (e08d9b27) | 0 | 0 (mismo punto) | 0 | sin cambio | sin cambio | 8 s |
+
+Otras comprobaciones:
+- **Catálogo.** Solo cambia el registro retirado: vigencia `INACTIVO` y nota agregada.
+  Coordenada, fuente y calidad quedan intactas.
+- **Conservadas sin huella.** SANTA ISABEL: 3 guías con 24,78 km (475096, 475739, 482761). GALVARINO: 485304 (13,41 km) y 493061 (14,11 km).
+- **SANTA ISABEL, sin cambio.** Las 65 guías con 6,50 km y las 14 con 5,06 km ya llegan, por huella, a la ubicación elegida.
+- **Cancelación.** «no» deja los 8 archivos de datos byte a byte iguales, y un «sí» posterior responde `SIN_PREVIEW_PENDIENTE`.
+- **Atomicidad.** En otra copia se inyectó una falla en la guía 20 de las 57 del lote GALVARINO. B1 respondió `FALLIDA`: dataset, ledger, catálogo, obras y Revisión quedaron byte a byte iguales y no se cambió ningún km.
+- **Propuesta.** No escribe datos en ningún caso.
+- **Regresión.** 218 archivos: 3294 OK y 29 fallas, idénticas en c1a5959.
+
+## Validación previa con proveedor simulado (85d7a6f)
 
 Se usó una copia de `operacion/actual`, `catalogos_privados`, `cache` y `datos_privados/geografia`
 en `C:\T\ddb\raiz`, con estas condiciones:
@@ -129,10 +168,10 @@ estaban HELSINSKI 5810 (2 ubicaciones a 17,4 km), 5 casos del mismo punto y 3 co
 registro sin coordenada.
 
 Observaciones para Javier:
-- los km reales tras confirmar los calcula el proveedor de rutas real en la instalación (aquí simulados);
 - las 3 guías de SANTA ISABEL con 24,78 km sin punto guardado se conservan; si son erróneas se corrigen por guía;
 - «93146» y «2484331» aparecen así en el dataset (folios leídos con error), no los genera esta función.
 
 ## Pendiente
 
-Instalación en CASA/OFICINA (no autorizada en este encargo) y la confirmación real de Javier de cada caso.
+La confirmación real de Javier de cada caso desde B1. Atlas no elige ni fusiona nada por su cuenta.
+OFICINA no está incluida.

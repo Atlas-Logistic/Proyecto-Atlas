@@ -120,6 +120,8 @@ class GuiaAfectada:
     ubicacion: int | None = None   # ubicación a <=150 m de su punto
     distancia_m: float | None = None
     ids_citados: frozenset = frozenset()  # registros del grupo que cita
+    planta: str = ""      # planta de origen de su ruta
+    huella: str = ""      # guía con punto guardado cuya ruta tiene los mismos km desde la misma planta
 
 
 @dataclass
@@ -259,7 +261,8 @@ def _guias(ctx, analisis: Analisis, ids: set[str]) -> None:
                                 estado="CALCULADA" if calculada else "PENDIENTE",
                                 km=str(proyectada.get("distancia_km") or "") if calculada else "",
                                 punto=punto if calculada or punto else None, humana=vigente is not None,
-                                citada=citada, ids_citados=frozenset(ids_citados))
+                                citada=citada, ids_citados=frozenset(ids_citados),
+                                planta=str(proyectada.get("planta_origen_id") or fila.get("planta_origen_id") or ""))
         if punto is not None:
             for ubicacion in analisis.ubicaciones:
                 distancia = _distancia(punto, (ubicacion.latitud, ubicacion.longitud))
@@ -269,6 +272,36 @@ def _guias(ctx, analisis: Analisis, ids: set[str]) -> None:
                         afectada.ubicacion = ubicacion.numero
         analisis.guias.append(afectada)
     analisis.guias.sort(key=lambda g: g.guia)
+    _atribuir_por_huella(analisis)
+
+
+def _km_huella(km: str) -> str:
+    try:
+        return f"{float(km):.4f}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _atribuir_por_huella(analisis: Analisis) -> None:
+    """Las rutas calculadas desde el documento no guardan su punto de
+    llegada. Pero el proveedor de rutas es determinista: si desde la MISMA
+    planta tienen exactamente los MISMOS km que la ruta de una guía cuyo punto
+    sí está guardado en una ubicación del grupo, llegan a esa ubicación
+    (GALVARINO 8501: 53 guías con 13,1788 km = ruta hacia el punto
+    equivocado, igual que 483576). Si esos km corresponden a más de una
+    ubicación, no se atribuye nada. Nunca se compara por nombres."""
+    referencias: dict[tuple[str, str], dict[int, str]] = {}
+    for g in analisis.guias:
+        if g.estado == "CALCULADA" and g.punto is not None and g.ubicacion is not None and g.planta:
+            clave = (g.planta, _km_huella(g.km))
+            if clave[1]:
+                referencias.setdefault(clave, {}).setdefault(g.ubicacion, g.guia)
+    for g in analisis.guias:
+        if g.estado != "CALCULADA" or g.punto is not None or not g.planta:
+            continue
+        candidatas = referencias.get((g.planta, _km_huella(g.km))) or {}
+        if len(candidatas) == 1:
+            (g.ubicacion, g.huella), = candidatas.items()
 
 
 def _evidencia_ine(ctx, analisis: Analisis) -> None:
@@ -437,6 +470,10 @@ def _tablas_consulta(ctx, analisis: Analisis) -> list[dict]:
     for g in analisis.guias:
         if g.estado == "PENDIENTE":
             situacion = "ruta pendiente"
+        elif g.huella and not g.citada:
+            continue  # se resume aparte, agrupada por km
+        elif g.huella:
+            situacion = f"ubicación {g.ubicacion} (mismos km desde la misma planta que la guía {g.huella})"
         elif g.ubicacion is not None:
             situacion = f"ubicación {g.ubicacion}"
         elif g.punto is not None:
@@ -450,19 +487,31 @@ def _tablas_consulta(ctx, analisis: Analisis) -> list[dict]:
                       "decisión que cita el registro" if g.citada else "desde el documento"])
     if filas:
         tablas.append(_tabla("destino_duplicado_guias", ["Guía", "Ruta actual", "Llega a", "Destino"], filas))
-    sin_punto = _sin_ubicacion_registrada(analisis)
-    if sin_punto:
+    resumen = [[_km(km), str(len(gs)), f"ubicación {numero} (mismos km desde la misma planta que la guía {ref})",
+                _lista(gs, 8)] for (km, numero, ref), gs in _por_huella(analisis)]
+    resumen += [[_km(km), str(len(gs)), "no se puede saber: no se modifica", _lista(gs, 8)]
+                for km, gs in _sin_ubicacion_registrada(analisis)]
+    if resumen:
         tablas.append(_tabla(
-            "destino_duplicado_sin_ubicacion", ["Km actuales", "Guías", "Ejemplos"],
-            [[_km(km), str(len(gs)), _lista(gs, 8)] for km, gs in sin_punto],
-            resumen="Rutas calculadas desde el documento: no guardan su punto de llegada y no se modifican."))
+            "destino_duplicado_sin_ubicacion", ["Km actuales", "Guías", "Llega a", "Ejemplos"], resumen,
+            resumen="Rutas calculadas desde el documento (no guardan su punto de llegada). Se atribuyen a una "
+                    "ubicación sólo si tienen exactamente los mismos km, desde la misma planta, que una ruta con "
+                    "punto guardado."))
     return tablas
+
+
+def _por_huella(analisis: Analisis) -> list[tuple[tuple[str, int, str], list[str]]]:
+    grupos: dict[tuple[str, int, str], list[str]] = {}
+    for g in analisis.guias:
+        if g.huella and not g.citada:
+            grupos.setdefault((g.km, g.ubicacion, g.huella), []).append(g.guia)
+    return sorted(grupos.items(), key=lambda kv: (-len(kv[1]), kv[0][0]))
 
 
 def _sin_ubicacion_registrada(analisis: Analisis) -> list[tuple[str, list[str]]]:
     grupos: dict[str, list[str]] = {}
     for g in analisis.guias:
-        if g.estado == "CALCULADA" and g.punto is None and not g.citada:
+        if g.estado == "CALCULADA" and g.punto is None and not g.citada and not g.huella:
             grupos.setdefault(g.km, []).append(g.guia)
     return sorted(grupos.items(), key=lambda kv: (-len(kv[1]), kv[0]))
 
@@ -538,6 +587,8 @@ def _plan_guias(analisis: Analisis, elegida: Ubicacion) -> dict[str, list[GuiaAf
         elif g.punto is not None:
             cerca = _distancia(g.punto, (elegida.latitud, elegida.longitud)) <= DISTANCIA_MAXIMA_DESTINOS_EQUIVALENTES_M
             plan["ya_en_ubicacion" if cerca else "recalcular"].append(g)
+        elif g.huella:
+            plan["ya_en_ubicacion" if g.ubicacion == elegida.numero else "recalcular"].append(g)
         elif g.citada:
             # Sin punto guardado, la cita no prueba a qué punto se calculó la
             # ruta (GALVARINO: cita el registro correcto y tiene los km del
@@ -604,7 +655,9 @@ def _items(operador, analisis: Analisis, elegida: Ubicacion, canonico, plan: dic
                         "parametros": {"obra_id": obra_id, "destino_id": canonico.destino_id, "referencia": referencia}})
     for g in plan["recalcular"]:
         pedidos.append({"accion": "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL", "guia": g.guia, "archivo": g.archivo,
-                        "etiqueta": "Ruta", "detalle": f"Guía {g.guia}: recalcular la ruta hacia la ubicación {elegida.numero}",
+                        "etiqueta": "Ruta", "detalle": f"Guía {g.guia}: recalcular la ruta hacia la ubicación {elegida.numero}"
+                        + (f" (sus km son los de la ruta hacia la ubicación {g.ubicacion}, como la guía {g.huella})"
+                           if g.huella else ""),
                         "visible_antes": _km(g.km) if g.km else "pendiente", "visible_despues": "se recalcula al confirmar",
                         "km_antes": g.km,
                         "parametros": {"numero_guia": g.guia, "archivo": g.archivo, "direccion": analisis.direccion,
@@ -694,6 +747,10 @@ def proponer(operador, estado: dict, conversacion_id: str, mencion: str, numero:
     if recalcular:
         partes.append(f"Se recalcula la ruta de {len(recalcular)} "
                       f"{'guía' if len(recalcular) == 1 else 'guías'}: {_lista(recalcular, 20)}.")
+        por_huella = [g for g in plan["recalcular"] if g.huella]
+        if por_huella:
+            partes.append(f"De ellas, {len(por_huella)} no guardan su punto de llegada, pero su ruta tiene exactamente "
+                          "los mismos km, desde la misma planta, que una ruta hacia otra ubicación del grupo.")
     if plan["ya_en_ubicacion"]:
         partes.append(f"Ya llegan a esta ubicación y no cambian: {_lista([g.guia for g in plan['ya_en_ubicacion']])}.")
     if plan["reintento"]:
@@ -701,8 +758,8 @@ def proponer(operador, estado: dict, conversacion_id: str, mencion: str, numero:
                       "las recalcula el reintento automático en el próximo ciclo.")
     sin_ubicacion = sum(len(g) for _, g in _sin_ubicacion_registrada(analisis))
     if sin_ubicacion:
-        partes.append(f"{sin_ubicacion} guías con ruta calculada desde el documento no guardan su punto de llegada: "
-                      "se conservan sin cambios.")
+        partes.append(f"{sin_ubicacion} guías con ruta calculada desde el documento no guardan su punto de llegada "
+                      "ni coinciden con una ruta conocida: se conservan sin cambios.")
     if excluidos:
         partes.append("No se incluyen: " + "; ".join(excluidos) + ".")
     partes.append("Ningún otro destino ni kilómetro cambia. ¿Confirmas? (sí / no)")
@@ -716,12 +773,51 @@ def proponer(operador, estado: dict, conversacion_id: str, mencion: str, numero:
             "mensaje": " ".join(partes)}
 
 
+class _RutasDelLote:
+    """Todas las guías del lote van de la misma planta al mismo punto: el
+    recorrido se pide una vez al proveedor real y se reutiliza (sin esto, un
+    lote de 60 guías haría 60 consultas y el límite por minuto del proveedor
+    dejaría rutas pendientes). Sólo se reutilizan rutas calculadas; todo lo
+    demás (geocodificación, nombre) se delega al proveedor real."""
+
+    def __init__(self, proveedor):
+        self._proveedor = proveedor
+        self._rutas: dict = {}
+        self.consultas = 0
+
+    def calcular_ruta(self, origen, destino, perfil="driving-hgv", *args, **kwargs):
+        from atlas_core.rutas.modelos import EstadoRuta
+        clave = (repr(origen), repr(destino), perfil, repr(args), repr(sorted(kwargs.items())))
+        if clave in self._rutas:
+            return self._rutas[clave]
+        self.consultas += 1
+        resultado = self._proveedor.calcular_ruta(origen, destino, perfil, *args, **kwargs)
+        if getattr(resultado, "estado", None) == EstadoRuta.RUTA_CALCULADA:
+            self._rutas[clave] = resultado
+        return resultado
+
+    def __getattr__(self, nombre):
+        return getattr(self._proveedor, nombre)
+
+
 def confirmar(operador, estado: dict, conversacion_id: str, pendiente: dict, *, actor: str, origen: str) -> dict:
     """Lote atómico oficial; agrega la ruta resultante de cada guía."""
     from atlas_core.acciones_operacionales import _leer_json
     from atlas_core.destino_operacional import TIPO
     from atlas_core.edicion_ficha_b1 import confirmar_lote
-    respuesta = confirmar_lote(operador, estado, conversacion_id, pendiente, actor=actor, origen=origen)
+    ctx = operador.capa._ctx
+    previo, previo_fallback = ctx.proveedor_rutas, ctx.proveedor_rutas_fallback
+    if previo is None or previo_fallback is None:
+        from atlas_core.revalidacion_documental import (
+            _proveedor_rutas_fallback_predeterminado, _proveedor_rutas_ors_predeterminado)
+    ctx.proveedor_rutas = _RutasDelLote(previo if previo is not None
+                                        else _proveedor_rutas_ors_predeterminado(raiz_atlas=ctx.catalogos.parent))
+    if previo_fallback is None:
+        ctx.proveedor_rutas_fallback = _proveedor_rutas_fallback_predeterminado(raiz_atlas=ctx.catalogos.parent)
+    try:
+        respuesta = confirmar_lote(operador, estado, conversacion_id, pendiente, actor=actor, origen=origen)
+    finally:
+        ctx.proveedor_rutas, ctx.proveedor_rutas_fallback = previo, previo_fallback
     respuesta["accion"] = "DESTINO_DUPLICADO_RESOLVER"
     if respuesta.get("estado") != "EJECUTADA":
         return respuesta
