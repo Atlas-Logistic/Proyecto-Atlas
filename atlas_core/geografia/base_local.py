@@ -75,6 +75,7 @@ from __future__ import annotations
 import math
 import re
 import sqlite3
+import sys
 from dataclasses import dataclass, field, replace
 from enum import Enum
 from pathlib import Path
@@ -1067,6 +1068,18 @@ def cargar_base_geografica_local_ine(
     pasa nada (nunca bloquea el cableado)."""
     destino = Path(ruta) if ruta is not None else ruta_base_ine_predeterminada(raiz=raiz)
     try:
+        if not destino.is_file() and ruta is None and raiz is not None:
+            # P0 rutas pendientes 11/12/2026 (493358/493359/493368): un lote
+            # B1 corre sus acciones en una copia que no lleva la base INE
+            # (318 MB, sólo lectura); sin esta lectura la ruta del destino
+            # confirmado se calculaba sin rescate territorial y quedaba
+            # MULTIPLES_UBICACIONES_DISPERSAS. Se lee la base de la raíz real
+            # de esa copia, sólo mientras el lote está aislado. Sin importar
+            # el módulo del lote si este proceso no lo usa.
+            lote = sys.modules.get("atlas_core.transaccion_lote")
+            real = lote.raiz_real_de_copia(raiz) if lote is not None else None
+            if real is not None:
+                destino = ruta_base_ine_predeterminada(raiz=real)
         if not destino.is_file():
             return None
         base = BaseGeograficaLocalSQLite(destino)

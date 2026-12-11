@@ -135,6 +135,24 @@ def carpeta_transacciones(raiz) -> Path:
 # ------------------------------------------------------------ guardia
 _preparando: set[str] = set()
 _hilo = threading.local()
+# Copia aislada -> raíz real, mientras el lote corre (``aislada``). Sólo para
+# recursos de SÓLO LECTURA que la copia no lleva (la base territorial INE,
+# ver ``geografia.base_local.cargar_base_geografica_local_ine``); ninguna
+# escritura usa este mapa.
+_copias_aisladas: dict[str, Path] = {}
+
+
+def _clave_copia(ruta) -> str:
+    return os.path.normcase(os.path.abspath(os.fsdecode(ruta))).rstrip("\\/")
+
+
+def raiz_real_de_copia(ruta) -> Path | None:
+    """Raíz real de la copia de un lote en curso, o None si ``ruta`` no es la
+    raíz de una copia aislada activa en este proceso."""
+    try:
+        return _copias_aisladas.get(_clave_copia(ruta))
+    except (TypeError, ValueError):
+        return None
 
 
 def _destinos(evento: str, args) -> list:
@@ -334,10 +352,13 @@ class TransaccionLote:
         """Mientras corre, ninguna escritura del proceso puede tocar la raíz real."""
         clave = os.path.normcase(str(self.raiz)).rstrip("\\/") + os.sep
         _preparando.add(clave)
+        copia = _clave_copia(self.copia)
+        _copias_aisladas[copia] = self.raiz
         try:
             yield
         finally:
             _preparando.discard(clave)
+            _copias_aisladas.pop(copia, None)
 
     # ----------------------------------------------------------- validar
     def _json_copia(self, rel: str, defecto):

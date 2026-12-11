@@ -207,6 +207,29 @@ def ejecutar_pull_con_escritor(
                 except Exception as error:  # noqa: BLE001 -- nunca corta el PULL
                     logging.getLogger(__name__).warning("Recuperación de campos ausentes omitida: %s", error)
                     resultado["recuperacion_campos_ausentes"] = {"error": str(error)}
+            # P0 rutas pendientes 11/12/2026: reintento acotado de rutas (cola
+            # técnica vencida y destinos humanos sin ruta), como máximo una
+            # pasada cada 30 min, sólo en ciclos sin envíos nuevos y bajo el
+            # mismo lease/guardia. Sin esto nadie las reintentaba.
+            if (raiz is not None and continuar_fase("reintento_rutas_pendientes") and not any(
+                    resultado.get(clave) for clave in ("encontrados", "confirmados", "procesados", "omitidos_por_bloqueo"))):
+                def comprobar_lease_rutas() -> None:
+                    if not vigente():
+                        raise PermissionError("Lease PULL perdido: reintento de rutas detenido.")
+                try:
+                    from atlas_core.reintento_rutas_pendientes import ejecutar_en_ciclo_pull as reintentar_rutas
+                    rutas = reintentar_rutas(raiz_atlas=raiz, comprobar=comprobar_lease_rutas)
+                    if rutas:
+                        humanas = rutas.get("destino_humano") or {}
+                        resultado["reintento_rutas_pendientes"] = {
+                            "tecnicas": rutas.get("tecnicas_reintentadas"),
+                            "destino_humano_recalculadas": [r.get("numero_guia") for r in humanas.get("recalculadas") or []],
+                            "destino_humano_fallidas": len(humanas.get("fallidas") or []),
+                            "reconciliacion": rutas.get("reconciliacion"),
+                        }
+                except Exception as error:  # noqa: BLE001 -- nunca corta el PULL
+                    logging.getLogger(__name__).warning("Reintento de rutas pendientes omitido: %s", error)
+                    resultado["reintento_rutas_pendientes"] = {"error": str(error)}
             if cedido["en"] is not None:
                 resultado["cedido_a_operador"] = {"fase": cedido["en"]}
             return resultado
