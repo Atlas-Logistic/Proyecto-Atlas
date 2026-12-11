@@ -1,0 +1,716 @@
+{
+ "modo": "atomicidad",
+ "casos": [
+  {
+   "caso": "GALVARINO 8501",
+   "consulta": {
+    "estado": "RESULTADO_LECTURA",
+    "mensaje": "GALVARINO 8501 (Quilicura) tiene 2 ubicaciones registradas a 3,5 km para la misma calle, número y comuna. Atlas no elige: indica la correcta con «la ubicación correcta de GALVARINO 8501 es la N». Antes de cambiar nada te mostraré la propuesta completa.",
+    "tablas": [
+     {
+      "tipo": "destino_duplicado_ubicaciones",
+      "resumen": "",
+      "columnas": [
+       "Ubicación",
+       "Coordenada",
+       "Registros",
+       "Evidencia",
+       "Guías con ruta a este punto"
+      ],
+      "filas": [
+       [
+        "Ubicación 1",
+        "-33.342163, -70.700970",
+        "«GALVARINO 8501» · confirmado · decisión humana en Revisión, 21/10/2026 · obra EBEMA SA",
+        "a 133 m de GALVARINO 8501 según la base territorial INE",
+        "5"
+       ],
+       [
+        "Ubicación 2",
+        "-33.370934, -70.716168",
+        "«GALVARINO 8501, QUILICURA, CHILE» · pendiente · revertido a pendiente: sin evidencia de entrega, 26/07/2026 · obra EBEMA SA",
+        "a 3,4 km de GALVARINO 8501 según la base territorial INE",
+        "53"
+       ]
+      ]
+     },
+     {
+      "tipo": "destino_duplicado_guias",
+      "resumen": "",
+      "columnas": [
+       "Guía",
+       "Ruta actual",
+       "Llega a",
+       "Destino"
+      ],
+      "filas": [
+       [
+        "482597",
+        "13,18 km",
+        "ubicación 2 (mismos km desde la misma planta que la guía 483576)",
+        "decisión que cita el registro"
+       ],
+       [
+        "483576",
+        "13,18 km",
+        "ubicación 2",
+        "confirmado por persona"
+       ],
+       [
+        "484096",
+        "13,18 km",
+        "ubicación 2 (mismos km desde la misma planta que la guía 483576)",
+        "decisión que cita el registro"
+       ],
+       [
+        "484396",
+        "sin km",
+        "ruta pendiente",
+        "confirmado por persona"
+       ],
+       [
+        "485469",
+        "sin km",
+        "ruta pendiente",
+        "confirmado por persona"
+       ],
+       [
+        "492926",
+        "sin km",
+        "ruta pendiente",
+        "confirmado por persona"
+       ],
+       [
+        "493144",
+        "9,67 km",
+        "ubicación 1",
+        "confirmado por persona"
+       ],
+       [
+        "493145",
+        "9,67 km",
+        "ubicación 1",
+        "confirmado por persona"
+       ],
+       [
+        "93146",
+        "9,67 km",
+        "ubicación 1",
+        "confirmado por persona"
+       ]
+      ]
+     },
+     {
+      "tipo": "destino_duplicado_sin_ubicacion",
+      "resumen": "Rutas calculadas desde el documento (no guardan su punto de llegada). Se atribuyen a una ubicación sólo si tienen exactamente los mismos km, desde la misma planta, que una ruta con punto guardado.",
+      "columnas": [
+       "Km actuales",
+       "Guías",
+       "Llega a",
+       "Ejemplos"
+      ],
+      "filas": [
+       [
+        "13,18 km",
+        "50",
+        "ubicación 2 (mismos km desde la misma planta que la guía 483576)",
+        "2484331, 464577, 472002, 472708, 473039, 473083, 474342, 474538 y 42 más"
+       ],
+       [
+        "9,67 km",
+        "2",
+        "ubicación 1 (mismos km desde la misma planta que la guía 493144)",
+        "484553, 493386"
+       ],
+       [
+        "13,41 km",
+        "1",
+        "no se puede saber: no se modifica",
+        "485304"
+       ],
+       [
+        "14,11 km",
+        "1",
+        "no se puede saber: no se modifica",
+        "493061"
+       ]
+      ]
+     }
+    ]
+   },
+   "ubicacion_elegida": 1,
+   "propuesta": {
+    "estado": "PREVIEW_PENDIENTE",
+    "mensaje": "Propuesta para GALVARINO 8501 (Quilicura): ubicación 1 (-33.342163, -70.700970). Se conserva «GALVARINO 8501» y se retiran 1 registro duplicado; quedan inactivos con su historial, y las confirmaciones y decisiones anteriores no se borran. Se recalcula la ruta de 56 guías: 2484331, 464577, 472002, 472708, 473039, 473083, 474342, 474538, 474576, 475141, 475142, 475143, 475176, 475193, 475252, 475345, 475365, 475497, 475498, 475499 y 36 más. De ellas, 52 no guardan su punto de llegada, pero su ruta tiene exactamente los mismos km, desde la misma planta, que una ruta hacia otra ubicación del grupo. Ya llegan a esta ubicación y no cambian: 484553, 493144, 493145, 493386, 93146. 2 guías con ruta calculada desde el documento no guardan su punto de llegada ni coinciden con una ruta conocida: se conservan sin cambios. Ningún otro destino ni kilómetro cambia. ¿Confirmas? (sí / no)",
+    "preview": {
+     "tipo": "DESTINO_DUPLICADO",
+     "destino": "GALVARINO 8501",
+     "comuna": "QUILICURA",
+     "ubicacion": 1,
+     "pasos": 57,
+     "guias_recalcular": [
+      "2484331",
+      "464577",
+      "472002",
+      "472708",
+      "473039",
+      "473083",
+      "474342",
+      "474538",
+      "474576",
+      "475141",
+      "475142",
+      "475143",
+      "475176",
+      "475193",
+      "475252",
+      "475345",
+      "475365",
+      "475497",
+      "475498",
+      "475499",
+      "475630",
+      "482201",
+      "482350",
+      "482596",
+      "482597",
+      "482700",
+      "482995",
+      "483166",
+      "483252",
+      "483576",
+      "483930",
+      "483998",
+      "484042",
+      "484095",
+      "484096",
+      "484153",
+      "484292",
+      "484293",
+      "484396",
+      "484484",
+      "484500",
+      "484614",
+      "484902",
+      "485299",
+      "485449",
+      "485469",
+      "485487",
+      "492407",
+      "492408",
+      "492754",
+      "492755",
+      "492756",
+      "492926",
+      "493048",
+      "493253",
+      "83304"
+     ],
+     "guias_sin_cambio": [
+      "484553",
+      "493144",
+      "493145",
+      "493386",
+      "93146"
+     ],
+     "guias_reintento": []
+    },
+    "segundos": 6.8,
+    "datos_intactos": true
+   },
+   "confirmacion": {
+    "estado": "FALLIDA",
+    "mensaje": "No apliqué ningún cambio: OSError: FALLA INYECTADA EN VALIDACION (atomicidad). El lote se aplica completo o no se aplica; los datos quedaron exactamente como estaban. Revisa la ficha y vuelve a confirmar.",
+    "tablas": [
+     {
+      "tipo": "ficha_lote_resultado",
+      "resumen": "",
+      "columnas": [
+       "Guía",
+       "Campo",
+       "Valor anterior",
+       "Valor nuevo",
+       "Resultado"
+      ],
+      "filas": [
+       [
+        "Retirar «GALVARINO 8501, QUILICURA, CHILE» (pendiente, revertido a pendiente: sin evidencia de entrega, 26/07/2026)",
+        "Registro duplicado",
+        "activo en -33.370934, -70.716168",
+        "inactivo, conserva su historial",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "2484331",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "464577",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "472002",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "472708",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "473039",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "473083",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "474342",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "474538",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "474576",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475141",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475142",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475143",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475176",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475193",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475252",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475345",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475365",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475497",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475498",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (el lote se revirtió completo)"
+       ],
+       [
+        "475499",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado: OSError: FALLA INYECTADA EN VALIDACION (atomicidad)"
+       ],
+       [
+        "475630",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482201",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482350",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482596",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482597",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482700",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "482995",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "483166",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "483252",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "483576",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "483930",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "483998",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484042",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484095",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484096",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484153",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484292",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484293",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484396",
+        "Ruta",
+        "pendiente",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484484",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484500",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484614",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "484902",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "485299",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "485449",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "485469",
+        "Ruta",
+        "pendiente",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "485487",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492407",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492408",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492754",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492755",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492756",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "492926",
+        "Ruta",
+        "pendiente",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "493048",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "493253",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ],
+       [
+        "83304",
+        "Ruta",
+        "13,18 km",
+        "se recalcula al confirmar",
+        "No aplicado (lote detenido)"
+       ]
+      ]
+     }
+    ],
+    "segundos": 10.6,
+    "llamadas_ors_reales": 1
+   },
+   "datos_intactos_tras_confirmar": true,
+   "ledger": {
+    "antes": 689,
+    "despues": 689,
+    "prefijo_intacto": true
+   },
+   "catalogo_cambios": {},
+   "rutas_cambiadas": [],
+   "rutas_cambiadas_fuera_de_propuesta": [],
+   "propuestas_sin_cambio_de_ruta": [
+    "2484331",
+    "464577",
+    "472002",
+    "472708",
+    "473039",
+    "473083",
+    "474342",
+    "474538",
+    "474576",
+    "475141",
+    "475142",
+    "475143",
+    "475176",
+    "475193",
+    "475252",
+    "475345",
+    "475365",
+    "475497",
+    "475498",
+    "475499",
+    "475630",
+    "482201",
+    "482350",
+    "482596",
+    "482597",
+    "482700",
+    "482995",
+    "483166",
+    "483252",
+    "483576",
+    "483930",
+    "483998",
+    "484042",
+    "484095",
+    "484096",
+    "484153",
+    "484292",
+    "484293",
+    "484396",
+    "484484",
+    "484500",
+    "484614",
+    "484902",
+    "485299",
+    "485449",
+    "485469",
+    "485487",
+    "492407",
+    "492408",
+    "492754",
+    "492755",
+    "492756",
+    "492926",
+    "493048",
+    "493253",
+    "83304"
+   ],
+   "revision": {
+    "antes": 23,
+    "despues": 23,
+    "cerradas": [],
+    "nuevas": []
+   }
+  }
+ ]
+}

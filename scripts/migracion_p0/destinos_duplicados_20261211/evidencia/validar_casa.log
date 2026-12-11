@@ -1,0 +1,194 @@
+﻿[18:02:59] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:02:59] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:02:59] SIMULACION: precondiciones verificadas; no se modifico nada
+OK simulacion verifica base, Desktop fijo, remoto y sin pendientes
+OK simulacion no cambia nada
+Archivo ausente o huella incorrecta: 
+C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\validacion-kit\CASA\desktop\resources\app.asar
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 47 Carácter: 111
++ ... lla $p) -ne $h) { throw "Archivo ausente o huella incorrecta: $p" } }
++                       ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Archivo ausente...ources\app.asar:String) [], RuntimeException
+    + FullyQualifiedErrorId : Archivo ausente o huella incorrecta: C:\Atlas\pruebas\instalacion-destinos-duplicados-20 
+   261211\validacion-kit\CASA\desktop\resources\app.asar
+ 
+OK asar distinto de C4E48B9B: se detiene
+Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 120 Carácter: 125
++ ... odia $n)) { throw "Operacion pendiente de custodia: $n (dejar que el  ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Operacion pendi...PULL la cierre):String) [], RuntimeException
+    + FullyQualifiedErrorId : Operacion pendiente de custodia: pendiente.json (dejar que el PULL la cierre)
+ 
+OK turno de custodia pendiente: se detiene
+[18:03:04] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:03:04] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+Confirmacion incorrecta
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 257 Carácter: 36
++ if ($Confirmo -ne $Confirmacion) { throw 'Confirmacion incorrecta' }
++                                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK confirmacion incorrecta: se detiene
+OK confirmacion incorrecta: PULL intacto y sin cambios
+OK PULL de prueba en ejecucion
+[18:03:10] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico con avance=Running; PULL sintetico deshabilitado=Disabled
+[18:03:10] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:03:10] Tareas pausadas: PULL sintetico activo, PULL sintetico con avance
+[18:04:16] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 0 s
+[18:04:48] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:04:49] Motor en e05dd60
+[18:04:49] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[18:04:49] Motor nuevo: base c1a5959 (reintento de rutas, tarjetas de ruta) + destinos duplicados B1 (huella de ruta, recorrido unico por lote, ubicacion_elegida, recalcular_ruta) presentes
+[18:04:49] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[18:04:50] INSTALADA: Motor e05dd60 verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.
+OK espera mas de 1 min de PULL con avance y luego instala
+OK destino Motor e05dd60 con Desktop C4E48B9B + 36B58BD4 intacto
+OK estado INSTALADA con respaldo del catalogo de destinos
+OK compuerta del Motor nuevo (identidad + marcas de codigo)
+OK rama de respaldo creada
+OK tareas: activas restituidas, deshabilitada sigue deshabilitada
+OK identidad intacta
+Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continuar
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 231 Carácter: 63
++ ... CAMBIOS') { throw "Existe estado de instalacion anterior ($($previo.e ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Existe estado d...es de continuar:String) [], RuntimeException
+    + FullyQualifiedErrorId : Existe estado de instalacion anterior (INSTALADA): revisar o recuperar antes de continua 
+   r
+ 
+OK segunda instalacion bloqueada por estado
+[18:04:53] SIMULACION: recuperacion compatible (c1a5959 + C4E48B9B) verificada; sin cambios
+OK reversion simulada
+OK reversion simulada no cambia nada
+Confirmacion incorrecta
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 201 Carácter: 46
++ ... firmo -ne $ConfirmacionRecuperar) { throw 'Confirmacion incorrecta' }
++                                         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (Confirmacion incorrecta:String) [], RuntimeException
+    + FullyQualifiedErrorId : Confirmacion incorrecta
+ 
+OK reversion con confirmacion incorrecta: se detiene
+[18:04:57] Recuperacion compatible completa (c1a5959 + C4E48B9B); Desktop permanece cerrado.
+OK reversion aplicada
+OK reversion = base CASA c1a5959 + C4E48B9B
+OK reversion conserva identidad y tareas
+[18:05:04] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled; PULL sintetico sin avance=Running
+[18:05:04] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:05:04] Tareas pausadas: PULL sintetico activo, PULL sintetico sin avance
+[18:06:10] Esperando PULL/Motor (1 tarea(s), 0 proceso(s)); ultimo avance hace 65 s
+[18:06:11] ABORTADA SIN CAMBIOS: PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit) (tareas restituidas)
+PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no terminar procesos desde el kit)
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 114 Carácter: 74
++ ... Progreso) { throw "PULL sin progreso durante $MinutosSinProgreso min: ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PULL sin progre...s desde el kit):String) [], RuntimeException
+    + FullyQualifiedErrorId : PULL sin progreso durante 1 min: diagnosticar por el procedimiento operativo (no termina 
+   r procesos desde el kit)
+ 
+OK PULL sin avance: aborta sin cambios
+OK PULL sin avance: tareas restituidas
+[18:06:15] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:06:15] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:15] Tareas pausadas: PULL sintetico activo
+[18:06:16] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:16] Motor en e05dd60
+[18:06:16] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[18:06:16] Motor nuevo: base c1a5959 (reintento de rutas, tarjetas de ruta) + destinos duplicados B1 (huella de ruta, recorrido unico por lote, ubicacion_elegida, recalcular_ruta) presentes
+[18:06:16] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[18:06:17] INSTALADA: Motor e05dd60 verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.
+OK tras abortar sin cambios se puede instalar
+[18:06:20] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:06:20] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:20] Tareas pausadas: PULL sintetico activo
+[18:06:21] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:21] Motor en e05dd60
+[18:06:21] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible c1a5959 + C4E48B9B
+[18:06:22] Falla: recuperacion compatible completa (c1a5959 + C4E48B9B), Desktop cerrado.
+PRUEBA: falla tras Motor
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 292 Carácter: 67
++ ... s_motor','fallar_recuperacion')) { throw 'PRUEBA: falla tras Motor' }
++                                        ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla tras Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla tras Motor
+ 
+OK falla despues_motor: termina con error
+OK falla despues_motor: estado RECUPERADA
+OK falla despues_motor: queda base CASA c1a5959 + C4E48B9B + 36B58BD4
+OK falla despues_motor: identidad intacta y PULL restituido
+[18:06:25] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:06:25] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:26] Tareas pausadas: PULL sintetico activo
+[18:06:26] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:27] Motor en e05dd60
+[18:06:27] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[18:06:27] Motor nuevo: base c1a5959 (reintento de rutas, tarjetas de ruta) + destinos duplicados B1 (huella de ruta, recorrido unico por lote, ubicacion_elegida, recalcular_ruta) presentes
+[18:06:27] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[18:06:27] FALLA: PRUEBA: compuerta del Motor -> recuperacion compatible c1a5959 + C4E48B9B
+[18:06:28] Falla: recuperacion compatible completa (c1a5959 + C4E48B9B), Desktop cerrado.
+PRUEBA: compuerta del Motor
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 294 Carácter: 44
++ ... aFalla -eq 'compuerta_motor') { throw 'PRUEBA: compuerta del Motor' }
++                                     ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: compuerta del Motor:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: compuerta del Motor
+ 
+OK falla compuerta_motor: termina con error
+OK falla compuerta_motor: estado RECUPERADA
+OK falla compuerta_motor: queda base CASA c1a5959 + C4E48B9B + 36B58BD4
+OK falla compuerta_motor: identidad intacta y PULL restituido
+[18:06:31] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:06:31] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:32] Tareas pausadas: PULL sintetico activo
+[18:06:32] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:33] Motor en e05dd60
+[18:06:33] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[18:06:33] Motor nuevo: base c1a5959 (reintento de rutas, tarjetas de ruta) + destinos duplicados B1 (huella de ruta, recorrido unico por lote, ubicacion_elegida, recalcular_ruta) presentes
+[18:06:33] PRUEBA: custodia con Motor nuevo no consultada (-SinCloud)
+[18:06:34] FALLA: PRUEBA: falla antes de cerrar la instalacion -> recuperacion compatible c1a5959 + C4E48B9B
+[18:06:35] Falla: recuperacion compatible completa (c1a5959 + C4E48B9B), Desktop cerrado.
+PRUEBA: falla antes de cerrar la instalacion
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 298 Carácter: 44
++ ... _de_cerrar') { throw 'PRUEBA: falla antes de cerrar la instalacion' }
++                    ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla a... la instalacion:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla antes de cerrar la instalacion
+ 
+OK falla antes_de_cerrar: termina con error
+OK falla antes_de_cerrar: estado RECUPERADA
+OK falla antes_de_cerrar: queda base CASA c1a5959 + C4E48B9B + 36B58BD4
+OK falla antes_de_cerrar: identidad intacta y PULL restituido
+[18:06:38] Equipo CASA; base c1a5959 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto e05dd60 / c1a5959 (integracion/consolidada-rutas-20261211); tareas: PULL sintetico activo=Ready; PULL sintetico deshabilitado=Disabled
+[18:06:38] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:38] Tareas pausadas: PULL sintetico activo
+[18:06:39] PRUEBA: custodia y 9145 no consultados (-SinCloud)
+[18:06:39] Motor en e05dd60
+[18:06:39] FALLA: PRUEBA: falla tras Motor -> recuperacion compatible c1a5959 + C4E48B9B
+[18:06:39] RECUPERACION FALLIDA: Desktop cerrado; se intento mantener PULL pausado.
+PRUEBA: falla de recuperacion
+En C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\kit\scripts\migracion_p0\destinos_duplicados_20261211\actu
+alizar.ps1: 78 Carácter: 66
++ ... on','fallar_recuperacion')) { throw 'PRUEBA: falla de recuperacion' }
++                                   ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : OperationStopped: (PRUEBA: falla de recuperacion:String) [], RuntimeException
+    + FullyQualifiedErrorId : PRUEBA: falla de recuperacion
+ 
+OK falla fallar_recuperacion: termina con error
+OK recuperacion fallida queda registrada
+OK recuperacion fallida mantiene PULL pausado
+[18:06:43] Recuperacion compatible completa (c1a5959 + C4E48B9B); Desktop permanece cerrado.
+OK reintento de recuperacion
+OK falla fallar_recuperacion: queda base CASA c1a5959 + C4E48B9B + 36B58BD4
+OK falla fallar_recuperacion: identidad intacta y PULL restituido
+OK instalacion real intacta (asar y consulta_python)
+TODO OK: 43 comprobaciones. Resultado: C:\Atlas\pruebas\instalacion-destinos-duplicados-20261211\validacion-kit\resultado.json
