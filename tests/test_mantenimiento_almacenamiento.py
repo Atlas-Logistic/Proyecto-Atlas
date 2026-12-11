@@ -339,3 +339,23 @@ def test_cli_real_exige_habilitacion_explicita(mundo, monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         ma.main(["plan", "--equipo", "CASA", "--config", str(plan), "--salida", str(tmp_path / "p.json")])
 
+
+
+@pytest.mark.skipif(os.name != "nt", reason="límite de 260 caracteres de Windows")
+def test_rutas_largas_se_miden_archivan_y_borran_completas(tmp_path):
+    # CASA 11/12: copias de datos privados con rutas > 260 quedaron a medio borrar (WinError 3).
+    profunda = tmp_path / "copia" / "/".join(["segmento_de_ruta_larga_%02d" % i for i in range(12)])
+    archivo = ma.largo(profunda / "estado_local_historico.json")
+    os.makedirs(archivo.parent, exist_ok=True)
+    archivo.write_bytes(b"x" * 100)
+    (tmp_path / "copia" / "corto.txt").write_text("c")
+    assert len(ma.corto(str(archivo))) > 260
+    assert ma.medir(tmp_path / "copia")["archivos"] == 2
+    disco = {"raiz": str(tmp_path / "disco")}
+    plan = {"equipo": "CASA", "generado": "2026-12-11T12:00:00", "huella": "abc"}
+    zip_ = ma.archivar({"ruta": str(tmp_path / "copia")}, disco, plan, [])
+    with zipfile.ZipFile(zip_) as zf:
+        assert len(zf.namelist()) == 2
+    registro = []
+    ma.borrar_arbol(tmp_path / "copia", registro)
+    assert not (tmp_path / "copia").exists()

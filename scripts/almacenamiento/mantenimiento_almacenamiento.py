@@ -63,6 +63,20 @@ def es_reparse(ruta: Path) -> bool:
     return bool(getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT) or stat.S_ISLNK(st.st_mode)
 
 
+def largo(ruta) -> Path:
+    """Ruta extendida de Windows (\\\\?\\): sin ella, os.walk omite en silencio y unlink falla más allá de 260 caracteres."""
+    texto = os.path.abspath(str(ruta))
+    if os.name != "nt" or texto.startswith("\\\\?\\"):
+        return Path(texto)
+    if texto.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + texto[2:])
+    return Path("\\\\?\\" + texto)
+
+
+def corto(texto: str) -> str:
+    return texto[4:] if texto.startswith("\\\\?\\") else texto
+
+
 def medir(ruta: Path) -> dict:
     """Tamaño, archivos y modificación más reciente sin seguir junctions/symlinks."""
     total = archivos = 0
@@ -73,7 +87,7 @@ def medir(ruta: Path) -> dict:
     if ruta.is_file():
         st = ruta.stat()
         return {"bytes": st.st_size, "archivos": 1, "reciente": st.st_mtime, "reparse": []}
-    pila = [ruta]
+    pila = [largo(ruta)]
     while pila:
         actual = pila.pop()
         try:
@@ -86,7 +100,7 @@ def medir(ruta: Path) -> dict:
             except OSError:
                 continue
             if getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or e.is_symlink():
-                reparse.append(e.path)
+                reparse.append(corto(e.path))
                 continue
             if e.is_dir(follow_symlinks=False):
                 pila.append(Path(e.path))
@@ -872,17 +886,18 @@ def informe_md(plan: dict) -> str:
 # ---------------------------------------------------------------------------------------------- aplicar
 def retirar_reparse(raiz: Path, registro: list):
     """Quita junctions/symlinks dentro de raiz SIN seguirlos (os.rmdir/unlink sobre el enlace)."""
-    for d, ds, fs in os.walk(raiz, topdown=True, followlinks=False):
+    for d, ds, fs in os.walk(largo(raiz), topdown=True, followlinks=False):
         for nombre in list(ds) + fs:
             p = Path(d) / nombre
             if es_reparse(p):
                 (os.rmdir if p.is_dir() else os.unlink)(p)
-                registro.append(f"enlace retirado sin seguir: {p}")
+                registro.append(f"enlace retirado sin seguir: {corto(str(p))}")
                 if nombre in ds:
                     ds.remove(nombre)
 
 
 def borrar_arbol(ruta: Path, registro: list):
+    ruta = largo(ruta)
     if es_reparse(ruta):
         (os.rmdir if ruta.is_dir() else os.unlink)(ruta)
         return
@@ -891,7 +906,9 @@ def borrar_arbol(ruta: Path, registro: list):
         ruta.unlink()
         return
     retirar_reparse(ruta, registro)
-    for d, ds, fs in os.walk(ruta, topdown=False, followlinks=False):
+    def falla(error):
+        raise error  # nada se omite en silencio
+    for d, ds, fs in os.walk(ruta, topdown=False, followlinks=False, onerror=falla):
         for f in fs:
             p = Path(d) / f
             os.chmod(p, stat.S_IWRITE)
@@ -902,9 +919,9 @@ def borrar_arbol(ruta: Path, registro: list):
 
 
 def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
-    origen = Path(e["ruta"])
-    relativa = re.sub(r"[:\\/]+", "__", str(origen)).strip("_")
-    destino = Path(disco["raiz"]) / "Atlas-archivo" / plan["equipo"] / plan["generado"][:10] / f"{relativa}.zip"
+    origen = largo(e["ruta"])
+    relativa = re.sub(r"[:\\/]+", "__", corto(str(origen))).strip("_")
+    destino = largo(Path(disco["raiz"]) / "Atlas-archivo" / plan["equipo"] / plan["generado"][:10] / f"{relativa}.zip")
     destino.parent.mkdir(parents=True, exist_ok=True)
     if destino.exists():
         raise RuntimeError(f"el archivo de destino ya existe: {destino}")
@@ -920,12 +937,14 @@ def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
                 if raiz.is_file() and not es_reparse(raiz):
                     fuentes.append(raiz)
                     continue
-                for d, ds, fs in os.walk(raiz, followlinks=False):
+                def falla(error):
+                    raise error  # un directorio ilegible aborta el archivo: no se retira nada
+                for d, ds, fs in os.walk(raiz, followlinks=False, onerror=falla):
                     ds[:] = [x for x in ds if not es_reparse(Path(d) / x)]
                     fuentes += [Path(d) / f for f in fs if not es_reparse(Path(d) / f)]
         for f in fuentes:
             if es_credencial(f.name):
-                omitidos.append(str(f))
+                omitidos.append(corto(str(f)))
                 continue
             nombre = f.name if origen.is_file() else str(f.relative_to(origen))
             h = hashlib.sha256()
@@ -942,12 +961,18 @@ def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
                     h.update(bloque)
             if h.hexdigest() != esperado:
                 raise RuntimeError(f"verificación SHA-256 fallida en {nombre}")
+    if not solo and not origen.is_file():  # completitud: todo archivo medido está en el zip o es credencial omitida
+        medidos = medir(origen)["archivos"]
+        if len(miembros) + len(omitidos) != medidos:
+            temporal.unlink()
+            raise RuntimeError(f"archivo incompleto: {len(miembros)} + {len(omitidos)} credenciales != {medidos} archivos")
     os.replace(temporal, destino)
-    manifiesto = {"origen": str(origen), "plan": plan["huella"], "equipo": plan["equipo"], "miembros": miembros,
+    manifiesto = {"origen": corto(str(origen)), "plan": plan["huella"], "equipo": plan["equipo"], "miembros": miembros,
                   "omitidos_credenciales": omitidos, "zip_sha256": sha256_archivo(destino, {})}
     destino.with_suffix(".json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1), encoding="utf-8")
-    registro.append(f"archivado y verificado: {origen} -> {destino} ({len(miembros)} archivos, {len(omitidos)} credenciales omitidas)")
-    return destino
+    registro.append(f"archivado y verificado: {corto(str(origen))} -> {corto(str(destino))} "
+                    f"({len(miembros)} archivos, {len(omitidos)} credenciales omitidas)")
+    return Path(corto(str(destino)))
 
 
 def aplicar(c: dict, plan_guardado: dict, confirmo: str, limite: int) -> dict:
