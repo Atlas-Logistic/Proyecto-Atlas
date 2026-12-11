@@ -860,6 +860,16 @@ def extraer_descripcion_material(textos: Iterable[str]) -> str:
             r"(?<![A-Z])(HORMIGON|ALAMBRON)(?=\d{1,2}\s*MM(?:(?![A-Z])|SAE\d))", r"\1 ", limpia, flags=re.IGNORECASE,
         )
         limpia = re.sub(r"(?<=\bALAMBRON )(\d{1,2}\s*MM)(?=SAE\d)", r"\1 ", limpia, flags=re.IGNORECASE)
+        # Caso real 493386 (envío Mobile 11/12/2026): "ALAMBRON5,5MMAZA
+        # 1006(N)". El alambrón trae diámetro decimal (5,5MM / 11,5MM) y la
+        # marca AZA pegada tras MM, así que la regla anterior no separaba la
+        # familia y la partida entera se descartaba (MATERIAL_AUSENTE). En
+        # alambrón la familia seguida del diámetro es inequívoca: sólo se
+        # inserta el espacio tras ALAMBRON; el resto queda como lo leyó el OCR
+        # (misma forma "ALAMBRON 5,5MMAZA 1006(N)" ya publicada en 492900).
+        limpia = re.sub(
+            r"(?<![A-Z])ALAMBRON(?=\d{1,2}(?:[.,]\d{1,2})?\s*MM)", r"\g<0> ", limpia, flags=re.IGNORECASE,
+        )
         normalizada = _normalizar(limpia)
         if _es_fragmento_estampado_no_material(normalizada):
             continue
