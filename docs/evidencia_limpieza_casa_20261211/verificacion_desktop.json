@@ -1,0 +1,33 @@
+{
+  "fecha": "2026-12-11T15:29:28.298Z",
+  "url": "atlas_viajes.html",
+  "titulo": "Atlas — Registro de viajes",
+  "viajes": 798,
+  "soloConsulta": false,
+  "empresa": "MBT",
+  "b1": {
+    "ok": true,
+    "mensaje": "0 viajes con revisiones pendientes (0 revisiones pendientes; 798 viajes en el reporte vigente). La bandeja operacional esta vacia; no incluye revisiones Mobile ",
+    "ms": 870
+  },
+  "revision": {
+    "ok": true,
+    "decisiones": 0
+  },
+  "excel": {
+    "bytes": 105148,
+    "filas": 1,
+    "ms": 185
+  },
+  "accesoVisible": false,
+  "suspension": {
+    "pantalla": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan. ",
+    "pestanaOculta": true,
+    "existePestana": true,
+    "estado": "FUENTE_NO_DISPONIBLE",
+    "texto": "Las consultas de incidencias documentales están suspendidas temporalmente mientras se verifica la evidencia. Los registros históricos se conservan.",
+    "b1": "Continúe con la consulta de viajes."
+  },
+  "pdf": "Vista previa — Informe MBT PDF",
+  "pdfCerrada": true
+}

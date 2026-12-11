@@ -90,7 +90,7 @@ python -I $h aplicar --equipo CASA --plan plan.json --confirmo RETIRAR-<huella> 
 
 ## Validación
 
-`tests/test_mantenimiento_almacenamiento.py` (8 pruebas) monta un mundo sintético completo:
+`tests/test_mantenimiento_almacenamiento.py` (9 pruebas) monta un mundo sintético completo:
 - un remoto bare con worktrees: limpio, sin push, sucio, y con entradas sin seguimiento y una credencial;
 - un worktree de un repo no listado, un clon limpio y un clon con rama local;
 - copias privadas, pytest, paquetes duplicados y únicos, evidencia y archivos sueltos;
@@ -131,3 +131,62 @@ Lo que se conserva:
 - los `pip-unpack-*` de `%TEMP%`, con 1,8 días (< 2).
 
 El sobrante en G: (1,12 GB) y las 36 carpetas `Atlas-respaldo-*` del disco (51,4 GB) se informan, pero no se tocan.
+
+## Limpieza real en CASA (11/12/2026, autorizada por Javier)
+
+Herramienta con dos correcciones detectadas al revisar el plan real, ambas con su prueba:
+
+| Commit | Corrección |
+|---|---|
+| `7342a5e` | Los respaldos de acciones que siguen en G: se conservan: `estado_confirmado._traer_publicados` los copiaría de vuelta a la raíz de trabajo. Así la limpieza no toca `C:\AtlasTrabajo`. |
+| `d942c7d` | Rutas de más de 260 caracteres: medición, archivo y borrado usan `\\?\`. Además, un zip sólo se retira si archivos + credenciales omitidas == archivos medidos. |
+
+### Antes de ejecutar
+
+- **Disco de archivo:** reconocido por serie `2C9D5761` y GUID.
+- **Reservas:** la de Codex «VALIDACION REAL RUTAS CONFIRMADAS» (activa) quedó en CONSERVAR.
+- **Git:** verificación independiente de los 271 worktrees y los 8 clones a retirar. Ninguno tenía cambios, stash ni commits fuera del remoto.
+- **Línea base** (`verificar.ps1`):
+  - huellas de `operacion/actual`, configuración, credenciales, registros de identidad, instalación vigente y recuperación del kit;
+  - custodia: v3373, 0 distintos, único abierto 9145;
+  - `quien-soy` → SIN_SESION;
+  - últimos ciclos del PULL con FIN código 0.
+
+### Ejecución
+
+| Pasada | Plan | Hechos | Omitidos | Liberado |
+|---|---|---:|---:|---:|
+| 1 | `e9ce94d849ad` | 4941: 3876 eliminar, 794 archivar y retirar, 271 worktrees retirados con git | 4 (rutas > 260) | 80,30 GB |
+| 2 (con `d942c7d`) | `227d4e7babae` | 541: las 4 copias pendientes, 535 temporales que cumplieron 2 días y 2 carpetas vacías | 0 | 0,34 GB |
+
+- **C: libre:** 26,03 GB → 109,83 GB.
+- **Archivo** en `D:\Atlas-archivo\CASA\2026-12-11` (`verificar_archivo.py`):
+  - 794 zips, 3,16 GB;
+  - 125.360 archivos verificados: SHA-256 del zip contra su manifiesto, CRC de cada miembro y lista de miembros;
+  - 175 credenciales omitidas a propósito;
+  - restauración real de 25 zips (260 archivos) idéntica a sus huellas;
+  - 0 fallas.
+
+### Después de ejecutar
+
+- **Huellas:** 0 diferencias.
+- **Conteos de la raíz de trabajo y de la caché:** idénticos (`datos_privados` 262, `operacion` 3309, `respaldos` 4707…).
+- **Custodia:** v3373, 0 distintos, único abierto 9145.
+- **Identidad:** `quien-soy` → SIN_SESION.
+- **PULL:** los 20 ciclos de la ventana (11:46–12:24) terminaron con FIN código 0.
+- **Motor y Desktop:** Motor `ce969ed`; asar `504A0387`; `consulta_python` `36B58BD4`.
+- **Desktop instalado** (arnés `verificar_instalado.js` del kit):
+  - 798 viajes;
+  - B1 ok y Revisión ok;
+  - Excel ok y PDF ok;
+  - suspensión documental activa.
+- **Estado final:** Atlas Viajes reabierto normalmente, sin puerto de depuración.
+
+### Fuera de alcance
+
+- Google Drive y OFICINA: no se tocaron.
+- Lo que queda informado y no se ejecuta:
+  - 1,12 GB de publicaciones sobrantes en G:, que se corrigen en el Motor;
+  - 36 carpetas `Atlas-respaldo-*` en el disco (51,4 GB), cuya retención requiere decisión.
+
+Evidencia completa (planes, registros y verificaciones) en `docs/evidencia_limpieza_casa_20261211/`.

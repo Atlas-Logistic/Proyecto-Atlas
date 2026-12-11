@@ -1,0 +1,62 @@
+{
+    "momento":  "2026-12-11T12:26:05",
+    "libre_c_gb":  109.49,
+    "motor":  "ce969ede64ab7c915f2bc01cb55bab9b75fd5994  M COORDINACION.md",
+    "desktop_procesos":  4,
+    "custodia":  {
+                     "version":  3373,
+                     "diarios_abiertos":  [
+                                              ".atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json"
+                                          ],
+                     "texto":  "",
+                     "distintos":  0,
+                     "archivos":  1725,
+                     "codigo":  0
+                 },
+    "quien_soy":  {
+                      "resultado":  "SIN_SESION",
+                      "codigo":  77
+                  },
+    "pull":  [
+                 "pull_20261211_122408_25012.log 12:24:18 ### FIN {\"en\": \"2026-12-11T12:24:18\", \"codigo\": 0}",
+                 "pull_20261211_122210_21872.log 12:22:22 ### FIN {\"en\": \"2026-12-11T12:22:22\", \"codigo\": 0}",
+                 "pull_20261211_122010_28664.log 12:20:22 ### FIN {\"en\": \"2026-12-11T12:20:22\", \"codigo\": 0}"
+             ],
+    "huellas":  {
+                    "actual:analisis_completo_guias.csv":  "49C1F06F9940836F",
+                    "actual:decisiones_aplicadas.json":  "28B5014D3DF87CAC",
+                    "actual:decisiones_pendientes.json":  "8226213B33A1643E",
+                    "actual:pendientes_tecnicos.json":  "5C7BC63E93449D34",
+                    "actual:agrupaciones_viaje.json":  "42BC39F21F94C6B0",
+                    "actual:estado_operacion.json":  "DF716BFBF5BEE90B",
+                    "actual:eventos_operacionales.json":  "07B09FEAF3085F4C",
+                    "actual:acciones_operacionales.json":  "C62BD53D8575E28F",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Atlas\\desktop_operacion.json":  "C297D5CEB0EF023C",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Atlas\\raiz_publicada.json":  "1D95729275AE446B",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Atlas\\escritor_operativo_id.txt":  "B8CBF82E6F9168CF",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Atlas\\pull_autorizacion.json":  "6C4BED7BDE263305",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Atlas\\cache\\estado_confirmado\\diarios_en_revision.json":  "3BEE7AD982B7BE27",
+                    "archivo:C:\\AtlasTrabajo\\Atlas\\catalogos_privados\\usuarios_mobile.json":  "DEB549726E093BDE",
+                    "archivo:C:\\AtlasTrabajo\\Atlas\\catalogos_privados\\choferes.json":  "84527AF6E20430A6",
+                    "archivo:C:\\AtlasTrabajo\\Atlas\\catalogos_privados\\vehiculos.json":  "167BFD614A68D4A4",
+                    "archivo:C:\\AtlasTrabajo\\Atlas\\catalogos_privados\\desktop_usuarios.json":  "5174FC293FF1D6F4",
+                    "archivo:G:\\Mi unidad\\Atlas\\catalogos_privados\\desktop_usuarios.json":  "5174FC293FF1D6F4",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Programs\\Atlas Viajes\\resources\\app.asar":  "504A0387E913E002",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Programs\\Atlas Viajes\\resources\\app.asar.unpacked\\src\\consulta_python.py":  "36B58BD4A5BFF4B2",
+                    "archivo:C:\\Users\\corte\\AppData\\Local\\Programs\\Atlas Viajes\\config.json":  "F64C6864DE44681D",
+                    "kit:asar_original":  "2A74D1FB555D9648",
+                    "kit:python_original":  "36B58BD4A5BFF4B2",
+                    "kit:asar_recuperacion":  "2A74D1FB555D9648",
+                    "kit:python_recuperacion":  "36B58BD4A5BFF4B2"
+                },
+    "conteos":  {
+                    "C:\\AtlasTrabajo\\Atlas\\datos_privados":  262,
+                    "C:\\AtlasTrabajo\\Atlas\\fichas_digitales":  60,
+                    "C:\\AtlasTrabajo\\Atlas\\backups":  13,
+                    "C:\\AtlasTrabajo\\Atlas\\respaldos":  4707,
+                    "C:\\AtlasTrabajo\\Atlas\\catalogos_privados":  45,
+                    "C:\\AtlasTrabajo\\Atlas\\operacion":  3309,
+                    "C:\\Users\\corte\\AppData\\Local\\Atlas\\cache\\estado_confirmado":  30,
+                    "C:\\Users\\corte\\AppData\\Local\\Atlas\\acceso":  43
+                }
+}
