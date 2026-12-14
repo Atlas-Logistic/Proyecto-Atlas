@@ -1,0 +1,13 @@
+﻿[11:19:10] Equipo CASA; base e05dd60 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto 9502bab / e05dd60 (integracion/destinos-duplicados-20261211); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[11:19:10] Ultimo ciclo PULL pull_20261214_111807_4228.log: FIN codigo 0 (2026-12-14T11:18:15)
+[11:19:15] Custodia v3594: 1744 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[11:19:15] Tareas pausadas: Atlas PULL PC nuevo - DESHABILITADO
+[11:19:16] Ultimo ciclo PULL pull_20261214_111807_4228.log: FIN codigo 0 (2026-12-14T11:18:15)
+[11:19:21] Custodia v3594: 1744 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[11:19:21] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261214_111921.md
+[11:19:22] Notas locales de COORDINACION.md reaplicadas
+[11:19:22] Motor en 9502bab
+[11:19:22] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[11:19:22] Motor nuevo: base e05dd60 (reintento de rutas, destinos duplicados B1) + normalizacion de direcciones (calle_de_direccion_catalogo, texto_geocodificable) presentes
+[11:19:27] Motor nuevo: custodia v3594 con 0 distintos
+[11:19:28] INSTALADA: Motor 9502bab verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.

@@ -1,0 +1,21 @@
+  "vencimientos_vehiculo": {
+    "pendientes": 0,
+    "extraidos": [],
+    "errores": [],
+    "activados": []
+  },
+  "asignaciones_vehiculo": {
+    "publicadas": 10,
+    "ramplas_publicadas": 9,
+    "cambios": 0
+  },
+  "reintento_rutas_pendientes": {
+    "tecnicas": [],
+    "destino_humano_recalculadas": [],
+    "destino_humano_fallidas": 0,
+    "reconciliacion": null,
+    "forzada_por_postergacion": false
+  }
+}
+
+### FIN {"en": "2026-12-14T11:42:16", "codigo": 0}

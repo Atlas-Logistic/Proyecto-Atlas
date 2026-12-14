@@ -1,0 +1,92 @@
+{
+ "segundos": 2.315559,
+ "pasada": {
+  "version": 1,
+  "en": "2026-12-14T14:51:28.498379+00:00",
+  "destino_humano": {
+   "recalculadas": [],
+   "fallidas": [],
+   "abstenciones": [
+    {
+     "numero_guia": "473425",
+     "archivo": "473425.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "484649",
+     "archivo": "484649.jpeg",
+     "motivo": "PLANTA_ORIGEN_DESCONOCIDA"
+    },
+    {
+     "numero_guia": "485208",
+     "archivo": "485208.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485242",
+     "archivo": "485242.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493364",
+     "archivo": "mobile/393e8c16-0c95-40fe-a4e3-9a34f450ac99/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493365",
+     "archivo": "mobile/680f34d1-ded3-4ba6-a200-bdb75bfd6571/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    }
+   ],
+   "guias_actualizadas": [],
+   "omitidas_por_limite": 0
+  },
+  "tecnicas_reintentadas": [],
+  "tecnicas_omitidas_por_limite": 0,
+  "reconciliacion": null
+ },
+ "guias_cambiadas": {},
+ "sin_km_antes": 61,
+ "sin_km_despues": 61,
+ "viajes_cambiados": {},
+ "tarjetas_antes": [
+  "463990:DESTINO_NO_RESUELTO",
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "tarjetas_despues": [
+  "463990:DESTINO_NO_RESUELTO",
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "ledger": [
+  761,
+  761
+ ],
+ "catalogo_intacto": true,
+ "raiz_real_intacta": true
+}
