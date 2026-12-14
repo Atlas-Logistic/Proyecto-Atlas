@@ -25,3 +25,13 @@ Validado con Motor `7b3a45e`, Desktop `7a546d0` y el app.asar conservado `C4E48B
 El Desktop empaquetado inició con la contraseña sintética configurada, abrió la empresa y creó una sesión del Motor. Se cerró la ventana de Desktop: el proceso terminó y eliminó esa sesión. Al reiniciar el ejecutable se inició nuevamente con la misma contraseña, se abrió la empresa y se observó una sesión nueva; al cerrar la ventana también se eliminó. El cierre probado es el de la ventana/aplicación, no el comando del menú nativo. Salida del arnés: `OK ingreso 1`, `OK cierre 1`, `OK ingreso 2`, `OK cierre 2`, `OK reinicio e ingreso con la contraseña configurada`.
 
 El Worker solo escuchó en localhost; el perfil, cuentas y contraseña fueron sintéticos. No se consultó producción, ni se usó una cuenta real, instaló o cambió código del producto. La validación no cubre B1, Revisión ni informes. La prueba de configuración y la del Desktop se hicieron consecutivamente; el Worker fue cerrado después de confirmar la contraseña y antes de iniciar Desktop, cuyo inicio local no lo necesita.
+
+## Aislamiento operacional: avance parcial (14/12/2026)
+
+Motor `4de678f` y Desktop `a12fad6`, paquete con SHA-256 `C4E48B9B0113CBCE735503A838EF83FBB656DE8A3450EDAEFB21560B12C932FA`. En dos raíces sintéticas se generaron datasets, reportes y decisiones con marcas ALFAMARCA/910011 y BETAMARCA/920022; en Andes se agregó una segunda decisión sintética para diferenciar también el conteo B1. Las cuentas de acceso son copias de cuentas sintéticas del ensayo anterior.
+
+Con el Desktop empaquetado, dos ejecuciones **independientes**, cerrando cada ventana al terminar: MBT devolvió B1 `VIAJES_CON_REVISION` con 1 revisión y Andes con 2; `cargarDecisionesPendientes` y `cargarLocalRapido` incluyeron sus respectivos marcadores y excluyeron los de la otra empresa. Las lecturas B1 fueron `DIRECTA / SIN_CUSTODIA`. Estos controles no validan la interacción completa con la interfaz de Revisión ni la exportación de informes.
+
+**INCOMPLETO:** no se ejecutó el cambio de empresa mediante el menú nativo «Cerrar sesión» ni se verificaron residuos de resultados/cachés después de ese cambio. El arnés existente usa teclas en la ventana en primer plano; no se ejecutó mientras Code trabajaba. La exploración sin foco de la ventana no encontró un menú Win32 accesible con `GetMenu`. No se demostró un defecto de producto. No instalar ni declarar validación integral.
+
+No se consultó ni modificó producción, no se activaron cuentas reales ni se instaló software. El mundo sintético contiene material de prueba y no es evidencia de los datos reales.
