@@ -1,0 +1,22 @@
+{
+ "pruebas_protegidas": 318,
+ "pruebas_iguales": 317,
+ "pruebas_cambiadas": [
+  "activacion-almacenamiento-20261214"
+ ],
+ "locales_retirados": [
+  "respaldo-casa-consolidada-20261210-143836",
+  "respaldo-consolidada-material-suspension-20261211-104528",
+  "respaldo-desasignacion-vehiculo-20261209-193035",
+  "respaldo-destinos-duplicados-20261211-202137",
+  "respaldo-normalizacion-direcciones-20261214-111915"
+ ],
+ "locales_cambiados_por_operacion_atlas": [
+  "cache",
+  "C:\\AtlasTrabajo\\Atlas\\operacion\\actual",
+  "C:\\AtlasTrabajo\\Atlas\\catalogos_privados",
+  "C:\\AtlasTrabajo\\Atlas\\respaldos"
+ ],
+ "archivos_iguales": true,
+ "codex": 103
+}

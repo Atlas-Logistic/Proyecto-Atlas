@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "lote": "20261214_165257_89f37192",
+  "seleccion": [
+    {
+      "nombre_archivo": "493609.jpeg",
+      "ruta_origen": "C:\\AtlasTrabajo\\Atlas\\operacion\\entradas\\20261214_165257_89f37192\\493609.jpeg",
+      "ingresado_en_utc": "2026-12-14T19:53:07.608026+00:00",
+      "sha256": "e8a349259e0d1bae22b3439d213a3f9ef1f857ea851f770ccd37953e6092fe2c"
+    }
+  ]
+}

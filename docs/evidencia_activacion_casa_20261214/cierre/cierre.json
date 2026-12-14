@@ -1,0 +1,73 @@
+{
+ "version": 3,
+ "tipo": "cierre",
+ "carpeta": "C:\\Atlas\\pruebas\\retencion-instalacion-20261214",
+ "agente": "Claude Code",
+ "rechazos": [],
+ "equipo": "CASA",
+ "escritor": "pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b",
+ "generado": "2026-12-14T17:17:03",
+ "sintetico": false,
+ "segundos": 8.1,
+ "disco_archivo": {
+  "raiz": "D:\\",
+  "etiqueta": "HDDRespaldo",
+  "serie_volumen": "2C9D5761",
+  "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+  "sistema": "NTFS"
+ },
+ "disco_archivo_esperado": {
+  "etiqueta": "HDDRespaldo",
+  "serie_volumen": "2C9D5761",
+  "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+  "descripcion": "WD My Book 1140 USB (serie fisica WCAWZ0993425)"
+ },
+ "resumen": {
+  "ELIMINAR": {
+   "elementos": 1,
+   "bytes": 0
+  }
+ },
+ "recuperable_bytes": 0,
+ "recuperable_sin_disco_bytes": 0,
+ "protecciones": [
+  {
+   "ruta": "C:\\AtlasTrabajo\\Atlas",
+   "motivo": "raíz de trabajo operacional (salvo respaldos de acciones archivados)"
+  },
+  {
+   "ruta": "G:\\Mi unidad\\Atlas",
+   "motivo": "raíz publicada (Drive): sólo la modifica el Motor bajo turno"
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Atlas\\cache",
+   "motivo": "custodia local y diarios pendientes (incluido 9145)"
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Atlas\\acceso",
+   "motivo": "credenciales y cuentas recordadas"
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Atlas\\runtime",
+   "motivo": "runtimes OCR (PaddleOCR es el proveedor por defecto)"
+  },
+  {
+   "ruta": "C:\\Atlas\\Proyecto-Atlas",
+   "motivo": "Motor instalado"
+  }
+ ],
+ "elementos": [
+  {
+   "ruta": "C:\\Atlas\\pruebas\\retencion-instalacion-20261214",
+   "clase": "CARPETA_VACIA",
+   "accion": "ELIMINAR",
+   "motivo": "carpeta de trabajo vacía",
+   "bytes": 0,
+   "archivos": 0,
+   "reciente": 0.0,
+   "reparse": [],
+   "id": "35db7a41900284f2"
+  }
+ ],
+ "huella": "13cd267cbde0"
+}

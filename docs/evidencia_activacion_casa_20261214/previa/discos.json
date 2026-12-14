@@ -1,0 +1,38 @@
+{
+ "conectados": [
+  {
+   "raiz": "C:\\",
+   "etiqueta": "",
+   "serie_volumen": "A62B2514",
+   "guid_volumen": "{4b91d9e7-7a31-41ad-a3d6-d07c60a9d093}",
+   "sistema": "NTFS"
+  },
+  {
+   "raiz": "D:\\",
+   "etiqueta": "HDDRespaldo",
+   "serie_volumen": "2C9D5761",
+   "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+   "sistema": "NTFS"
+  },
+  {
+   "raiz": "G:\\",
+   "etiqueta": "Google Drive",
+   "serie_volumen": "19831116",
+   "guid_volumen": "{3167c511-f7b5-11f1-b2f4-00e04c239987}",
+   "sistema": "FAT32"
+  }
+ ],
+ "archivo": {
+  "raiz": "D:\\",
+  "etiqueta": "HDDRespaldo",
+  "serie_volumen": "2C9D5761",
+  "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+  "sistema": "NTFS"
+ },
+ "esperado": {
+  "etiqueta": "HDDRespaldo",
+  "serie_volumen": "2C9D5761",
+  "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+  "descripcion": "WD My Book 1140 USB (serie fisica WCAWZ0993425)"
+ }
+}

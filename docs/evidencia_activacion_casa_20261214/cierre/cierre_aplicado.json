@@ -1,0 +1,21 @@
+{
+ "plan": "13cd267cbde0",
+ "hechos": [
+  {
+   "ruta": "C:\\Atlas\\pruebas\\retencion-instalacion-20261214",
+   "accion": "ELIMINAR",
+   "clase": "CARPETA_VACIA",
+   "bytes": 0
+  }
+ ],
+ "omitidos": [],
+ "registro": [
+  "retirado: C:\\Atlas\\pruebas\\retencion-instalacion-20261214"
+ ],
+ "liberado_bytes": 0,
+ "reanudado": {
+  "completados": [],
+  "revertidos": [],
+  "errores": []
+ }
+}

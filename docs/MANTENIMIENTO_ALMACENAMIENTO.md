@@ -4,12 +4,14 @@
 
 - Usa sólo la biblioteca estándar y no importa `atlas_core`, de modo que la puerta de identidad del Motor no interviene.
 - Corre igual en CASA y en OFICINA. Cada equipo actúa sólo sobre sus rutas locales.
-- **Estado actual (14/12/2026, v2):** sólo simulación. La ejecución real, el mantenimiento periódico y el cierre de trabajos existen y están probados en datos sintéticos, pero exigen autorización explícita. No hay tarea programada registrada ni equipo habilitado.
+- **Estado actual (14/12/2026, v3):** **ACTIVO en CASA** (autorizado por Javier). Herramienta instalada fuera del Motor en `%LOCALAPPDATA%\Atlas\herramientas\almacenamiento` (commit en `instalacion.json`), CASA habilitada, tarea «Atlas Mantenimiento almacenamiento» diaria a las 03:40. OFICINA: no instalada ni habilitada. Ver «Activación en CASA».
 
 ## Uso
 
 ```powershell
-$h='C:\Atlas\Proyecto-Atlas\scripts\almacenamiento\mantenimiento_almacenamiento.py'
+# Instalada en CASA fuera del Motor; Python del sistema (sólo biblioteca estándar).
+$py="$env:LOCALAPPDATA\Programs\Python\Python312\python.exe"; function python { & $py @args }
+$h="$env:LOCALAPPDATA\Atlas\herramientas\almacenamiento\mantenimiento_almacenamiento.py"
 python -I $h discos --equipo CASA                                          # disco de archivo: identidad y conexión
 python -I $h plan   --equipo CASA --salida plan.json --md plan.md          # SIMULACIÓN: sólo lectura
 python -I $h periodico --equipo CASA [--salida <carpeta>]                   # mantenimiento periódico (simula)
@@ -49,11 +51,14 @@ python -I $h estado --equipo CASA                                          # hab
   - El agente se lee también con hora (`14/12/2026 13:05 Claude Code: …`); antes de v2 esa forma dejaba la reserva como activa.
   - Si el archivo no se puede leer o no tiene entradas, el plan se aborta (falla cerrado).
   - Reservas que no nombran su carpeta (o la escriben con otro formato) no se detectan; las protegen las dos reglas siguientes. **Al reservar, escribir siempre la ruta `C:/Atlas/pruebas/<carpeta>`.**
+- **Dueño (v3):** la limpieza automática sólo toca carpetas de pruebas cuya reserva fue LIBERADA por un agente de `agentes_limpieza_automatica` (Claude Code). Las de Codex, que reutiliza sus entornos, y las sin reserva registrada (dueño desconocido) se conservan **íntegras**; cada agente limpia las suyas con `cerrar-trabajo --agente`.
+- **Nombre ajeno (v3):** carpetas, archivos sueltos y archivos sin seguimiento de worktrees cuyo nombre alude a Codex (`respaldo-codex`, `codex-sin-commit.patch`, `codex_huellas_*.txt`) nunca se tocan.
+- **Temporales citados (v3):** un temporal (`C:\T\x`…) citado por otro agente en `COORDINACION.md` se conserva.
 - **Actividad:** una carpeta de pruebas modificada en los últimos 7 días se conserva entera. Un temporal se conserva si tiene menos de 2 días.
 - **Procesos:** se conserva toda carpeta que aparezca en la línea de comandos de un proceso vivo.
 - **Git:** nunca se retira algo con cambios sin commit, con commits sin rama remota, bloqueado, con stash o con ramas locales sin remoto.
   - Los repos se descubren también por su `.git`, aunque no estén en la lista (Cloud, Mobile…).
-  - Los junctions (`.venv`, `node_modules`) se quitan sin seguirlos antes de `git worktree remove`.
+  - Los junctions (`.venv`, `node_modules`) se quitan sin seguirlos; el worktree se aparta y su registro se poda con `git worktree prune`.
 - **Rutas vetadas.** Ni candidatas ni contenedoras de candidatas:
   - raíz publicada (Drive);
   - raíz de trabajo, salvo los respaldos de acciones antiguos;
@@ -122,7 +127,7 @@ La siguiente ejecución (aplicar o periódico) empieza completando el diario: bo
 - **Sin disco de archivo** lo que exige archivo queda «en espera» y el resto sigue. Atlas no depende del disco ni de esta herramienta.
 - Límite de 500 elementos por ejecución.
 - Informe en `ultimo_periodico.json`, `ultimo_plan.json/.md` y una línea por ejecución en `periodico.log`.
-- **Tarea programada:** `scripts/almacenamiento/programar.ps1 -Equipo CASA` sólo muestra la definición. Con `-Registrar` crea «Atlas Mantenimiento almacenamiento» (diaria 03:40, usuario actual, sin contraseña; simula). Con `-Aplicar` además pasa `--aplicar` y la variable. Con `-Quitar` la elimina. Requiere que el Motor instalado tenga esta versión de la herramienta. **No está registrada.**
+- **Tarea programada:** `programar.ps1 -Equipo CASA` (junto a la herramienta instalada) sólo muestra la definición. Con `-Registrar` crea «Atlas Mantenimiento almacenamiento»: diaria 03:40 (si el equipo estaba apagado, al encender), usuario actual sin contraseña, prioridad 7, una sola instancia, límite 3 h, **sin ventana** (`wscript` + `lanzar_periodico.vbs`, salida en `%LOCALAPPDATA%\Atlas\mantenimiento\tarea.log`). Simula salvo `-Aplicar`, que pasa `--aplicar` y la variable. `-Quitar` la elimina. Para pausar sin quitarla: `habilitar --modo simulacion`.
 
 ## Cierre de un trabajo técnico
 
@@ -133,11 +138,17 @@ La siguiente ejecución (aplicar o periódico) empieza completando el diario: bo
 
 Si algo falla, el plan sólo contiene la carpeta en CONSERVAR con los motivos. Si no, retira lo regenerable y lo respaldado en git (worktrees limpios y en remoto, entornos sintéticos, temporales, copias privadas, paquetes duplicados) y **conserva la evidencia** y los archivos sueltos. Se ejecuta con `aplicar --plan cierre.json --confirmo RETIRAR-<huella>`, que recalcula el cierre con las mismas exigencias.
 
-Al terminar un trabajo: liberar la reserva, esperar 10 minutos, generar el cierre, revisarlo y aplicarlo (cuando la ejecución real esté autorizada).
+Al terminar un trabajo técnico (procedimiento vigente en CASA):
+1. liberar la reserva en `COORDINACION.md` con la ruta `C:/Atlas/pruebas/<carpeta>`;
+2. esperar 10 minutos sin escribir en la carpeta;
+3. `cerrar-trabajo --equipo CASA --carpeta <carpeta> --agente "<agente>" --salida cierre.json --md cierre.md` y revisar el informe;
+4. `$env:ATLAS_ALMACENAMIENTO_APLICAR='1'; aplicar --equipo CASA --plan cierre.json --confirmo RETIRAR-<huella> --registro cierre_aplicado.json`.
+
+Lo que no se cierra así lo recoge el periódico a los 7 días (sólo si es de un agente con limpieza automática).
 
 ## Validación
 
-`tests/test_mantenimiento_almacenamiento.py` (25 pruebas; 9 de v1) monta un mundo sintético completo:
+`tests/test_mantenimiento_almacenamiento.py` (27 pruebas: 9 de v1, 16 de v2, 2 de v3) monta un mundo sintético completo:
 - un remoto bare con worktrees: limpio, sin push, sucio, y con entradas sin seguimiento y una credencial;
 - un worktree de un repo no listado, un clon limpio y un clon con rama local;
 - copias privadas, pytest, paquetes duplicados y únicos, evidencia y archivos sueltos;
@@ -276,3 +287,64 @@ Protegido:
 | `mantenimiento-almacenamiento-20261214` (este trabajo) | rechazado: reserva activa, proceso en ejecución y modificada hace 0 min |
 
 Sin cambios: Drive, OFICINA, la raíz de trabajo y las carpetas de Codex no se tocaron; ninguna eliminación real; ninguna tarea programada registrada.
+
+## Activación en CASA (14/12/2026, autorizada por Javier)
+
+Evidencia completa (scripts, simulación previa, revisión independiente, huellas, verificaciones, registros, archivo y tarea) en `docs/evidencia_activacion_casa_20261214/`.
+
+### Cambios previos a la activación (v3)
+
+La simulación con el estado actual mostró que la protección de los entornos de Codex no era íntegra: 19 elementos ejecutables (0,24 GB) en 7 carpetas liberadas por Codex, 26 (0,10 GB) en carpetas sin reserva y `licencia-formulario-20261112\respaldo-codex` (con `codex-sin-commit.patch`) en una carpeta propia. Además, `programar.ps1` abría una consola visible cada día. Corregido antes de aplicar, con pruebas (27/27):
+
+| Commit | Cambio |
+|---|---|
+| `1d6b9b3` | Limpieza automática sólo de carpetas liberadas por Claude Code; las de Codex y las sin reserva, íntegras. Temporales citados por Codex, conservados. Tarea sin ventana (`lanzar_periodico.vbs`), Python del sistema, prioridad 7. |
+| `0b33c67` | Lo que por su nombre es de Codex (carpetas, archivos sueltos, archivos sin seguimiento en worktrees) no se toca. |
+
+### Instalación
+
+- `%LOCALAPPDATA%\Atlas\herramientas\almacenamiento\` desde el commit publicado `0b33c67` (`instalar_herramienta.py`: extrae del commit y verifica contra los blobs; `.vbs`/`.ps1` en CRLF). `instalacion.json` registra commit y SHA-256.
+- Fuera del Motor: Motor (`cee17d7`), Desktop (asar `C4E48B9B`), Drive y OFICINA sin cambios. Python del sistema 3.12 (no el `.venv` del Motor).
+- Estado de la herramienta en `%LOCALAPPDATA%\Atlas\mantenimiento\` (diario, habilitación, informes, `tarea.log`).
+
+### Verificaciones antes de aplicar
+
+- Disco de archivo: `D:` HDDRespaldo, serie `2C9D5761` y GUID `{000246c6-…}`; disco físico WD My Book 1140, serie `WCAWZ0993425` (`Get-Disk`).
+- Simulación `b826d11b001e`: 1678 elementos automáticos (4,10 GB), 0 en espera, 1031 protegidos.
+- Revisión independiente (`revisar_seleccion.py`): ningún elemento vetado, de Codex, sin dueño, citado por Codex, con nombre ajeno ni respaldo de reversión; los 9 worktrees limpios y con HEAD igual a la punta de su rama en GitHub (`git ls-remote`). 0 problemas.
+- Huellas de todo lo protegido (`huellas_protegidas.py`): 318 carpetas de pruebas (103 de Codex 4,04 GB, 112 sin reserva 1,49 GB, 102 con reserva activa 7,12 GB, 1 sin agente identificado), respaldos de reversión, caché/custodia, acceso, runtimes, configuraciones y estados de kits.
+- Línea base operacional (`verificar.ps1`): custodia v3685, PULL, `quien-soy`, huellas de operación, configuración, instalación y reversión vigente (Desktop `504A0387`, Motor `respaldo-retencion-reportes-20261214-135146`).
+
+### Primer mantenimiento controlado (16:57–17:09)
+
+`habilitar --modo aplicar --confirmo HABILITAR-CASA` y `periodico --aplicar` con `ATLAS_ALMACENAMIENTO_APLICAR=1`:
+
+| | |
+|---|---|
+| Hechos | 500 (límite por ejecución): 449 temporales, 17 evidencias y 18 grupos de archivos sueltos archivados, 1 paquete único archivado, 9 worktrees retirados, 3 respaldos de kit superados eliminados y 2 archivados, 1 copia privada |
+| Liberado | 4,10 GB; C: libre 105,13 → 109,16 GB |
+| Errores / reanudaciones | 0 / 0; 1178 omitidos sólo por el límite |
+| Fuera de la selección revisada | 0 |
+
+- Archivo `D:\Atlas-archivo\CASA\2026-12-14`: 39 zips (0,40 GB), 32.119 archivos restaurados y comparados por SHA-256, 36 credenciales omitidas a propósito, 0 fallas.
+- Sin lápidas, `.parcial`, pendientes en el diario, bloqueo ni registros de worktree huérfanos.
+- Protegidos: 317/318 carpetas idénticas (la distinta es la de esta activación, que recibía la evidencia); retirados sólo los 5 respaldos de kit planificados; estados de kits y configuraciones idénticos. La raíz de trabajo y la caché cambiaron sólo por la operación de Atlas (ingreso de 493609 y PULL).
+- Atlas: custodia v3734, 0 distintos, único diario abierto 9145; `quien-soy` SIN_SESION (igual que antes); 9/9 ciclos PULL de 16:58 a 17:14 con FIN 0; Motor, asar, `consulta_python` y configuración sin cambios; Desktop abierto y operando durante todo el mantenimiento.
+
+### Tarea programada
+
+`programar.ps1 -Equipo CASA -Aplicar -Registrar`: «Atlas Mantenimiento almacenamiento», diaria 03:40, `wscript.exe lanzar_periodico.vbs … CASA aplicar`, Interactive, prioridad 7, una instancia, límite 3 h, al encender si se perdió. Validada con `Start-ScheduledTask` (17:15:49–17:16:41): sin ventana, resultado 0, 500 temporales más (0,2 MB) y 1 archivo suelto archivado; revisión independiente sin problemas. Quedan 678 temporales mínimos para la próxima ejecución (15/12 03:40).
+
+### Cierre de trabajos
+
+Validado de punta a punta en `retencion-instalacion-20261214` (liberada por Claude Code, vacía): `cerrar-trabajo` huella `13cd267cbde0` → `aplicar --confirmo RETIRAR-13cd267cbde0`: 1 hecho, 0 omitidos. El cierre de esta misma activación se hizo con la herramienta (ver `COORDINACION.md`).
+
+### Ingreso de 493609 durante la activación
+
+Desktop mostró «Lectura en curso» unos 4,6 min. Diagnóstico de solo lectura (`diagnostico_493609/DIAGNOSTICO.md`): el ingreso no estaba detenido y terminó a las 16:57:35 (278 s, dentro del rango histórico de 173–401 s); un solo proceso del Motor; PULL cedido correctamente. El retiro real empezó después de que el Motor terminó de escribir.
+
+### Operación
+
+- Ver estado: `python -I $h estado --equipo CASA`; informe del último periódico en `%LOCALAPPDATA%\Atlas\mantenimiento\ultimo_plan.md`.
+- Pausar: `habilitar --equipo CASA --modo simulacion --por <nombre>` (la tarea sigue y sólo simula). Quitar: `programar.ps1 -Equipo CASA -Quitar`.
+- Reanudación: si la tarea se interrumpe (apagado, cierre de sesión), la siguiente ejecución completa lo pendiente desde el diario.

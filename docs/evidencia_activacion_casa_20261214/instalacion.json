@@ -1,0 +1,15 @@
+{
+ "herramienta": "mantenimiento_almacenamiento",
+ "commit": "0b33c67804ee08f7357becf031b0934d9a610e10",
+ "rama": "feat/mantenimiento-almacenamiento-automatico-20261214",
+ "instalada_en": "2026-12-14T16:56:04",
+ "python": "C:\\Users\\corte\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+ "archivos_sha256": {
+  "mantenimiento_almacenamiento.py": "52643ea05b5447f7655c5d144f507573bac78c834286fd932d98748570cdd31d",
+  "equipos.json": "d6a2cb4a020354180c679aa572188947b9084af618b6dafd815778acd4ece9d5",
+  "lanzar_periodico.vbs": "55204e799ea1ea5c668aad6e96460589d19275e9276e6c55bf6d1801f203a560",
+  "programar.ps1": "a39818d67994eb2c2c806a31da4e5ecade8eae2cf8b204c7408e15c373349bce"
+ },
+ "fin_de_linea": ".vbs y .ps1 en CRLF; contenido normalizado idéntico al blob del commit",
+ "nota": "Fuera del Motor: no lo modifica ni depende de su .venv. Estado en %LOCALAPPDATA%\\Atlas\\mantenimiento."
+}
