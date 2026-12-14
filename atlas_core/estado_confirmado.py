@@ -911,6 +911,9 @@ class CustodiaEstado:
             if residuo:
                 raise EstadoNoVerificado(f"copia local no coincide con la marca Cloud v{self.version}: {residuo[:5]}")
         if self.publicada is not None:
+            # P1 14/12: primero las bajas ya confirmadas (libera Drive antes
+            # de publicar); lo dado de baja tampoco se vuelve a traer.
+            resumen["retencion_publicada"] = self._aplicar_retencion()
             resumen["traidos_de_publicada"] = self._traer_publicados()
             resumen["publicacion_reintentada"] = self._reintentar_publicacion()
             resumen["reporte_publicado_reparado"] = self._reparar_reporte_publicado()
@@ -1000,7 +1003,15 @@ class CustodiaEstado:
                     # Desktop no debe ver nunca un manifiesto cuyo reporte no
                     # está: si la carpeta no se publica, el manifiesto queda
                     # pendiente y la publicada conserva el anterior (válido).
-                    self._publicar_carpeta_reporte(carpeta_reporte_vigente(datos))
+                    try:
+                        self._publicar_carpeta_reporte(carpeta_reporte_vigente(datos))
+                    except OSError as error:
+                        # P1 14/12: Drive lleno de reportes históricos no
+                        # bloquea el vigente: bajas confirmadas y un reintento.
+                        from atlas_core.retencion_reportes import sin_espacio
+                        if not sin_espacio(error) or not self._retencion_bajo_turno().get("borradas"):
+                            raise
+                        self._publicar_carpeta_reporte(carpeta_reporte_vigente(datos))
                 self._escribir_publicada(rel, datos)
             except Exception as error:  # noqa: BLE001
                 log.warning("Publicación de %s pendiente: %s", rel, error)
@@ -1064,9 +1075,12 @@ class CustodiaEstado:
             return
         try:
             with self._turno_publicada():
+                bajas = self._carpetas_dadas_de_baja()
                 for rel in sorted(rels):
                     if rel.rsplit("/", 1)[0] in self._reportes_publicados:
                         continue  # ya publicado junto con el manifiesto que lo nombra
+                    if rel.rsplit("/", 1)[0] in bajas:
+                        continue  # dado de baja: no se vuelve a publicar
                     origen = self._abs(rel)
                     try:
                         if origen.is_file():
@@ -1091,7 +1105,18 @@ class CustodiaEstado:
     def _traer_publicados(self) -> int:
         """Reportes/respaldos de turnos confirmados en otros equipos (sólo
         llegan a la raíz publicada si su turno confirmó): se traen las
-        carpetas que falten, sin sobrescribir nada."""
+        carpetas que falten, sin sobrescribir nada. Nunca las dadas de baja
+        (registro confirmado o no: ante la duda, no se recupera)."""
+        from atlas_core.retencion_reportes import SUFIJO_BAJA
+        bajas = self._carpetas_dadas_de_baja()
+
+        def omitir(directorio, nombres):
+            try:
+                base = Path(directorio).relative_to(self.publicada).as_posix()
+            except ValueError:
+                return set()
+            return {n for n in nombres if n.endswith(SUFIJO_BAJA) or f"{base}/{n}" in bajas}
+
         traidos = 0
         for carpeta in PUBLICABLES_NO_CUSTODIADOS:
             base = self.publicada / carpeta
@@ -1101,11 +1126,11 @@ class CustodiaEstado:
                 continue
             for entrada in entradas:
                 destino = self.raiz / carpeta / entrada.name
-                if destino.exists() or entrada.name.lower().endswith(".tmp"):
+                if destino.exists() or entrada.name.lower().endswith(".tmp") or f"{carpeta}/{entrada.name}" in bajas:
                     continue
                 try:
                     if entrada.is_dir():
-                        shutil.copytree(entrada, destino)
+                        shutil.copytree(entrada, destino, ignore=omitir)
                     else:
                         destino.parent.mkdir(parents=True, exist_ok=True)
                         shutil.copy2(entrada, destino)
@@ -1113,6 +1138,60 @@ class CustodiaEstado:
                 except OSError as error:
                     log.warning("No se trajo %s desde la raíz publicada: %s", entrada, error)
         return traidos
+
+    # ------------------------------------------- retención de reportes (P1)
+    def _carpetas_dadas_de_baja(self) -> set[str]:
+        try:
+            from atlas_core.retencion_reportes import leer_registro
+            return set(leer_registro(self.raiz)["bajas"])
+        except Exception as error:  # noqa: BLE001
+            log.warning("Registro de bajas de reportes no disponible: %s", error)
+            return set()
+
+    def _registro_bajas_confirmado(self) -> bool:
+        from atlas_core.retencion_reportes import RUTA_REGISTRO, ruta_registro
+        esperado = operacionales(self.manifiesto).get(RUTA_REGISTRO)
+        ruta = ruta_registro(self.raiz)
+        try:
+            return bool(esperado) and ruta.is_file() and sha256_archivo(ruta) == esperado
+        except OSError:
+            return False
+
+    def _protegidas_del_turno(self) -> set[str]:
+        """Carpetas del turno en curso o pendientes de publicar: nunca se borran."""
+        from atlas_core.publicacion_reportes import _CAPTURADAS_EN_PROCESO
+        rels = set(self._reportes_publicados) | {r.rsplit("/", 1)[0] for r in self.publicables}
+        pendiente = _leer_json(self._ruta_publicacion_pendiente, {})
+        rels |= {r.rsplit("/", 1)[0] for r in pendiente} if isinstance(pendiente, dict) else set()
+        return {r.rsplit("/", 1)[-1] for r in rels if r.startswith("reportes/vigentes/")} | \
+            {Path(c).name for c in _CAPTURADAS_EN_PROCESO}
+
+    def _retencion_bajo_turno(self) -> dict:
+        """Con el turno de la publicada ya tomado. Sólo un registro confirmado
+        en Cloud borra; nunca durante una recuperación. Nunca lanza."""
+        try:
+            if (self.publicada is None or self._reversion_incompleta or self._recuperacion
+                    or not self._registro_bajas_confirmado()):
+                return {}
+            from atlas_core.retencion_reportes import aplicar_bajas
+            resumen = aplicar_bajas(self.raiz, self.publicada, excluir=self._protegidas_del_turno())
+            if resumen["borradas"]:
+                log.info("Retención: %d reporte(s) dado(s) de baja en la raíz publicada (%d bytes)",
+                         len(resumen["borradas"]), resumen["bytes"])
+            return resumen
+        except Exception as error:  # noqa: BLE001 - la retención nunca bloquea
+            log.warning("Retención de reportes en la raíz publicada pendiente: %s", error)
+            return {"error": str(error)}
+
+    def _aplicar_retencion(self) -> dict:
+        if self.publicada is None or not self._registro_bajas_confirmado():
+            return {}
+        try:
+            with self._turno_publicada():
+                return self._retencion_bajo_turno()
+        except Exception as error:  # noqa: BLE001
+            log.warning("Retención de reportes en la raíz publicada pendiente: %s", error)
+            return {"error": str(error)}
 
     def _restaurar(self, rel: str, sha: str) -> None:
         datos = self.cliente.descargar(sha)
@@ -1473,6 +1552,12 @@ class CustodiaEstado:
         # El turno confirmó: también se publican sus reportes y respaldos.
         publicables, self.publicables = self.publicables, set()
         self._publicar_no_custodiados(publicables)
+        # P1 14/12: las bajas que este turno registró ya están confirmadas.
+        self.publicables = publicables
+        try:
+            self.resumen["retencion_confirmar"] = self._aplicar_retencion()
+        finally:
+            self.publicables = set()
         self._reportes_publicados = set()
         return {"version": self.version, "confirmados": len(confirmadas), "ajenos_descartados": self.ajenos_descartados}
 

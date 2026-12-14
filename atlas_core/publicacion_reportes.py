@@ -197,7 +197,7 @@ def podar_vigentes(raiz: str | Path, *, conservar: int | None = None) -> dict[st
         if marcador:
             publicadas.append((str(marcador.get("publicado_en", "")), carpeta.name, carpeta, marcador))
     publicadas.sort(reverse=True)
-    conservadas, borradas, retenidas = [], [], []
+    conservadas, borradas, retenidas, a_borrar = [], [], [], []
     for indice, (_fecha, nombre, carpeta, marcador) in enumerate(publicadas):
         if indice < conservar or carpeta.resolve() == actual:
             conservadas.append(nombre)
@@ -208,12 +208,63 @@ def podar_vigentes(raiz: str | Path, *, conservar: int | None = None) -> dict[st
         ):
             retenidas.append(nombre)  # captura aún sin confirmar en Cloud, o ausente del registro
         else:
-            try:
-                shutil.rmtree(carpeta)
-                borradas.append(nombre)
-            except OSError:  # p. ej. un lector la tiene abierta: se reintenta en la próxima publicación
-                retenidas.append(nombre)
-    return {"conservadas": conservadas, "borradas": borradas, "retenidas": retenidas}
+            a_borrar.append((nombre, carpeta, marcador))
+    # P1 14/12: cada baja queda registrada (ruta custodiada, confirmada con el
+    # turno) ANTES de borrar; con turno, el mismo registro anota las
+    # publicaciones antiguas que sólo quedan en la raíz publicada (Drive),
+    # que la custodia borra allí tras confirmar. Sin registro no se borra.
+    from atlas_core import retencion_reportes as retencion
+    publicada = _publicada_del_turno(raiz)
+    retencion_publicada: dict[str, object] = {}
+    try:
+        entradas = {}
+        for nombre, carpeta, marcador in a_borrar:
+            archivos, tamano = retencion.medir(carpeta)
+            entradas[retencion.rel_baja(nombre)] = {"origen": "trabajo", "publicado_en": marcador.get("publicado_en", ""),
+                                                    "archivos": archivos, "bytes": tamano}
+        if publicada is not None:
+            try:  # Drive desmontado o lento: la poda local sigue igual
+                capturadas = {Path(c).name for c in _CAPTURADAS_EN_PROCESO}
+                evaluacion = retencion.evaluar_publicada(raiz, publicada, limite=retencion.LIMITE_POR_TURNO,
+                                                         excluir=capturadas | {n for n, _c, _m in a_borrar})
+                for candidata in evaluacion["candidatas"]:
+                    entradas.setdefault(retencion.rel_baja(candidata["nombre"]), {
+                        "origen": "publicada", "publicado_en": candidata["publicado_en"],
+                        "archivos": candidata["archivos"], "bytes": candidata["bytes"]})
+                retencion_publicada = {"candidatas": len(evaluacion["candidatas"]),
+                                       "bytes": evaluacion["bytes_recuperables"]}
+            except Exception as error:  # noqa: BLE001
+                log.warning("Retención: raíz publicada no evaluada: %s", error)
+                retencion_publicada, publicada = {"error_publicada": str(error)}, None
+        if entradas or publicada is not None:
+            retencion_publicada.update(retencion.registrar_bajas(raiz, entradas, publicada=publicada))
+    except Exception as error:  # noqa: BLE001 - sin registro no se borra nada; nunca impide publicar
+        log.warning("Bajas de reportes no registradas; se conservan: %s", error)
+        retenidas += [nombre for nombre, _c, _m in a_borrar]
+        a_borrar, retencion_publicada = [], {"error": str(error)}
+    for nombre, carpeta, _marcador in a_borrar:
+        try:
+            shutil.rmtree(carpeta)
+            borradas.append(nombre)
+        except OSError:  # p. ej. un lector la tiene abierta: se reintenta en la próxima publicación
+            retenidas.append(nombre)
+    return {"conservadas": conservadas, "borradas": borradas, "retenidas": retenidas,
+            "retencion_publicada": retencion_publicada}
+
+
+def _publicada_del_turno(raiz: Path) -> Path | None:
+    """Raíz publicada de la custodia activa de ``raiz`` (turno con lease
+    vigente, sin recuperación de diarios ajenos en curso), o None."""
+    try:
+        from atlas_core.estado_confirmado import custodia_de_raiz
+        custodia = custodia_de_raiz(raiz)
+    except Exception:  # noqa: BLE001
+        return None
+    if custodia is None or custodia.publicada is None or not getattr(custodia._lease, "vigente", False):
+        return None
+    if custodia._recuperacion or custodia._reversion_incompleta:
+        return None
+    return custodia.publicada
 
 
 def configurar(raiz: str | Path, *, modo: str, conservar: int = CONSERVAR_DEFECTO) -> dict[str, object]:
