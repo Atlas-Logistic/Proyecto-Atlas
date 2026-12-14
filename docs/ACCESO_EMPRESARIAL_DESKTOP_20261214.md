@@ -35,3 +35,15 @@ Con el Desktop empaquetado, dos ejecuciones **independientes**, cerrando cada ve
 **INCOMPLETO:** no se ejecutó el cambio de empresa mediante el menú nativo «Cerrar sesión» ni se verificaron residuos de resultados/cachés después de ese cambio. El arnés existente usa teclas en la ventana en primer plano; no se ejecutó mientras Code trabajaba. La exploración sin foco de la ventana no encontró un menú Win32 accesible con `GetMenu`. No se demostró un defecto de producto. No instalar ni declarar validación integral.
 
 No se consultó ni modificó producción, no se activaron cuentas reales ni se instaló software. El mundo sintético contiene material de prueba y no es evidencia de los datos reales.
+
+## Cambio de empresa mediante el menú nativo (14/12/2026)
+
+Estado: **validado para el escenario sintético descrito**. Code había liberado su reserva, y la persona confirmó que la sesión operativa abierta estaba sin uso. Se reservó la interfaz; se usó exclusivamente el ejecutable sintético y no se cerró ni modificó la sesión operativa.
+
+Desktop empaquetado `9daa0eb`, Motor `2a48d34`, `app.asar` SHA-256 `C4E48B9B0113CBCE735503A838EF83FBB656DE8A3450EDAEFB21560B12C932FA`; dos empresas con ALFAMARCA/910011 y BETAMARCA/920022. Se ejecutó el arnés publicado `scripts/validacion_aislamiento_operacional/cambio_menu.js` con el entorno sintético existente. Salió con código 0; salida en `docs/evidencia_aislamiento_empresarial/salida_menu_20261214.txt`.
+
+La sesión MBT obtuvo de B1 1 revisión y leyó por los canales Desktop la tarjeta y el informe con ALFAMARCA y sin BETAMARCA. Se utilizó el menú nativo **Sesión → Cerrar sesión**, se confirmó el diálogo y se comprobó la desaparición de la sesión local del Motor. La pantalla de acceso abrió Andes: B1 devolvió 2 revisiones; tarjeta e informe contenían BETAMARCA y no ALFAMARCA. La segunda ventana se examinó además en su texto visible, `localStorage` y `sessionStorage`, sin encontrar ALFAMARCA. El arnés terminó cerrando su ventana sintética.
+
+Como comprobación adicional posterior, se leyeron los 47 archivos del perfil Desktop sintético de Andes: ninguno contenía ALFAMARCA, 910011 ni 0000910011 en UTF-8 o UTF-16LE; no hubo archivos ilegibles. Esta búsqueda cubre esos marcadores concretos y ese perfil, no demuestra ausencia de cualquier otro dato ni inspecciona otras ubicaciones o formatos de caché. La prueba de informes verifica el contenido entregado por `cargarLocalRapido`; no acredita la exportación PDF o Excel. La lectura B1 fue directa y sin custodia Cloud.
+
+No se consultó ni modificó producción, ni se activaron cuentas reales, instaló software o cambió código de producto. El alcance no incluye otras empresas, perfiles o navegadores.
