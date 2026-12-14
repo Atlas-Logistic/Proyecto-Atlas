@@ -1,0 +1,3 @@
+viajes 803 803 | solo en a 0 | solo en b 0
+0000370628 484834 | 484835 | cols ['entregas', 'distancia_km', 'duracion_min', 'proveedor_ruta', 'estado_ruta', 'direccion_entrega', 'estado_entrega'] | entregas 2 -> 1 | km - -> 7.4191 | estado CONFIRMADO -> CONFIRMADO
+viajes con diferencias: 1

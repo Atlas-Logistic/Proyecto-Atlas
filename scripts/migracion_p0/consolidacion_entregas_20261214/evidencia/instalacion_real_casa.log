@@ -1,0 +1,13 @@
+﻿[12:59:05] Equipo CASA; base ca8df09 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto 218e3ca / ca8df09 (integracion/normalizacion-direcciones-20261214); tareas: Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[12:59:05] Ultimo ciclo PULL pull_20261214_125807_20272.log: FIN codigo 0 (2026-12-14T12:58:15)
+[12:59:10] Custodia v3623: 1748 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[12:59:10] Tareas pausadas: Atlas PULL PC nuevo - DESHABILITADO
+[12:59:11] Ultimo ciclo PULL pull_20261214_125807_20272.log: FIN codigo 0 (2026-12-14T12:58:15)
+[12:59:16] Custodia v3623: 1748 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[12:59:16] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261214_125916.md
+[12:59:16] Notas locales de COORDINACION.md reaplicadas
+[12:59:17] Motor en 218e3ca
+[12:59:17] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[12:59:17] Motor nuevo: base ca8df09 (normalizacion de direcciones, reintento VERSION 2) + consolidacion de entregas con identidad de catalogo presentes
+[12:59:22] Motor nuevo: custodia v3623 con 0 distintos
+[12:59:23] INSTALADA: Motor 218e3ca verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.
