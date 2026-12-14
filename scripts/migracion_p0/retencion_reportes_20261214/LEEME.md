@@ -53,3 +53,15 @@ En `evidencia/`:
 - **`validar_kit.json`:** mundo sintético, 45/45 comprobaciones, incluido el respaldo verificado de reportes.
 - **`regresion_cee17d7.txt`:** 266 archivos. Da los mismos 41 fallos que la base `218e3ca` y 3986 correctas (+24 nuevas).
 - **`simulacion_real_casa_previa.json`:** lectura de G:. De 165 carpetas, 140 son candidatas: 840 archivos y 1203,9 MB.
+
+## Instalación real en CASA (14/12/2026 13:58:41)
+
+Ver `evidencia/instalacion_real_casa.log` y `evidencia/primer_ciclo_real_casa.txt`.
+
+- El respaldo quedó en D:, verificado: 984 archivos y 1,49 GB.
+- Primeros dos ciclos de retención (15:03 y 15:16):
+  - 12 bajas: 10 sólo en Drive y 2 de la poda local, que liberaron 111,5 MB;
+  - G: pasó de 165 a 155 carpetas;
+  - el vigente quedó publicado;
+  - la custodia quedó en 0 distintos, con el 9145 intacto;
+  - los 42 ciclos del PULL terminaron con código 0.

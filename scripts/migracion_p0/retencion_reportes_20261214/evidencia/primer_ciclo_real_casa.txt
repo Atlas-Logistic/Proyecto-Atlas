@@ -1,0 +1,22 @@
+Primer ciclo real de retencion en CASA (Motor cee17d7, instalado 14/12/2026 13:58:41)
+
+Disparador: accion B1 a las 15:03 (reporte accion_operacional_20261214_180305_305315, ahora vigente en G: con viajes.csv).
+Registro operacion/retencion/bajas_reportes.json: empresa mbt, 6 bajas registradas 18:03:24 UTC
+  - publicada (solo en Drive, limite 5): reporte_desktop_reconciliado_v26_20261211_120827_328710,
+    reporte_desktop_reconciliado_v26_20261211_184814_153823, reporte_desktop_reconciliado_v26_20261211_191814_289136,
+    reporte_mobile_20261211_115930_375922, reporte_mobile_20261211_190336_780519
+  - trabajo (poda local): reporte_desktop_reconciliado_v26_20261214_151215_065725
+Registro confirmado en Cloud: huella local a9d0d9bf... = huella en la marca (v3654).
+G:/reportes/vigentes: 165 -> 160 carpetas (6 bajas + 1 publicacion nueva); 1 485 798 568 -> 1 439 324 620 bytes.
+Espacio liberado por las bajas: 55 821 228 bytes (53,2 MB); sin carpetas .atlas_baja.tmp residuales.
+Raiz de trabajo: conserva vigente + 2 recientes + las 2 retenidas sin marcador (accion_operacional_20261110, reporte_mobile_20261201).
+Custodia v3654: 1753 archivos, 0 distintos; abierto solo 9145, huella 8874c525, permanente.
+PULL desde la instalacion: 35 ciclos, todos FIN codigo 0.
+Respaldo previo: D:\Atlas-archivo\CASA\20261214-135152-reportes-vigentes (984 archivos, 1 485 798 568 bytes, SHA-256 verificado).
+
+Segundo ciclo (15:16, reporte_desktop_reconciliado_v26_20261214_181615_461591, ahora vigente en G: con viajes.csv):
+  +6 bajas (5 publicada + 1 trabajo); acumulado 12 (10 publicada, 2 trabajo), 111 540 972 bytes; ninguna sigue en G:.
+  G:/reportes/vigentes: 160 -> 155 carpetas; 1 439 324 620 -> 1 392 952 681 bytes.
+  Registro confirmado: huella local ac4c44f5... = marca; custodia v3661, 1753 archivos, 0 distintos; 9145 8874c525 permanente.
+  PULL desde la instalacion: 42 ciclos, todos FIN codigo 0.
+Ritmo esperado: 5 carpetas del atraso por publicacion; quedan ~130 candidatas (~26 publicaciones).
