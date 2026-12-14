@@ -1,0 +1,83 @@
+{
+ "momento": "14/12/2026 11:58 (antes) vs 12:14 (despues de la pasada natural de 12:12 con ca8df09)",
+ "guias_cambiadas": {
+  "[MBT] Toledo Guía nro 463990 firmada estadia.pdf::pagina=0001": [
+   {
+    "guia": "463990",
+    "km": "",
+    "estado": "",
+    "dir": "AV CENTRAL 8260",
+    "comuna": "LO ESPEJO",
+    "punto": ","
+   },
+   {
+    "guia": "463990",
+    "km": "29.7775",
+    "estado": "RUTA_CALCULADA",
+    "dir": "AV CENTRAL 8260",
+    "comuna": "LO ESPEJO",
+    "punto": "-33.522351,-70.697333"
+   }
+  ]
+ },
+ "viajes_cambiados": {
+  "5a96c39a-eeb6-549d-a44b-f4680a0b5f4b": [
+   [
+    "REQUIERE_REVISION",
+    ""
+   ],
+   [
+    "CONFIRMADO",
+    "29.7775"
+   ]
+  ]
+ },
+ "tarjetas_antes": [
+  "463990:DESTINO_NO_RESUELTO",
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "tarjetas_despues": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "sin_km": [
+  61,
+  60
+ ],
+ "ledger": [
+  761,
+  761
+ ],
+ "ledger_prefijo_igual": true,
+ "catalogo_igual": true,
+ "reporte": [
+  "reportes/vigentes/accion_operacional_20261214_140801_811429",
+  "reportes/vigentes/reporte_desktop_reconciliado_v26_20261214_151215_065725"
+ ],
+ "custodia": "v3600, 1744 archivos, 0 distintos; PULL FIN 0"
+}
