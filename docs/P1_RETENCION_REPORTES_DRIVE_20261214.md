@@ -68,7 +68,7 @@ Compatibilidad con un Motor anterior (OFICINA sin actualizar):
 - `publicacion_reportes.py` (CLI): `--simular-retencion [--raiz-publicada] [--detalle]`.
   - Es de sólo lectura.
   - Sin `--raiz-publicada` usa la configurada. Si el valor indicado fue redirigido a la raíz de trabajo (`redirigir_proceso`), se reconoce y se usa la publicada configurada.
-- `tests/test_retencion_reportes_drive.py` (19 pruebas): dos equipos aislados (CASA/OFICINA), Cloud simulado y Drive replicado a mano.
+- `tests/test_retencion_reportes_drive.py` (20 pruebas): dos equipos aislados (CASA/OFICINA), Cloud simulado y Drive replicado a mano.
   - Atraso.
   - Antigüedad mínima.
   - Sin registro no se borra.
@@ -83,6 +83,7 @@ Compatibilidad con un Motor anterior (OFICINA sin actualizar):
   - Alternancia CASA/OFICINA.
   - Concurrencia por lease.
   - Drive sin espacio.
+  - Drive ilegible: la poda local sigue registrada.
   - Compactación.
   - Multiempresa.
   - Rutas inválidas.
@@ -121,7 +122,7 @@ Fuera del alcance: los 48 snapshots históricos de primer nivel `G:/reportes/<ca
 
 ## Validación
 
-- Pruebas nuevas: 19/19.
+- Pruebas nuevas: 20/20.
 - Pruebas base de publicación y custodia (`test_p0_informe_publicado`, `test_publicacion_reportes_p0`, `test_raiz_trabajo_aislada`, `test_estado_confirmado`): 42/42.
 - Regresión amplia (selección de 266 archivos; excluidos los que instalan paddle):
   - base 218e3ca: 41 fallos, 3962 correctas;
