@@ -303,6 +303,8 @@ def _nombre_normalizado(ruta: Path, sha: str, angulo: int) -> str:
 
 # ---------------------------------------------------------------- decisión
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('imagen.orientacion')
 def normalizar_orientacion(
     ruta: Path, leer_bloques: Callable[[Path], list], *,
     directorio_persistencia: str | Path | None = None,

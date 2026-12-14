@@ -967,6 +967,8 @@ def _registrar_diagnostico_reconciliacion(
         pass
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('revalidacion.reconciliacion_focal')
 def reconciliar_estado_derivado(
     *, raiz_atlas: str | Path, reloj=lambda: datetime.now(timezone.utc),
     proveedor_rutas=None, proveedor_rutas_fallback=None,

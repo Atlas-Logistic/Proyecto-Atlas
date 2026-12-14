@@ -160,6 +160,8 @@ def _ruta_relativa_segura(raiz: Path, ruta: str | Path) -> Path | None:
         return None
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('persistencia.estado_operacion')
 def escribir_estado_operacion(
     *,
     reporte_vigente: str | Path,

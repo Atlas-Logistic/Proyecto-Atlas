@@ -18,6 +18,8 @@ OCR, y siempre deja un log visible de cuál se usó.
 """
 from __future__ import annotations
 
+import collections
+import hashlib
 import json
 import contextlib
 import logging
@@ -27,6 +29,7 @@ import re
 import subprocess
 import sys
 import threading
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
@@ -60,6 +63,45 @@ TIMEOUT_COMANDO_EASYOCR_SEG = 180
 ESPERA_CIERRE_WORKER_SEG = 5
 # Cola del stderr del worker que se conserva para diagnóstico.
 MAX_STDERR_CONSERVADO = 64 * 1024
+
+# P0 14/12 (ingreso manual 493609): dentro de UN ingreso manual la
+# recuperación focal de material crea otro proveedor RapidOCR y relee la
+# imagen completa que el ingreso acababa de leer (mismo intérprete, mismo
+# worker, mismos bytes). La respuesta del worker se reutiliza sólo si
+# coinciden intérprete, operación, parámetros y SHA-256 del contenido del
+# archivo; se guarda la línea JSON tal cual y se vuelve a decodificar, así
+# que cada llamador recibe objetos nuevos, idénticos a una lectura fresca.
+# Sólo dentro de :func:`reutilizar_resultados_ocr` (desktop_operacion la
+# abre durante 'ingresar'); al salir la memoria se vacía.
+MAXIMO_RESULTADOS_OCR_REUTILIZABLES = 16
+_resultados_reutilizables: "collections.OrderedDict[tuple, str]" = collections.OrderedDict()
+_cerrojo_resultados = threading.Lock()
+_reutilizacion_activa = 0
+
+
+@contextlib.contextmanager
+def reutilizar_resultados_ocr():
+    global _reutilizacion_activa
+    with _cerrojo_resultados:
+        _reutilizacion_activa += 1
+    try:
+        yield
+    finally:
+        with _cerrojo_resultados:
+            _reutilizacion_activa -= 1
+            if not _reutilizacion_activa:
+                _resultados_reutilizables.clear()
+
+
+def _clave_resultado_reutilizable(ruta_python: Path, kwargs: dict) -> tuple | None:
+    if not _reutilizacion_activa or "ruta" not in kwargs:
+        return None
+    try:
+        contenido = Path(str(kwargs["ruta"])).read_bytes()
+    except OSError:
+        return None
+    parametros = json.dumps({k: v for k, v in kwargs.items() if k != "ruta"}, sort_keys=True)
+    return (str(ruta_python), str(RUTA_WORKER_RAPIDOCR), parametros, hashlib.sha256(contenido).hexdigest())
 
 
 class ProveedorOCRNoDisponible(RuntimeError):
@@ -575,6 +617,7 @@ class RapidOCRProvider:
         """Traza en memoria; el Motor no la persiste ni la usa para decidir."""
         return tuple(self._cache_bloques or ())
 
+    @_en_etapa('ocr.inicializacion')
     def _asegurar_proceso(self) -> subprocess.Popen:
         if self._proceso is not None and self._proceso.poll() is None:
             return self._proceso
@@ -617,7 +660,14 @@ class RapidOCRProvider:
             f"El worker de RapidOCR terminó {momento} (código {codigo}): {_resumen_error_worker(detalle)}", detalle
         )
 
+    @_en_etapa('ocr.lectura')
     def _comando(self, **kwargs: Any) -> Any:
+        clave = _clave_resultado_reutilizable(self._ruta_python, kwargs)
+        if clave is not None:
+            with _cerrojo_resultados:
+                previa = _resultados_reutilizables.get(clave)
+            if previa is not None:
+                return json.loads(previa)["resultado"]
         proceso = self._asegurar_proceso()
         try:
             proceso.stdin.write(json.dumps(kwargs) + "\n")
@@ -637,6 +687,11 @@ class RapidOCRProvider:
         respuesta = json.loads(linea)
         if not respuesta.get("ok"):
             raise RuntimeError(f"Error de RapidOCR procesando {kwargs.get('ruta')}: {respuesta.get('error')}")
+        if clave is not None:
+            with _cerrojo_resultados:
+                _resultados_reutilizables[clave] = linea
+                while len(_resultados_reutilizables) > MAXIMO_RESULTADOS_OCR_REUTILIZABLES:
+                    _resultados_reutilizables.popitem(last=False)
         return respuesta["resultado"]
 
     def _bloques_adaptados(self, ruta_imagen: str | Path) -> list[BloqueRapidOCR]:

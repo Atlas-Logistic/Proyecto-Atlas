@@ -532,6 +532,8 @@ class ErrorEntradaDocumento(ValueError):
     ERROR con su identificador -- nunca desaparece del lote en silencio."""
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('imagen.preparacion')
 def _preparar_entradas_ocr(
     *, raiz: Path, archivos: list[Path], ruta_csv: Path,
     paginas_pdf: dict[str, PaginaPdfRasterizada] | None = None,
@@ -2400,6 +2402,7 @@ def _reconciliar_patentes_por_asignacion(
     }
 
 
+@_en_etapa('extraccion.documental')
 def procesar_archivo(
     ruta: Path,
     lector_ocr: object = None,

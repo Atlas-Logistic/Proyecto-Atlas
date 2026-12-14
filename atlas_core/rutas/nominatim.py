@@ -63,6 +63,8 @@ class RespuestaHTTP:
 TransporteHTTP = Callable[[Request, float], RespuestaHTTP]
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('geo.nominatim')
 def _transporte_urllib(solicitud: Request, timeout: float) -> RespuestaHTTP:
     with urlopen(solicitud, timeout=timeout) as respuesta:  # nosec: B310 - URL fija del adaptador
         return RespuestaHTTP(respuesta.status, respuesta.read())
