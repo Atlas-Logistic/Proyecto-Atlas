@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][int]$Puerto, [string]$Confirmo,
+﻿param([Parameter(Mandatory=$true)][int]$Puerto, [string]$Confirmo,
       [string]$Envio='f43c4caf-9e40-4a4d-822f-48368c4b024e', [string]$Transporte='0000376322', [string]$Guia='493585')
 # P0 14/12/2026: recuperación de la guía Mobile 493585 por el canal OFICIAL de Revisión del Desktop REAL (botón
 # «Confirmar viaje» de la tarjeta del envío) tras instalar Motor 2df493c. Ejecutor: agente Claude Code.
@@ -71,7 +71,7 @@ try {
   t.querySelector('.mobile-confirmar').click();
   const s=t.querySelector('.revision-resultado');
   for(let k=0;k<1200&&!(s.textContent||'').trim();k++) await new Promise(r=>setTimeout(r,250));
-  return {ok:(s.textContent||'').trim()==='Asociación confirmada.', resultado:(s.textContent||'').trim()};
+  return {ok:/^Asociaci.n confirmada\.$/.test((s.textContent||'').trim()), resultado:(s.textContent||'').trim()};
 })()
 "@
   $r=Eval $expr
