@@ -49,7 +49,7 @@ import time
 import zipfile
 from pathlib import Path
 
-VERSION = 2
+VERSION = 3
 DIA = 86400
 ELIMINAR, RETIRAR_WORKTREE, ARCHIVAR, CONSERVAR, INFORMATIVO = (
     "ELIMINAR", "RETIRAR_WORKTREE", "ARCHIVAR_Y_RETIRAR", "CONSERVAR", "INFORMATIVO")
@@ -225,6 +225,9 @@ def contexto(equipo: str, config_extra: dict | None = None) -> dict:
         "conservar_respaldos_kit": 3,
         "conservar_vigentes": 6,
         "minutos_quietud_cierre": MINUTOS_QUIETUD_CIERRE,
+        # Sólo las carpetas de pruebas liberadas por estos agentes se limpian sin su intervención; las de otro
+        # agente (Codex reutiliza sus entornos) o sin reserva se conservan íntegras: las cierra su dueño.
+        "agentes_limpieza_automatica": ["Claude Code"],
         "limite_periodico": LIMITE_PERIODICO,
         "mantenimiento": str(local / "Atlas" / "mantenimiento"),
         "discos_simulados": [],
@@ -283,6 +286,25 @@ def disco_archivo(c: dict) -> dict | None:
 
 
 # ---------------------------------------------------------------------------------------------- protecciones
+def agente_de(e: str) -> str:
+    """«14/12/2026 Claude Code: …» o con hora «14/12/2026 13:05 Claude Code: …»."""
+    m = re.match(r"\d{2}/\d{2}/\d{4}(?:\s+\d{1,2}:\d{2})?[^:]*?\b(Claude Code|Codex)\b", e)
+    return m.group(1) if m else ""
+
+
+def menciones_ajenas(c: dict) -> str:
+    """Texto (minúsculas, «/») de las entradas de COORDINACION.md de agentes sin limpieza automática."""
+    texto = leer_texto(Path(c["coordinacion"]))
+    partes = [e for e in re.split(r"(?m)^(?=\d{2}/\d{2}/\d{4} )", texto)
+              if agente_de(e) not in c.get("agentes_limpieza_automatica", [])]
+    return "\n".join(partes).lower().replace("\\", "/")
+
+
+def mencionada(ruta, texto: str) -> bool:
+    clave = str(ruta).lower().replace("\\", "/").rstrip("/")
+    return bool(re.search(re.escape(clave) + r"(?![\w.-])", texto))
+
+
 _PALABRAS_COMUNES = {"RESERVA", "CLAUDE", "CODE", "CODEX", "CASA", "OFICINA", "MOTOR", "DESKTOP", "LIBERADA",
                      "LIBERADO", "INSTALADO", "INSTALAR", "ENCARGO", "JAVIER", "SOLO", "LECTURA", "CLOUD", "MOBILE"}
 
@@ -313,10 +335,7 @@ def reservas(c: dict) -> dict[str, dict]:
     def abre(e: str) -> bool:
         return bool(re.search(r"\breservas?\b", limpio(e)[:300], re.I))
 
-    def agente(e: str) -> str:
-        # «14/12/2026 Claude Code: …» o con hora «14/12/2026 13:05 Claude Code: …»
-        m = re.match(r"\d{2}/\d{2}/\d{4}(?:\s+\d{1,2}:\d{2})?[^:]*?\b(Claude Code|Codex)\b", e)
-        return m.group(1) if m else ""
+    agente = agente_de
 
     def titulo(e: str) -> set[str]:
         cabeza = limpio(e)[:160]
@@ -643,6 +662,15 @@ def plan_pruebas(pl: Plan, wts: dict, procesos: list[str], conocidos: dict, cach
         if SUFIJO_RETIRO in carpeta.name:
             pl.agregar(carpeta, "RETIRO_INTERRUMPIDO", ELIMINAR, "apartada para retiro por una ejecución interrumpida")
             continue
+        if not r:
+            pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR,
+                       "sin reserva registrada en COORDINACION.md: dueño desconocido, no se limpia sola")
+            continue
+        if r.get("agente") not in c["agentes_limpieza_automatica"]:
+            pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR,
+                       f"entorno de {r.get('agente') or 'agente no identificado'}: se conserva íntegro; "
+                       "sólo su agente lo limpia (cerrar-trabajo --agente)", reserva=r["extracto"])
+            continue
         if carpeta_vacia(carpeta):
             edad = (ahora - carpeta.stat().st_mtime) / DIA
             if edad >= c["dias_actividad_prueba"]:
@@ -737,6 +765,7 @@ def clasificar(pl, raiz_prueba, carpeta, wts, cache_remoto, conocidos, cache, ed
 
 def plan_temporales(pl: Plan, procesos):
     c = pl.c
+    ajenas = menciones_ajenas(c)
     for base in map(Path, c["temporales"]):
         if not base.is_dir():
             continue
@@ -757,6 +786,8 @@ def plan_temporales(pl: Plan, procesos):
             edad = (c["ahora"] - max(m["reciente"] or 0, propia)) / DIA
             if any(norm(h) in p for p in procesos):
                 pl.agregar(h, "TEMPORAL", CONSERVAR, "en uso por un proceso", medida=m)
+            elif mencionada(h, ajenas):
+                pl.agregar(h, "TEMPORAL", CONSERVAR, "citada por otro agente en COORDINACION.md: se conserva", medida=m)
             elif edad < c["dias_temporal"]:
                 pl.agregar(h, "TEMPORAL", CONSERVAR, f"modificado hace {edad:.1f} días (< {c['dias_temporal']})", medida=m)
             else:

@@ -204,7 +204,9 @@ def test_plan_clasifica_y_protege(mundo):
     assert accion(plan, lib) == ma.ARCHIVAR  # archivos sueltos (notas.md)
     assert accion(plan, m["pruebas"] / "activa-20261201") == ma.CONSERVAR
     assert accion(plan, m["pruebas"] / "reciente-20261211") == ma.CONSERVAR
-    assert accion(plan, m["pruebas"] / "sin-reserva" / "pt") == ma.ELIMINAR
+    # sin reserva registrada: dueño desconocido, se conserva entera (v3)
+    assert accion(plan, m["pruebas"] / "sin-reserva") == ma.CONSERVAR
+    assert accion(plan, m["pruebas"] / "sin-reserva" / "pt") is None
     tmp = m["b"] / "TEMP"
     assert accion(plan, tmp / "pytest-of-x") == ma.ELIMINAR
     assert accion(plan, tmp / "pip-unpack-123") == ma.ELIMINAR
@@ -621,9 +623,15 @@ def test_cerrar_trabajo_reglas(mundo):
     (m["pruebas"] / "vacia-vieja").mkdir()
     os.utime(m["pruebas"] / "vacia-vieja", (VIEJO, VIEJO))
     (m["pruebas"] / "vacia-nueva").mkdir()
+    (m["pruebas"] / "vacia-sin-dueno").mkdir()
+    os.utime(m["pruebas"] / "vacia-sin-dueno", (VIEJO, VIEJO))
+    with open(m["b"] / "COORDINACION.md", "a", encoding="utf-8") as f:
+        f.write("12/12/2026 Claude Code: reserva V C:/Atlas/pruebas/vacia-vieja y C:/Atlas/pruebas/vacia-nueva\n"
+                "12/12/2026 Claude Code: reserva V LIBERADA C:/Atlas/pruebas/vacia-vieja C:/Atlas/pruebas/vacia-nueva\n")
     general = ma.construir_plan(c)
     assert accion(general, m["pruebas"] / "vacia-vieja") == ma.ELIMINAR
     assert accion(general, m["pruebas"] / "vacia-nueva") is None
+    assert accion(general, m["pruebas"] / "vacia-sin-dueno") == ma.CONSERVAR
     escribir(lib / "evidencia" / "ultimo.txt", "recién escrito")
     rc = ma.construir_plan_cierre(contexto_de(m), lib, "Claude Code")
     assert any("trabajo aún en curso" in x for x in rc["rechazos"])
@@ -652,3 +660,41 @@ def test_cli_periodico_y_estado(mundo, tmp_path, capsys):
     assert ma.main(["estado", "--equipo", "CASA", "--config", str(cfg)]) == 0
     estado = json.loads(capsys.readouterr().out)
     assert estado["habilitacion"]["modo"] == "simulacion" and estado["pendientes"] == []
+
+
+def test_entornos_de_codex_y_sin_dueno_se_conservan_integros(mundo):
+    m = mundo
+    remoto = m["b"] / "remoto.git"
+    cx = m["pruebas"] / "codex-liberada-20261201"
+    sh("worktree", "add", "--detach", str(cx / "motor"), "main", cwd=m["repo"])  # limpio y en remoto
+    mundo_sintetico(cx / "mundo", remoto)
+    escribir(cx / "pt" / "x.txt", "x")
+    escribir(cx / "copia" / "datos_privados" / "x.json", "privado")
+    escribir(m["b"] / "T" / "entorno-codex" / "a.txt", "reutilizable")
+    escribir(m["b"] / "T" / "huerfano" / "a.txt", "viejo")
+    t_sint = str(m["b"] / "T").replace("\\", "/")  # COORDINACION escribe rutas con «/» o «\\»
+    with open(m["b"] / "COORDINACION.md", "a", encoding="utf-8") as f:
+        f.write(f"12/12/2026 Codex: reserva W C:/Atlas/pruebas/codex-liberada-20261201 usa {t_sint.upper()}/entorno-codex\n"
+                "12/12/2026 13:00 Codex: reserva W LIBERADA C:/Atlas/pruebas/codex-liberada-20261201\n"
+                f"12/12/2026 Claude Code: nota sobre {t_sint}/huerfano\n")
+    t = m["config"]["temporales"][0]
+    for p in (cx, Path(t) / "entorno-codex", Path(t) / "huerfano"):
+        envejecer(p)
+    c = ma.contexto("CASA", {**m["config"], "temporales": [str(m["b"] / "T")] + m["config"]["temporales"][1:]})
+    plan = ma.construir_plan(c)
+    e = por_ruta(plan)[cx.resolve()]
+    assert e["accion"] == ma.CONSERVAR and "entorno de Codex" in e["motivo"]
+    assert not [x for x in plan["elementos"] if ma.dentro(x["ruta"], cx) and x["accion"] in ma.EJECUTABLES]
+    assert accion(plan, m["b"] / "T" / "entorno-codex") == ma.CONSERVAR
+    assert accion(plan, m["b"] / "T" / "huerfano") == ma.ELIMINAR  # citada sólo por Claude Code
+    antes = huella_arbol(cx / "mundo")
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    r = ma.periodico(c, True, m["b"] / "informe")
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+    assert (cx / "motor" / "a.txt").exists() and (cx / "pt").exists() and (cx / "copia").exists()
+    assert huella_arbol(cx / "mundo") == antes and (m["b"] / "T" / "entorno-codex").exists()
+    assert (m["pruebas"] / "sin-reserva" / "pt").exists() and not (m["b"] / "T" / "huerfano").exists()
+    # Codex sí puede cerrar su propio trabajo
+    cierre = ma.construir_plan_cierre(ma.contexto("CASA", m["config"]), cx, "Codex")
+    assert not cierre["rechazos"] and accion(cierre, cx / "mundo") == ma.ELIMINAR
+    assert accion(cierre, cx / "motor") == ma.RETIRAR_WORKTREE
