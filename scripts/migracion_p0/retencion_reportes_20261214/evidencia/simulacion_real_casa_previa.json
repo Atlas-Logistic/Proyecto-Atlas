@@ -1,0 +1,896 @@
+{
+  "raiz_trabajo": "C:\\T\\ret_sim\\Atlas",
+  "raiz_publicada": "G:\\Mi unidad\\Atlas",
+  "modo": "rotativo",
+  "conservar": 3,
+  "carpetas_publicadas": 165,
+  "candidatas": 140,
+  "archivos_recuperables": 840,
+  "bytes_recuperables": 1262359227,
+  "mb_recuperables": 1203.9,
+  "bajas_registradas_pendientes_en_publicada": 0,
+  "protegidas": {
+    "sin_marcador": 2,
+    "vigente_o_en_publicacion": 1,
+    "recientes": 2,
+    "antiguedad_minima": 20
+  },
+  "turnos_estimados": 14,
+  "detalle_candidatas": [
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261211_191814_289136",
+      "publicado_en": "2026-12-11T19:19:22.375674+00:00",
+      "archivos": 6,
+      "bytes": 9310803
+    },
+    {
+      "nombre": "reporte_mobile_20261211_190336_780519",
+      "publicado_en": "2026-12-11T19:03:58.187682+00:00",
+      "archivos": 6,
+      "bytes": 9307396
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261211_184814_153823",
+      "publicado_en": "2026-12-11T18:51:21.027681+00:00",
+      "archivos": 6,
+      "bytes": 9301647
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261211_120827_328710",
+      "publicado_en": "2026-12-11T12:10:30.079032+00:00",
+      "archivos": 6,
+      "bytes": 9281663
+    },
+    {
+      "nombre": "reporte_mobile_20261211_115930_375922",
+      "publicado_en": "2026-12-11T12:00:32.015368+00:00",
+      "archivos": 6,
+      "bytes": 9280887
+    },
+    {
+      "nombre": "accion_operacional_20261210_221340_387021",
+      "publicado_en": "2026-12-10T22:13:44.392142+00:00",
+      "archivos": 6,
+      "bytes": 9274924
+    },
+    {
+      "nombre": "accion_operacional_20261210_221119_547836",
+      "publicado_en": "2026-12-10T22:11:23.561313+00:00",
+      "archivos": 6,
+      "bytes": 9274938
+    },
+    {
+      "nombre": "accion_operacional_20261210_220958_906831",
+      "publicado_en": "2026-12-10T22:10:02.993866+00:00",
+      "archivos": 6,
+      "bytes": 9274959
+    },
+    {
+      "nombre": "accion_operacional_20261210_220746_483659",
+      "publicado_en": "2026-12-10T22:07:50.628651+00:00",
+      "archivos": 6,
+      "bytes": 9274903
+    },
+    {
+      "nombre": "reporte_mobile_20261210_211734_932343",
+      "publicado_en": "2026-12-10T21:18:56.198417+00:00",
+      "archivos": 6,
+      "bytes": 9275032
+    },
+    {
+      "nombre": "accion_operacional_20261210_210635_904829",
+      "publicado_en": "2026-12-10T21:06:40.234943+00:00",
+      "archivos": 6,
+      "bytes": 9267333
+    },
+    {
+      "nombre": "accion_operacional_20261210_204926_563668",
+      "publicado_en": "2026-12-10T20:49:30.546895+00:00",
+      "archivos": 6,
+      "bytes": 9267324
+    },
+    {
+      "nombre": "accion_operacional_20261210_204549_594540",
+      "publicado_en": "2026-12-10T20:45:53.656313+00:00",
+      "archivos": 6,
+      "bytes": 9267428
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261210_181032_688324",
+      "publicado_en": "2026-12-10T18:11:30.478958+00:00",
+      "archivos": 6,
+      "bytes": 9267297
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261210_175847_765932",
+      "publicado_en": "2026-12-10T17:59:47.908047+00:00",
+      "archivos": 6,
+      "bytes": 9266793
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261210_175334_980285",
+      "publicado_en": "2026-12-10T17:56:33.888542+00:00",
+      "archivos": 6,
+      "bytes": 9266289
+    },
+    {
+      "nombre": "reporte_mobile_20261210_142129_464704",
+      "publicado_en": "2026-12-10T14:24:16.555339+00:00",
+      "archivos": 6,
+      "bytes": 9233141
+    },
+    {
+      "nombre": "accion_operacional_20261209_181649_841035",
+      "publicado_en": "2026-12-09T18:16:54.220911+00:00",
+      "archivos": 6,
+      "bytes": 9184819
+    },
+    {
+      "nombre": "reporte_mobile_20261209_180336_104141",
+      "publicado_en": "2026-12-09T18:04:20.703980+00:00",
+      "archivos": 6,
+      "bytes": 9184613
+    },
+    {
+      "nombre": "reporte_mobile_20261209_155139_344757",
+      "publicado_en": "2026-12-09T15:52:27.523690+00:00",
+      "archivos": 6,
+      "bytes": 9178519
+    },
+    {
+      "nombre": "reporte_mobile_20261209_153140_497044",
+      "publicado_en": "2026-12-09T15:32:21.947788+00:00",
+      "archivos": 6,
+      "bytes": 9172455
+    },
+    {
+      "nombre": "reporte_mobile_20261209_150139_042548",
+      "publicado_en": "2026-12-09T15:02:41.409194+00:00",
+      "archivos": 6,
+      "bytes": 9165617
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261209_145742_781756",
+      "publicado_en": "2026-12-09T14:58:37.811165+00:00",
+      "archivos": 6,
+      "bytes": 9157990
+    },
+    {
+      "nombre": "reporte_mobile_20261209_142538_194322",
+      "publicado_en": "2026-12-09T14:26:22.407123+00:00",
+      "archivos": 6,
+      "bytes": 9151586
+    },
+    {
+      "nombre": "accion_operacional_20261209_120644_873520",
+      "publicado_en": "2026-12-09T12:06:48.955067+00:00",
+      "archivos": 6,
+      "bytes": 9145522
+    },
+    {
+      "nombre": "accion_operacional_20261207_213246_922267",
+      "publicado_en": "2026-12-07T21:32:50.788822+00:00",
+      "archivos": 6,
+      "bytes": 9145413
+    },
+    {
+      "nombre": "accion_operacional_20261207_195934_309058",
+      "publicado_en": "2026-12-07T19:59:38.975853+00:00",
+      "archivos": 6,
+      "bytes": 9145294
+    },
+    {
+      "nombre": "accion_operacional_20261207_195701_576918",
+      "publicado_en": "2026-12-07T19:57:05.532189+00:00",
+      "archivos": 6,
+      "bytes": 9145245
+    },
+    {
+      "nombre": "accion_operacional_20261207_195439_812809",
+      "publicado_en": "2026-12-07T19:54:58.424312+00:00",
+      "archivos": 6,
+      "bytes": 9145108
+    },
+    {
+      "nombre": "mantenimiento_tecnico_20261207_195400_410325",
+      "publicado_en": "2026-12-07T19:54:39.369017+00:00",
+      "archivos": 6,
+      "bytes": 9145108
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261207_194817_735720",
+      "publicado_en": "2026-12-07T19:49:30.827797+00:00",
+      "archivos": 6,
+      "bytes": 9144954
+    },
+    {
+      "nombre": "reporte_mobile_20261207_184517_644614",
+      "publicado_en": "2026-12-07T18:45:46.936250+00:00",
+      "archivos": 6,
+      "bytes": 9139327
+    },
+    {
+      "nombre": "accion_operacional_20261207_184259_332385",
+      "publicado_en": "2026-12-07T18:43:03.832459+00:00",
+      "archivos": 6,
+      "bytes": 9133162
+    },
+    {
+      "nombre": "accion_operacional_20261207_183804_375062",
+      "publicado_en": "2026-12-07T18:38:24.906286+00:00",
+      "archivos": 6,
+      "bytes": 9132978
+    },
+    {
+      "nombre": "reporte_mobile_20261207_180842_549967",
+      "publicado_en": "2026-12-07T18:09:53.843426+00:00",
+      "archivos": 6,
+      "bytes": 9133425
+    },
+    {
+      "nombre": "reporte_mobile_20261207_180554_047874",
+      "publicado_en": "2026-12-07T18:06:56.298284+00:00",
+      "archivos": 6,
+      "bytes": 9127757
+    },
+    {
+      "nombre": "reporte_mobile_20261207_180250_266341",
+      "publicado_en": "2026-12-07T18:03:45.656862+00:00",
+      "archivos": 6,
+      "bytes": 9122362
+    },
+    {
+      "nombre": "accion_operacional_20261207_173512_452323",
+      "publicado_en": "2026-12-07T17:35:33.330083+00:00",
+      "archivos": 6,
+      "bytes": 9116367
+    },
+    {
+      "nombre": "accion_operacional_20261207_165426_464516",
+      "publicado_en": "2026-12-07T16:54:46.197887+00:00",
+      "archivos": 6,
+      "bytes": 9116300
+    },
+    {
+      "nombre": "reporte_mobile_20261207_164948_641301",
+      "publicado_en": "2026-12-07T16:50:44.827711+00:00",
+      "archivos": 6,
+      "bytes": 9116311
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261207_163237_546296",
+      "publicado_en": "2026-12-07T16:33:37.798030+00:00",
+      "archivos": 6,
+      "bytes": 9110222
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261207_162726_531746",
+      "publicado_en": "2026-12-07T16:29:54.516681+00:00",
+      "archivos": 6,
+      "bytes": 9109718
+    },
+    {
+      "nombre": "accion_operacional_20261207_124849_309228",
+      "publicado_en": "2026-12-07T12:48:53.418047+00:00",
+      "archivos": 6,
+      "bytes": 9103794
+    },
+    {
+      "nombre": "reporte_mobile_20261207_122548_139076",
+      "publicado_en": "2026-12-07T12:26:37.188722+00:00",
+      "archivos": 6,
+      "bytes": 9103643
+    },
+    {
+      "nombre": "reporte_mobile_20261207_121954_077408",
+      "publicado_en": "2026-12-07T12:20:26.383444+00:00",
+      "archivos": 6,
+      "bytes": 9097464
+    },
+    {
+      "nombre": "reporte_mobile_20261207_120522_110220",
+      "publicado_en": "2026-12-07T12:06:12.433417+00:00",
+      "archivos": 6,
+      "bytes": 9091531
+    },
+    {
+      "nombre": "reporte_mobile_20261207_115547_285487",
+      "publicado_en": "2026-12-07T11:56:30.192159+00:00",
+      "archivos": 6,
+      "bytes": 9084619
+    },
+    {
+      "nombre": "accion_operacional_20261204_203643_900154",
+      "publicado_en": "2026-12-04T20:37:07.531808+00:00",
+      "archivos": 6,
+      "bytes": 9079067
+    },
+    {
+      "nombre": "reporte_mobile_20261204_192158_016520",
+      "publicado_en": "2026-12-04T19:22:55.077861+00:00",
+      "archivos": 6,
+      "bytes": 9078968
+    },
+    {
+      "nombre": "reporte_mobile_20261204_190409_657326",
+      "publicado_en": "2026-12-04T19:04:36.613011+00:00",
+      "archivos": 6,
+      "bytes": 9072822
+    },
+    {
+      "nombre": "accion_operacional_20261204_171806_653780",
+      "publicado_en": "2026-12-04T17:18:10.814183+00:00",
+      "archivos": 6,
+      "bytes": 9067569
+    },
+    {
+      "nombre": "reporte_mobile_20261204_171208_243246",
+      "publicado_en": "2026-12-04T17:13:05.888251+00:00",
+      "archivos": 6,
+      "bytes": 9067419
+    },
+    {
+      "nombre": "accion_operacional_20261204_121717_454389",
+      "publicado_en": "2026-12-04T12:17:21.737870+00:00",
+      "archivos": 6,
+      "bytes": 9061187
+    },
+    {
+      "nombre": "reporte_instalacion_rut_20261204_085903",
+      "publicado_en": "2026-12-04T11:59:24.470245+00:00",
+      "archivos": 6,
+      "bytes": 9061023
+    },
+    {
+      "nombre": "accion_operacional_20261204_111023_828897",
+      "publicado_en": "2026-12-04T11:10:48.483756+00:00",
+      "archivos": 6,
+      "bytes": 9061747
+    },
+    {
+      "nombre": "accion_operacional_20261204_110537_048027",
+      "publicado_en": "2026-12-04T11:06:01.966842+00:00",
+      "archivos": 6,
+      "bytes": 9061766
+    },
+    {
+      "nombre": "reporte_mobile_20261204_103052_547330",
+      "publicado_en": "2026-12-04T10:32:07.500744+00:00",
+      "archivos": 6,
+      "bytes": 9061718
+    },
+    {
+      "nombre": "accion_operacional_20261203_202728_987193",
+      "publicado_en": "2026-12-03T20:28:19.747752+00:00",
+      "archivos": 6,
+      "bytes": 9055282
+    },
+    {
+      "nombre": "accion_operacional_20261203_190016_018393",
+      "publicado_en": "2026-12-03T19:01:02.728106+00:00",
+      "archivos": 6,
+      "bytes": 9055292
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261203_185448_008902",
+      "publicado_en": "2026-12-03T18:57:55.324594+00:00",
+      "archivos": 6,
+      "bytes": 9055228
+    },
+    {
+      "nombre": "accion_operacional_20261203_185219_292112",
+      "publicado_en": "2026-12-03T18:53:08.539474+00:00",
+      "archivos": 6,
+      "bytes": 9054276
+    },
+    {
+      "nombre": "reporte_mobile_20261203_184554_848529",
+      "publicado_en": "2026-12-03T18:47:25.282395+00:00",
+      "archivos": 6,
+      "bytes": 9054081
+    },
+    {
+      "nombre": "reporte_mobile_20261203_134815_749343",
+      "publicado_en": "2026-12-03T13:50:15.280798+00:00",
+      "archivos": 6,
+      "bytes": 9048835
+    },
+    {
+      "nombre": "accion_operacional_20261203_131420_606483",
+      "publicado_en": "2026-12-03T13:14:54.893882+00:00",
+      "archivos": 6,
+      "bytes": 9013516
+    },
+    {
+      "nombre": "reporte_mobile_20261203_125222_801634",
+      "publicado_en": "2026-12-03T12:53:52.308493+00:00",
+      "archivos": 6,
+      "bytes": 9013382
+    },
+    {
+      "nombre": "accion_operacional_20261202_182150_657165",
+      "publicado_en": "2026-12-02T18:22:37.642076+00:00",
+      "archivos": 6,
+      "bytes": 9007606
+    },
+    {
+      "nombre": "reporte_desktop_20261202_150912_b76d2745",
+      "publicado_en": "2026-12-02T18:13:32.738439+00:00",
+      "archivos": 6,
+      "bytes": 9007631
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261202_181127_038334",
+      "publicado_en": "2026-12-02T18:12:46.287492+00:00",
+      "archivos": 6,
+      "bytes": 9007631
+    },
+    {
+      "nombre": "accion_operacional_20261202_180046_699708",
+      "publicado_en": "2026-12-02T18:01:31.565526+00:00",
+      "archivos": 6,
+      "bytes": 9002060
+    },
+    {
+      "nombre": "accion_operacional_20261202_175302_884670",
+      "publicado_en": "2026-12-02T17:53:46.563923+00:00",
+      "archivos": 6,
+      "bytes": 9002079
+    },
+    {
+      "nombre": "accion_operacional_20261202_174903_178823",
+      "publicado_en": "2026-12-02T17:49:48.141830+00:00",
+      "archivos": 6,
+      "bytes": 9001992
+    },
+    {
+      "nombre": "accion_operacional_20261202_174527_014997",
+      "publicado_en": "2026-12-02T17:46:13.352142+00:00",
+      "archivos": 6,
+      "bytes": 9002302
+    },
+    {
+      "nombre": "accion_operacional_20261202_173541_323419",
+      "publicado_en": "2026-12-02T17:36:23.907252+00:00",
+      "archivos": 6,
+      "bytes": 9002231
+    },
+    {
+      "nombre": "accion_operacional_20261202_170452_261821",
+      "publicado_en": "2026-12-02T17:05:39.829804+00:00",
+      "archivos": 6,
+      "bytes": 9002081
+    },
+    {
+      "nombre": "reporte_mobile_20261202_170021_937682",
+      "publicado_en": "2026-12-02T17:01:45.040970+00:00",
+      "archivos": 6,
+      "bytes": 9002081
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261202_165135_106699",
+      "publicado_en": "2026-12-02T16:53:00.040771+00:00",
+      "archivos": 6,
+      "bytes": 8995944
+    },
+    {
+      "nombre": "reporte_revalidacion_20261202_132355_415408",
+      "publicado_en": "2026-12-02T13:24:43.734811+00:00",
+      "archivos": 6,
+      "bytes": 8989609
+    },
+    {
+      "nombre": "accion_operacional_20261202_131605_455508",
+      "publicado_en": "2026-12-02T13:16:49.206730+00:00",
+      "archivos": 6,
+      "bytes": 8989529
+    },
+    {
+      "nombre": "accion_operacional_20261202_131245_604364",
+      "publicado_en": "2026-12-02T13:13:29.677722+00:00",
+      "archivos": 6,
+      "bytes": 8989540
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261202_111756_572732",
+      "publicado_en": "2026-12-02T11:19:39.336207+00:00",
+      "archivos": 6,
+      "bytes": 8989489
+    },
+    {
+      "nombre": "reporte_mobile_20261201_202756_770002",
+      "publicado_en": "2026-12-01T20:29:18.972129+00:00",
+      "archivos": 6,
+      "bytes": 8984032
+    },
+    {
+      "nombre": "reporte_mobile_20261201_201202_690147",
+      "publicado_en": "2026-12-01T20:13:27.500551+00:00",
+      "archivos": 6,
+      "bytes": 8978020
+    },
+    {
+      "nombre": "reporte_mobile_20261201_200836_473051",
+      "publicado_en": "2026-12-01T20:09:56.004021+00:00",
+      "archivos": 6,
+      "bytes": 8972877
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261201_183203_578715",
+      "publicado_en": "2026-12-01T18:33:36.120901+00:00",
+      "archivos": 6,
+      "bytes": 8966900
+    },
+    {
+      "nombre": "reporte_revalidacion_20261201_182446_687267",
+      "publicado_en": "2026-12-01T18:25:32.812011+00:00",
+      "archivos": 6,
+      "bytes": 8961324
+    },
+    {
+      "nombre": "reporte_revalidacion_20261201_182203_001243",
+      "publicado_en": "2026-12-01T18:22:33.781306+00:00",
+      "archivos": 6,
+      "bytes": 8961340
+    },
+    {
+      "nombre": "reporte_revalidacion_20261201_181717_659263",
+      "publicado_en": "2026-12-01T18:18:21.787020+00:00",
+      "archivos": 6,
+      "bytes": 8961858
+    },
+    {
+      "nombre": "reporte_mobile_20261201_175950_702493",
+      "publicado_en": "2026-12-01T18:00:58.998867+00:00",
+      "archivos": 6,
+      "bytes": 8961816
+    },
+    {
+      "nombre": "reporte_mobile_20261201_174803_440423",
+      "publicado_en": "2026-12-01T17:48:54.477787+00:00",
+      "archivos": 6,
+      "bytes": 8956286
+    },
+    {
+      "nombre": "reporte_mobile_20261201_172416_055869",
+      "publicado_en": "2026-12-01T17:25:20.204074+00:00",
+      "archivos": 6,
+      "bytes": 8945814
+    },
+    {
+      "nombre": "reporte_mobile_20261201_171836_094227",
+      "publicado_en": "2026-12-01T17:19:26.338605+00:00",
+      "archivos": 6,
+      "bytes": 8939586
+    },
+    {
+      "nombre": "reporte_mobile_20261201_171123_059947",
+      "publicado_en": "2026-12-01T17:12:16.523099+00:00",
+      "archivos": 6,
+      "bytes": 8932616
+    },
+    {
+      "nombre": "reporte_desktop_20261201_124722_61228910",
+      "publicado_en": "2026-12-01T15:53:11.136996+00:00",
+      "archivos": 6,
+      "bytes": 8925606
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261201_155034_239245",
+      "publicado_en": "2026-12-01T15:52:30.843658+00:00",
+      "archivos": 6,
+      "bytes": 8925606
+    },
+    {
+      "nombre": "reporte_mobile_20261201_154519_703732",
+      "publicado_en": "2026-12-01T15:46:02.062395+00:00",
+      "archivos": 6,
+      "bytes": 8919894
+    },
+    {
+      "nombre": "reporte_mobile_20261201_154241_318796",
+      "publicado_en": "2026-12-01T15:43:24.326542+00:00",
+      "archivos": 6,
+      "bytes": 8915012
+    },
+    {
+      "nombre": "reporte_desktop_20261201_110452_ff611cfd",
+      "publicado_en": "2026-12-01T14:10:30.035133+00:00",
+      "archivos": 6,
+      "bytes": 8909160
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261201_140734_373163",
+      "publicado_en": "2026-12-01T14:09:49.741133+00:00",
+      "archivos": 6,
+      "bytes": 8909160
+    },
+    {
+      "nombre": "reporte_mobile_20261201_134044_374710",
+      "publicado_en": "2026-12-01T13:42:04.312875+00:00",
+      "archivos": 6,
+      "bytes": 8902518
+    },
+    {
+      "nombre": "accion_operacional_20261201_131533_307924",
+      "publicado_en": "2026-12-01T13:16:11.422161+00:00",
+      "archivos": 6,
+      "bytes": 8896295
+    },
+    {
+      "nombre": "accion_operacional_20261201_131246_525095",
+      "publicado_en": "2026-12-01T13:13:26.192531+00:00",
+      "archivos": 6,
+      "bytes": 8896338
+    },
+    {
+      "nombre": "accion_operacional_20261201_130918_687623",
+      "publicado_en": "2026-12-01T13:09:58.108921+00:00",
+      "archivos": 6,
+      "bytes": 8896338
+    },
+    {
+      "nombre": "accion_operacional_20261201_130353_153685",
+      "publicado_en": "2026-12-01T13:04:34.619052+00:00",
+      "archivos": 6,
+      "bytes": 8896274
+    },
+    {
+      "nombre": "accion_operacional_20261201_125955_891021",
+      "publicado_en": "2026-12-01T13:00:35.203210+00:00",
+      "archivos": 6,
+      "bytes": 8896170
+    },
+    {
+      "nombre": "accion_operacional_20261201_125803_886779",
+      "publicado_en": "2026-12-01T12:58:43.567870+00:00",
+      "archivos": 6,
+      "bytes": 8896070
+    },
+    {
+      "nombre": "accion_operacional_20261201_120443_250753",
+      "publicado_en": "2026-12-01T12:05:25.498815+00:00",
+      "archivos": 6,
+      "bytes": 8890163
+    },
+    {
+      "nombre": "accion_operacional_20261201_120238_387921",
+      "publicado_en": "2026-12-01T12:03:17.828887+00:00",
+      "archivos": 6,
+      "bytes": 8890163
+    },
+    {
+      "nombre": "accion_operacional_20261201_120049_499610",
+      "publicado_en": "2026-12-01T12:01:29.984076+00:00",
+      "archivos": 6,
+      "bytes": 8890169
+    },
+    {
+      "nombre": "accion_operacional_20261201_114949_985404",
+      "publicado_en": "2026-12-01T11:50:32.452672+00:00",
+      "archivos": 6,
+      "bytes": 8890187
+    },
+    {
+      "nombre": "accion_operacional_20261201_114028_756709",
+      "publicado_en": "2026-12-01T11:41:09.484872+00:00",
+      "archivos": 6,
+      "bytes": 8890409
+    },
+    {
+      "nombre": "accion_operacional_20261130_204032_349976",
+      "publicado_en": "2026-11-30T20:41:15.192170+00:00",
+      "archivos": 6,
+      "bytes": 8890405
+    },
+    {
+      "nombre": "reporte_revalidacion_20261130_203526_603667",
+      "publicado_en": "2026-11-30T20:36:58.454565+00:00",
+      "archivos": 6,
+      "bytes": 8890362
+    },
+    {
+      "nombre": "reporte_revalidacion_20261130_203341_288626",
+      "publicado_en": "2026-11-30T20:34:13.752075+00:00",
+      "archivos": 6,
+      "bytes": 8890270
+    },
+    {
+      "nombre": "reporte_mobile_20261130_195815_570951",
+      "publicado_en": "2026-11-30T19:58:59.140896+00:00",
+      "archivos": 6,
+      "bytes": 8890198
+    },
+    {
+      "nombre": "reporte_mobile_20261130_192021_641281",
+      "publicado_en": "2026-11-30T19:21:32.296429+00:00",
+      "archivos": 6,
+      "bytes": 8884364
+    },
+    {
+      "nombre": "reporte_mobile_20261130_190223_454026",
+      "publicado_en": "2026-11-30T19:03:32.343999+00:00",
+      "archivos": 6,
+      "bytes": 8876777
+    },
+    {
+      "nombre": "reporte_mobile_20261130_185853_173003",
+      "publicado_en": "2026-11-30T19:00:09.968238+00:00",
+      "archivos": 6,
+      "bytes": 8872128
+    },
+    {
+      "nombre": "reporte_desktop_20261130_131025_b9ce54b9",
+      "publicado_en": "2026-11-30T16:15:24.687322+00:00",
+      "archivos": 6,
+      "bytes": 8866533
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261130_161302_186784",
+      "publicado_en": "2026-11-30T16:14:37.391221+00:00",
+      "archivos": 6,
+      "bytes": 8866533
+    },
+    {
+      "nombre": "reporte_mobile_20261130_152802_646351",
+      "publicado_en": "2026-11-30T15:29:28.714479+00:00",
+      "archivos": 6,
+      "bytes": 8860274
+    },
+    {
+      "nombre": "reporte_mobile_20261130_152421_448110",
+      "publicado_en": "2026-11-30T15:25:06.749539+00:00",
+      "archivos": 6,
+      "bytes": 8854088
+    },
+    {
+      "nombre": "reporte_mobile_20261130_145821_271668",
+      "publicado_en": "2026-11-30T14:59:05.657165+00:00",
+      "archivos": 6,
+      "bytes": 8848359
+    },
+    {
+      "nombre": "reporte_mobile_20261130_125604_922666",
+      "publicado_en": "2026-11-30T12:56:47.100156+00:00",
+      "archivos": 6,
+      "bytes": 8842647
+    },
+    {
+      "nombre": "reporte_mobile_20261130_114211_220719",
+      "publicado_en": "2026-11-30T11:42:54.702959+00:00",
+      "archivos": 6,
+      "bytes": 8836828
+    },
+    {
+      "nombre": "accion_operacional_20261130_100248_262686",
+      "publicado_en": "2026-11-30T10:03:29.608997+00:00",
+      "archivos": 6,
+      "bytes": 8831153
+    },
+    {
+      "nombre": "reporte_desktop_20261130_065303_11e9beda",
+      "publicado_en": "2026-11-30T09:58:59.506658+00:00",
+      "archivos": 6,
+      "bytes": 8831428
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261130_095552_328665",
+      "publicado_en": "2026-11-30T09:58:14.072703+00:00",
+      "archivos": 6,
+      "bytes": 8831428
+    },
+    {
+      "nombre": "reporte_mobile_20261130_093158_599840",
+      "publicado_en": "2026-11-30T09:32:43.734488+00:00",
+      "archivos": 6,
+      "bytes": 8816830
+    },
+    {
+      "nombre": "reporte_mobile_20261130_092901_356122",
+      "publicado_en": "2026-11-30T09:29:46.589748+00:00",
+      "archivos": 6,
+      "bytes": 8811936
+    },
+    {
+      "nombre": "reporte_mobile_20261130_092543_015596",
+      "publicado_en": "2026-11-30T09:27:08.640682+00:00",
+      "archivos": 6,
+      "bytes": 8806145
+    },
+    {
+      "nombre": "reporte_mobile_20261130_092150_469897",
+      "publicado_en": "2026-11-30T09:23:45.464928+00:00",
+      "archivos": 6,
+      "bytes": 8799677
+    },
+    {
+      "nombre": "reporte_mobile_20261130_091530_127668",
+      "publicado_en": "2026-11-30T09:16:55.296762+00:00",
+      "archivos": 6,
+      "bytes": 8793350
+    },
+    {
+      "nombre": "reporte_mobile_20261127_183821_854955",
+      "publicado_en": "2026-11-27T18:39:18.413493+00:00",
+      "archivos": 6,
+      "bytes": 8782879
+    },
+    {
+      "nombre": "reporte_desktop_20261127_134035_9b36b930",
+      "publicado_en": "2026-11-27T16:46:55.290450+00:00",
+      "archivos": 6,
+      "bytes": 8777441
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261127_164455_431547",
+      "publicado_en": "2026-11-27T16:46:10.884691+00:00",
+      "archivos": 6,
+      "bytes": 8777441
+    },
+    {
+      "nombre": "reporte_desktop_reconciliado_v26_20261127_163900_508757",
+      "publicado_en": "2026-11-27T16:40:22.306392+00:00",
+      "archivos": 6,
+      "bytes": 8766245
+    },
+    {
+      "nombre": "accion_operacional_20261127_163608_982823",
+      "publicado_en": "2026-11-27T16:36:53.084242+00:00",
+      "archivos": 6,
+      "bytes": 8765733
+    },
+    {
+      "nombre": "reporte_mobile_20261127_154159_577681",
+      "publicado_en": "2026-11-27T15:42:41.542339+00:00",
+      "archivos": 6,
+      "bytes": 8765818
+    },
+    {
+      "nombre": "reporte_mobile_20261127_154049_646289",
+      "publicado_en": "2026-11-27T15:41:29.840266+00:00",
+      "archivos": 6,
+      "bytes": 8760278
+    },
+    {
+      "nombre": "reporte_mobile_20261127_152205_727249",
+      "publicado_en": "2026-11-27T15:22:48.922599+00:00",
+      "archivos": 6,
+      "bytes": 8754715
+    }
+  ],
+  "detalle_protegidas": {
+    "sin_marcador": [
+      "accion_operacional_20261110_162733_284510",
+      "reporte_mobile_20261201_173118_413047"
+    ],
+    "vigente_o_en_publicacion": [
+      "reporte_mobile_20261214_160145_886649"
+    ],
+    "recientes": [
+      "reporte_mobile_20261214_153744_217320",
+      "reporte_desktop_reconciliado_v26_20261214_151215_065725"
+    ],
+    "antiguedad_minima": [
+      "accion_operacional_20261214_140801_811429",
+      "reporte_desktop_reconciliado_v26_20261214_135512_901514",
+      "reporte_desktop_reconciliado_v26_20261214_133814_575976",
+      "reporte_mobile_20261214_132338_832336",
+      "accion_operacional_20261214_130930_778952",
+      "reporte_desktop_reconciliado_v26_20261214_130617_010925",
+      "accion_operacional_20261214_130344_873399",
+      "accion_operacional_20261214_130215_707074",
+      "accion_operacional_20261214_130025_528182",
+      "accion_operacional_20261214_125852_907767",
+      "mantenimiento_tecnico_20261214_125818_660362",
+      "accion_operacional_20261214_125656_795155",
+      "accion_operacional_20261214_125545_222069",
+      "mantenimiento_tecnico_20261214_125511_047852",
+      "accion_operacional_20261214_125347_905249",
+      "mantenimiento_tecnico_20261214_125313_045075",
+      "accion_operacional_20261214_125202_765124",
+      "mantenimiento_tecnico_20261214_125128_129025",
+      "accion_operacional_20261214_124938_634393",
+      "reporte_mobile_20261214_115834_640304"
+    ]
+  }
+}
