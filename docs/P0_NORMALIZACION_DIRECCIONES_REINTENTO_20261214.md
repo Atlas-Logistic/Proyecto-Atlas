@@ -63,3 +63,48 @@ De 165 destinos, solo 2 cambian de calle: «AV, CENTRAL 8260» (Lo Espejo) y «A
   En ambas copias siguen fallando las mismas guías, todas pendientes de decisión humana o de
   dirección: 464699, 464746, 464653, 472541, 485038 y 488503. SANTA ISABEL 585 se sigue absteniendo.
   El resultado de 463990 coincide con 474172 (29,78 km), que va al mismo punto INE.
+
+## Instalación en CASA y versión del reintento (VERSION 2)
+
+`9502bab` se instaló en CASA a las 11:19 mediante el kit `127c7c8`. La pasada natural de las 11:42
+terminó con 0 recalculadas y 0 fallidas, y 463990 siguió sin km.
+
+**Por qué no se recuperó.** La pasada de las 10:38, todavía con `e05dd60`, registró 7 intentos
+fallidos, 463990 entre ellos, con la huella del entorno vigente. Esa huella resume:
+
+- el catálogo,
+- las plantas,
+- las capacidades,
+- la base INE,
+- la `VERSION` del reintento.
+
+No incluye el código. Por eso el reintento clasificaba esos 7 intentos como `SIN_EVIDENCIA_NUEVA`,
+y la corrección instalada nunca llegaba a evaluarlos.
+
+**Por qué la validación aislada no lo detectó.** La copia se hizo con `cp -r`, que cambia el mtime
+de la base INE. Al cambiar el mtime cambió la huella, y la copia reintentó las guías. Con `cp -p`
+la copia se comporta igual que producción.
+
+**Corrección.** `VERSION = 2` en `reintento_rutas_pendientes`. Es el canal previsto para indicar que
+el cálculo cambió. Su efecto:
+
+- Cada intento fallido con la normalización anterior se repite una vez.
+- Tope de 20 guías por pasada, o 6 cuando hay envíos.
+- No hay reevaluación global; ninguna capacidad sube de versión.
+
+**Validación** sobre copias con `cp -p` del estado real de las 11:55, con proveedor real:
+
+| | 9502bab (instalado) | VERSION 2 |
+|---|---|---|
+| Recalculadas | 0 (igual que la pasada real de 11:42) | 463990 → 29,7775 km |
+| Fallidas (repetidas una vez) | 0 | 464699, 464746, 464653, 472541, 485038, 488503 |
+| Abstenciones | iguales | 473425, 485208, 485242, 493364, 493365 (ambiguos); 484649 (planta) |
+| Tarjetas | 15 → 15 | 15 → 14 (sale 463990) |
+| Viajes | sin cambios | 1: REQUIERE_REVISION → CONFIRMADO 29,7775 |
+| Ledger / catálogo / raíz real | intactos | intactos |
+
+En ambas columnas, «Ledger / catálogo / raíz real intactos» significa:
+
+- el ledger se mantiene en 761 → 761;
+- el catálogo queda igual;
+- la raíz real no cambia, verificado por hash.

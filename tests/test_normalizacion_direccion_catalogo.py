@@ -217,3 +217,39 @@ def test_reintento_recupera_destinos_humanos_con_la_coordenada_del_catalogo(raiz
         filas = {r["numero_guia"]: r for r in csv.DictReader(f, delimiter=";")}
     registro = json.loads(filas["484834"]["metricas_procesamiento_json"])[CLAVE_RUTA_OPERACIONAL]
     assert registro["direccion"] == "CERRO SAN LUIS 9890 B SANTIAGO"
+
+
+def test_intento_fallido_con_la_normalizacion_anterior_se_reintenta_una_vez(raiz, monkeypatch):
+    """Caso real CASA 14/12: la pasada de las 10:38 (código e05dd60) registró
+    463990 como fallida con la huella del entorno vigente; sin un cambio de
+    VERSION el reintento la consideraba SIN_EVIDENCIA_NUEVA para siempre y la
+    corrección instalada nunca la alcanzaba."""
+    assert rr.VERSION >= 2  # la normalización de 14/12 cuenta como evidencia nueva
+    dataset = raiz / "operacion/actual/analisis_completo_guias.csv"
+    with monkeypatch.context() as m:
+        m.setattr(rr, "VERSION", rr.VERSION - 1)
+        huella_anterior = rr.huella_entorno(raiz)
+    with dataset.open(encoding="utf-8-sig", newline="") as f:
+        filas = list(csv.DictReader(f, delimiter=";"))
+    for fila, (_a, guia, direccion, comuna, _p) in zip(filas, CASOS):
+        fila["metricas_procesamiento_json"] = json.dumps({rr.CLAVE_INTENTOS: {
+            "decision_id": f"D-{guia}", "direccion": direccion, "comuna": comuna,
+            "ultimo_intento": "2026-12-14T13:38:14+00:00", "ultimo_motivo": "MULTIPLES_UBICACIONES_DISPERSAS(5)",
+            "huella_entorno": huella_anterior, "version": rr.VERSION - 1}})
+    with dataset.open("w", encoding="utf-8-sig", newline="") as f:
+        escritor = csv.DictWriter(f, fieldnames=COLUMNAS, delimiter=";")
+        escritor.writeheader()
+        escritor.writerows(filas)
+    proveedor = Proveedor()
+    # Con la misma VERSION no habría evidencia nueva...
+    with monkeypatch.context() as m:
+        m.setattr(rr, "VERSION", rr.VERSION - 1)
+        sin_cambio = rr.reintentar_rutas_destino_humano(
+            raiz_atlas=raiz, proveedor_rutas=proveedor, proveedor_rutas_fallback=proveedor, reloj=lambda: T0,
+            aplicar=False)
+    assert not sin_cambio["recalculadas"] and not sin_cambio["fallidas"]
+    # ...con la VERSION actual cada intento previo se repite una vez.
+    resultado = rr.reintentar_rutas_destino_humano(
+        raiz_atlas=raiz, proveedor_rutas=proveedor, proveedor_rutas_fallback=proveedor, reloj=lambda: T0)
+    assert {r["numero_guia"] for r in resultado["recalculadas"]} == {"463990", "484834"}
+    assert proveedor.llamadas_geocodificacion == 0

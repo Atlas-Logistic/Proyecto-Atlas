@@ -49,7 +49,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
 
-VERSION = 1
+# 2 (14/12/2026): la calle de las direcciones del catálogo ya no se corta en la
+# primera coma y el catálogo se consulta con la dirección confirmada antes del
+# texto recortado; los intentos fallidos con la normalización anterior se
+# repiten una vez (la huella del entorno incluye esta versión).
+VERSION = 2
 CLAVE_INTENTOS = "reintento_ruta_destino_humano"
 METODO = "REINTENTO_AUTOMATICO_DESTINO_HUMANO"
 INTERVALO_PULL_SEGUNDOS = 30 * 60
