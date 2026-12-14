@@ -665,7 +665,7 @@ def test_cli_periodico_y_estado(mundo, tmp_path, capsys):
 def test_entornos_de_codex_y_sin_dueno_se_conservan_integros(mundo):
     m = mundo
     remoto = m["b"] / "remoto.git"
-    cx = m["pruebas"] / "codex-liberada-20261201"
+    cx = m["pruebas"] / "trabajo-ajeno-20261201"
     sh("worktree", "add", "--detach", str(cx / "motor"), "main", cwd=m["repo"])  # limpio y en remoto
     mundo_sintetico(cx / "mundo", remoto)
     escribir(cx / "pt" / "x.txt", "x")
@@ -674,8 +674,8 @@ def test_entornos_de_codex_y_sin_dueno_se_conservan_integros(mundo):
     escribir(m["b"] / "T" / "huerfano" / "a.txt", "viejo")
     t_sint = str(m["b"] / "T").replace("\\", "/")  # COORDINACION escribe rutas con «/» o «\\»
     with open(m["b"] / "COORDINACION.md", "a", encoding="utf-8") as f:
-        f.write(f"12/12/2026 Codex: reserva W C:/Atlas/pruebas/codex-liberada-20261201 usa {t_sint.upper()}/entorno-codex\n"
-                "12/12/2026 13:00 Codex: reserva W LIBERADA C:/Atlas/pruebas/codex-liberada-20261201\n"
+        f.write(f"12/12/2026 Codex: reserva W C:/Atlas/pruebas/trabajo-ajeno-20261201 usa {t_sint.upper()}/entorno-codex\n"
+                "12/12/2026 13:00 Codex: reserva W LIBERADA C:/Atlas/pruebas/trabajo-ajeno-20261201\n"
                 f"12/12/2026 Claude Code: nota sobre {t_sint}/huerfano\n")
     t = m["config"]["temporales"][0]
     for p in (cx, Path(t) / "entorno-codex", Path(t) / "huerfano"):
@@ -698,3 +698,26 @@ def test_entornos_de_codex_y_sin_dueno_se_conservan_integros(mundo):
     cierre = ma.construir_plan_cierre(ma.contexto("CASA", m["config"]), cx, "Codex")
     assert not cierre["rechazos"] and accion(cierre, cx / "mundo") == ma.ELIMINAR
     assert accion(cierre, cx / "motor") == ma.RETIRAR_WORKTREE
+
+
+def test_lo_que_por_nombre_es_de_codex_no_se_toca(mundo):
+    m, lib = mundo, mundo["lib"]
+    escribir(lib / "respaldo-codex" / "codex-sin-commit.patch", "trabajo de Codex")
+    escribir(lib / "codex-avance.patch", "parche")
+    escribir(lib / "limpio" / "codex_huellas.txt", "sin seguimiento")
+    escribir(m["pruebas"] / "entorno-codex-20261101" / "x.txt", "x")
+    with open(m["b"] / "COORDINACION.md", "a", encoding="utf-8") as f:
+        f.write("12/12/2026 Claude Code: reserva Q LIBERADA C:/Atlas/pruebas/entorno-codex-20261101\n")
+    envejecer(m["pruebas"])
+    c = contexto_de(m)
+    plan = ma.construir_plan(c)
+    assert accion(plan, lib / "respaldo-codex") == ma.CONSERVAR
+    assert accion(plan, lib / "limpio") == ma.CONSERVAR
+    assert accion(plan, m["pruebas"] / "entorno-codex-20261101") == ma.CONSERVAR
+    sueltos = por_ruta(plan)[lib.resolve()]
+    assert sueltos["clase"] == "ARCHIVOS_SUELTOS" and "codex-avance.patch" not in sueltos["solo_archivos"]
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    r = ma.periodico(c, True, m["b"] / "informe")
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+    assert (lib / "respaldo-codex" / "codex-sin-commit.patch").exists() and (lib / "codex-avance.patch").exists()
+    assert (lib / "limpio" / "codex_huellas.txt").exists() and not (lib / "notas.md").exists()

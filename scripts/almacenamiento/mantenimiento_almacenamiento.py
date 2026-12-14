@@ -228,6 +228,8 @@ def contexto(equipo: str, config_extra: dict | None = None) -> dict:
         # Sólo las carpetas de pruebas liberadas por estos agentes se limpian sin su intervención; las de otro
         # agente (Codex reutiliza sus entornos) o sin reserva se conservan íntegras: las cierra su dueño.
         "agentes_limpieza_automatica": ["Claude Code"],
+        # Lo que por su nombre es de otro agente (p. ej. «respaldo-codex», «codex-avance.patch») nunca se toca.
+        "nombres_ajenos": ["codex"],
         "limite_periodico": LIMITE_PERIODICO,
         "mantenimiento": str(local / "Atlas" / "mantenimiento"),
         "discos_simulados": [],
@@ -298,6 +300,10 @@ def menciones_ajenas(c: dict) -> str:
     partes = [e for e in re.split(r"(?m)^(?=\d{2}/\d{2}/\d{4} )", texto)
               if agente_de(e) not in c.get("agentes_limpieza_automatica", [])]
     return "\n".join(partes).lower().replace("\\", "/")
+
+
+def nombre_ajeno(c: dict, nombre: str) -> bool:
+    return any(x in nombre.lower() for x in c.get("nombres_ajenos", []))
 
 
 def mencionada(ruta, texto: str) -> bool:
@@ -662,6 +668,9 @@ def plan_pruebas(pl: Plan, wts: dict, procesos: list[str], conocidos: dict, cach
         if SUFIJO_RETIRO in carpeta.name:
             pl.agregar(carpeta, "RETIRO_INTERRUMPIDO", ELIMINAR, "apartada para retiro por una ejecución interrumpida")
             continue
+        if nombre_ajeno(c, carpeta.name):
+            pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR, "su nombre alude a otro agente: se conserva íntegra")
+            continue
         if not r:
             pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR,
                        "sin reserva registrada en COORDINACION.md: dueño desconocido, no se limpia sola")
@@ -691,6 +700,8 @@ def plan_pruebas(pl: Plan, wts: dict, procesos: list[str], conocidos: dict, cach
 
 def agregar_worktree(pl, ruta, info, cache_remoto, estado):
     accion, motivo, sin_seg = estado_worktree(info, cache_remoto)
+    if accion in EJECUTABLES and any(nombre_ajeno(pl.c, s) for s in sin_seg):
+        accion, motivo = CONSERVAR, "contiene archivos sin seguimiento cuyo nombre alude a otro agente"
     clase = "CLON_GIT" if info.get("principal") else "WORKTREE"
     pl.agregar(ruta, clase, accion, f"{motivo} [{estado}]", repo=info["repo"], head=info.get("HEAD", ""),
                rama=info.get("branch", ""), sin_seguimiento=sin_seg[:50],
@@ -704,6 +715,10 @@ def clasificar(pl, raiz_prueba, carpeta, wts, cache_remoto, conocidos, cache, ed
     for h in hijos:
         if es_reparse(h):
             continue  # un junction se retira con su worktree o su carpeta, nunca se sigue
+        if nombre_ajeno(c, h.name):
+            if h.is_dir():
+                pl.agregar(h, "ENTORNO_PRUEBA", CONSERVAR, "su nombre alude a otro agente: se conserva íntegra")
+            continue  # un archivo así queda fuera de los archivos sueltos: no se archiva ni se retira
         if h.is_file():
             sueltos.append(h)
             continue
