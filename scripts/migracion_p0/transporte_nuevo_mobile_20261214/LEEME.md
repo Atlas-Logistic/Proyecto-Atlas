@@ -43,3 +43,26 @@ Después de instalar, por el botón oficial «Confirmar viaje» de la tarjeta de
 
 No autorizada en este kit. Con el Motor anterior, OFICINA sigue rechazando transportes nuevos (comportamiento previo);
 no hay incompatibilidad de datos.
+
+## Instalación real en CASA (14/12/2026 18:56:27)
+
+Ver `evidencia/instalacion_real_casa.log`, `evidencia/confirmacion_real_493585.log`, `evidencia/verificacion_real_493585.json`
+y `evidencia/verificacion_493585_tras_pull.json`.
+
+- Atlas cerrado normalmente sin operaciones en curso (Motor libre, PULL en reposo, sin turnos pendientes).
+- Kit: custodia v3734 con 0 distintos y 9145 exacto antes de instalar; respaldo de `G:/reportes/vigentes` en
+  `D:\Atlas-archivo\CASA\20261214-185433-reportes-vigentes` (750 archivos, 1,13 GB, SHA-256); respaldo operacional en
+  `%LOCALAPPDATA%\Atlas\respaldo-transporte-nuevo-mobile-20261214-185404`; rama de respaldo
+  `respaldo/antes-transporte-nuevo-mobile-20261214-185405`; compuerta del Motor 2df493c superada.
+- 18:58:26, botón «Confirmar viaje» de la tarjeta del envío `f43c4caf` con 0000376322 (PULL pausado con guardia,
+  respaldo antes/después): «Asociación confirmada.».
+- Reporte `accion_operacional_20261214_215742_021999`, idéntico en CASA y en G:: viaje 0000376322 · 14-12-2026 ·
+  CONFIRMADO · RODRIGO NAHUELÑIR (15454297-3) · SB6486/JF4288 · ARMACERO MATCO SA · 5,0564 km. Viajes 804 → 805; ningún
+  otro viaje cambia (salvo `fecha_creacion`); ninguna guía ni transporte repetido entre viajes; 493585 fuera de
+  `documentos_sin_transporte.csv`. Los 5 números de guía repetidos del dataset (464390, 472238, 472247, 472640,
+  480997) son históricos y ya estaban antes.
+- PULL 19:00 FIN 0; custodia v3745, 1759 archivos, 0 distintos; 9145 exacto (8874c525…), permanente, único abierto.
+- Atlas reabierto en la pantalla de acceso.
+
+**Pendiente:** guía 492111 (envío `7cf1228c`): transporte ilegible «0000372 53?». Sigue en Revisión hasta que una
+persona confirme el número en el original.

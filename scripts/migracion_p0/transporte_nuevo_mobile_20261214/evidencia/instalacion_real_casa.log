@@ -1,0 +1,15 @@
+﻿[18:53:59] Equipo CASA; base cee17d7 + C4E48B9B + 36B58BD4 (Desktop no cambia); remoto 2df493c / cee17d7 (integracion/retencion-reportes-20261214); tareas: Atlas Mantenimiento almacenamiento=Ready; Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[18:53:59] Ultimo ciclo PULL pull_20261214_185208_18016.log: FIN codigo 0 (2026-12-14T18:52:17)
+[18:54:04] Custodia v3734: 1759 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[18:54:05] Respaldo operacional (solo lectura de la raiz de trabajo): 7 archivos verificados en C:\Users\corte\AppData\Local\Atlas\respaldo-transporte-nuevo-mobile-20261214-185404\operacion
+[18:54:05] Tareas pausadas: Atlas Mantenimiento almacenamiento, Atlas PULL PC nuevo - DESHABILITADO
+[18:54:28] Ultimo ciclo PULL pull_20261214_185408_7388.log: FIN codigo 0 (2026-12-14T18:54:17)
+[18:54:33] Custodia v3734: 1759 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[18:56:20] Respaldo reportes/vigentes: 750 archivos, 1127133115 bytes, verificados en D:\Atlas-archivo\CASA\20261214-185433-reportes-vigentes
+[18:56:20] COORDINACION.md con notas locales: respaldado en C:\Users\corte\AppData\Local\Atlas\COORDINACION.local-20261214_185620.md
+[18:56:20] Notas locales de COORDINACION.md reaplicadas
+[18:56:20] Motor en 2df493c
+[18:56:20] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[18:56:20] Motor nuevo: base cee17d7 (retencion de reportes) + transporte nuevo Mobile presentes
+[18:56:25] Motor nuevo: custodia v3734 con 0 distintos
+[18:56:27] INSTALADA: Motor 2df493c verificado; Desktop C4E48B9B intacto; tareas restituidas; Desktop permanece cerrado.

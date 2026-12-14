@@ -1,0 +1,10 @@
+﻿[18:56:41] Precondiciones OK: Motor 2df493c, asar C4E48B9B, envío f43c4caf-9e40-4a4d-822f-48368c4b024e pendiente, guía 493585 sin transporte, 0000376322 libre, CDP 51678, PULL Ready
+[18:56:41] SIMULACION: nada modificado
+[18:56:45] Precondiciones OK: Motor 2df493c, asar C4E48B9B, envío f43c4caf-9e40-4a4d-822f-48368c4b024e pendiente, guía 493585 sin transporte, 0000376322 libre, CDP 51678, PULL Ready
+[18:56:46] Guardia PULL activa PID=25388
+[18:56:46] PULL pausado
+[18:56:47] Motor libre
+[18:56:47] Respaldo antes: C:\Atlas\pruebas\p0-transporte-nuevo-mobile-20261214\real\493585\antes
+[18:58:26] Resultado del botón: {"ok":true,"resultado":"Asociación confirmada."}
+[18:58:26] Respaldo después: C:\Atlas\pruebas\p0-transporte-nuevo-mobile-20261214\real\493585\despues
+[18:58:27] PULL reactivado: Ready

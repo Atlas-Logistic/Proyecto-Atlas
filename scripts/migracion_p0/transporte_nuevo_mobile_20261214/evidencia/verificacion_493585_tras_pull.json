@@ -1,0 +1,109 @@
+{
+ "trabajo": {
+  "reporte_vigente": "reportes/vigentes/accion_operacional_20261214_215742_021999",
+  "viajes": [
+   {
+    "viaje_id": "a8460094-8ab9-5e02-b691-422d8077371b",
+    "numero_transporte": "0000376322",
+    "fecha": "14-12-2026",
+    "estado": "CONFIRMADO",
+    "motivos_revision": "",
+    "numeros_guia": "493585",
+    "choferes": "RODRIGO NAHUELÑIR",
+    "ruts_chofer": "15454297-3",
+    "patentes_tracto": "SB6486",
+    "patentes_rampla": "JF4288",
+    "clientes": "ARMACERO MATCO SA",
+    "obras_destino": "ARMACERO MATCO SA",
+    "distancia_km": "5.0564"
+   }
+  ],
+  "en_documentos_sin_transporte": false,
+  "filas_dataset": [
+   {
+    "archivo": "mobile/f43c4caf-9e40-4a4d-822f-48368c4b024e/original.jpg",
+    "numero_transporte": "0000376322",
+    "fecha": "14-12-2026",
+    "chofer": "RODRIGO NAHUELÑIR",
+    "rut_chofer": "15454297-3",
+    "indicador_revision": "OK",
+    "motivos_revision_documento": ""
+   }
+  ],
+  "envio": {
+   "estado": "ASOCIADO",
+   "asociacion": {
+    "estado": "ASOCIADO_MANUALMENTE",
+    "numero_transporte": "0000376322",
+    "numero_guia": "493585",
+    "candidatos": [],
+    "motivo": "Confirmado por supervisor en Atlas Desktop (transporte nuevo: viaje creado).",
+    "documento_incorporado": true,
+    "transporte_nuevo": true,
+    "correccion_documental": {
+     "auditoria_id": "98da634b856843b6be24d50f6f707d15",
+     "antes": "No encontrado",
+     "despues": "0000376322"
+    }
+   }
+  },
+  "sha_dataset": "92e107bc8edcfcdc751f43f0ee5b4a8dc6ca9fe6a97fc2a35ad1474c6d4595a7",
+  "sha_viajes": "93e93cb4dc24acbc8f882909424b63e5834620ff2d910451c882d14be7627526"
+ },
+ "publicada": {
+  "reporte_vigente": "reportes/vigentes/accion_operacional_20261214_215742_021999",
+  "viajes": [
+   {
+    "viaje_id": "a8460094-8ab9-5e02-b691-422d8077371b",
+    "numero_transporte": "0000376322",
+    "fecha": "14-12-2026",
+    "estado": "CONFIRMADO",
+    "motivos_revision": "",
+    "numeros_guia": "493585",
+    "choferes": "RODRIGO NAHUELÑIR",
+    "ruts_chofer": "15454297-3",
+    "patentes_tracto": "SB6486",
+    "patentes_rampla": "JF4288",
+    "clientes": "ARMACERO MATCO SA",
+    "obras_destino": "ARMACERO MATCO SA",
+    "distancia_km": "5.0564"
+   }
+  ],
+  "en_documentos_sin_transporte": false,
+  "filas_dataset": [
+   {
+    "archivo": "mobile/f43c4caf-9e40-4a4d-822f-48368c4b024e/original.jpg",
+    "numero_transporte": "0000376322",
+    "fecha": "14-12-2026",
+    "chofer": "RODRIGO NAHUELÑIR",
+    "rut_chofer": "15454297-3",
+    "indicador_revision": "OK",
+    "motivos_revision_documento": ""
+   }
+  ],
+  "envio": {
+   "estado": "ASOCIADO",
+   "asociacion": {
+    "estado": "ASOCIADO_MANUALMENTE",
+    "numero_transporte": "0000376322",
+    "numero_guia": "493585",
+    "candidatos": [],
+    "motivo": "Confirmado por supervisor en Atlas Desktop (transporte nuevo: viaje creado).",
+    "documento_incorporado": true,
+    "transporte_nuevo": true,
+    "correccion_documental": {
+     "auditoria_id": "98da634b856843b6be24d50f6f707d15",
+     "antes": "No encontrado",
+     "despues": "0000376322"
+    }
+   }
+  },
+  "sha_dataset": "92e107bc8edcfcdc751f43f0ee5b4a8dc6ca9fe6a97fc2a35ad1474c6d4595a7",
+  "sha_viajes": "93e93cb4dc24acbc8f882909424b63e5834620ff2d910451c882d14be7627526"
+ },
+ "ok": {
+  "trabajo": true,
+  "publicada": true
+ },
+ "trabajo_igual_publicada": true
+}
