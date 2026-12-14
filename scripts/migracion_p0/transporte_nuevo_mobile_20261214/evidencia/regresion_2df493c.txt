@@ -1,0 +1,10 @@
+  File "C:\T\p0tn\b4\perfil_atlas180\usuario\AppData\Local\Atlas\runtime\paddleocr\Lib\site-packages\paddle\base\core.py", line 267, in <module>
+    from . import libpaddle
+ImportError: DLL load failed while importing libpaddle: No se puede encontrar el módulo especificado.
+
+WARNING  atlas_core.ocr_provider:ocr_provider.py:732 PaddleOCR no disponible, usando EasyOCR como fallback: El worker de PaddleOCR terminó al iniciar (código 1): ImportError: DLL load failed while importing libpaddle: No se puede encontrar el módulo especificado.
+=========================== short test summary info ===========================
+FAILED tests/test_mobile_guias_v1.py::test_e2e_http_real_con_procesamiento_automatico_y_reintento_sin_duplicar
+1 failed, 370 passed in 702.20s (0:11:42)
+
+Base cee17d7, mismo test: FALLA igual (PaddleOCR DLL ausente en el perfil de prueba; registro queda RECIBIDO). Ajena al cambio.

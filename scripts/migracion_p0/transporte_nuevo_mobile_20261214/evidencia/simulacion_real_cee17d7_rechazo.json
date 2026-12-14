@@ -1,0 +1,60 @@
+{
+ "resultado": {
+  "ok": false,
+  "error": "El transporte indicado no existe en la operación vigente."
+ },
+ "reporte": [
+  "reportes/vigentes/accion_operacional_20261214_200102_763763",
+  "reportes/vigentes/accion_operacional_20261214_200102_763763"
+ ],
+ "viajes": [
+  804,
+  804
+ ],
+ "viajes_cambiados": {},
+ "viajes_desaparecidos": [],
+ "filas_cambiadas": {},
+ "tarjetas_antes": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO"
+ ],
+ "tarjetas_despues": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO"
+ ],
+ "envio": [
+  "REQUIERE_REVISION",
+  "REQUIERE_REVISION",
+  {
+   "estado": "SIN_ASOCIACION",
+   "numero_transporte": "",
+   "numero_guia": "493585",
+   "candidatos": [],
+   "motivo": "El número de transporte leído no tiene un formato confiable para asociar.",
+   "documento_ya_existe": false
+  }
+ ],
+ "raiz_real_intacta": true
+}

@@ -1,0 +1,65 @@
+{
+ "trabajo": {
+  "reporte_vigente": "reportes/vigentes/accion_operacional_20261214_200102_763763",
+  "viajes": [],
+  "en_documentos_sin_transporte": true,
+  "filas_dataset": [
+   {
+    "archivo": "mobile/f43c4caf-9e40-4a4d-822f-48368c4b024e/original.jpg",
+    "numero_transporte": "No encontrado",
+    "fecha": "14-12-2026",
+    "chofer": "RODRIGO NAHUELÑIR",
+    "rut_chofer": "15454297-3",
+    "indicador_revision": "REVISAR",
+    "motivos_revision_documento": "TRANSPORTE_AUSENTE"
+   }
+  ],
+  "envio": {
+   "estado": "REQUIERE_REVISION",
+   "asociacion": {
+    "estado": "SIN_ASOCIACION",
+    "numero_transporte": "",
+    "numero_guia": "493585",
+    "candidatos": [],
+    "motivo": "El número de transporte leído no tiene un formato confiable para asociar.",
+    "documento_ya_existe": false
+   }
+  },
+  "sha_dataset": "fcb2b997b959088541ca6e296bc7e905962f1fc02e5135a780f9602bde77cae4",
+  "sha_viajes": "68ba98551394ba0951e033fa3783c41048d66573a0154918e85cd345842e6095"
+ },
+ "publicada": {
+  "reporte_vigente": "reportes/vigentes/accion_operacional_20261214_200102_763763",
+  "viajes": [],
+  "en_documentos_sin_transporte": true,
+  "filas_dataset": [
+   {
+    "archivo": "mobile/f43c4caf-9e40-4a4d-822f-48368c4b024e/original.jpg",
+    "numero_transporte": "No encontrado",
+    "fecha": "14-12-2026",
+    "chofer": "RODRIGO NAHUELÑIR",
+    "rut_chofer": "15454297-3",
+    "indicador_revision": "REVISAR",
+    "motivos_revision_documento": "TRANSPORTE_AUSENTE"
+   }
+  ],
+  "envio": {
+   "estado": "REQUIERE_REVISION",
+   "asociacion": {
+    "estado": "SIN_ASOCIACION",
+    "numero_transporte": "",
+    "numero_guia": "493585",
+    "candidatos": [],
+    "motivo": "El número de transporte leído no tiene un formato confiable para asociar.",
+    "documento_ya_existe": false
+   }
+  },
+  "sha_dataset": "fcb2b997b959088541ca6e296bc7e905962f1fc02e5135a780f9602bde77cae4",
+  "sha_viajes": "68ba98551394ba0951e033fa3783c41048d66573a0154918e85cd345842e6095"
+ },
+ "ok": {
+  "trabajo": false,
+  "publicada": false
+ },
+ "trabajo_igual_publicada": true
+}

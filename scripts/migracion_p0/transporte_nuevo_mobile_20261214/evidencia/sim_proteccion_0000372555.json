@@ -1,0 +1,60 @@
+{
+ "resultado": {
+  "ok": false,
+  "error": "El transporte 0000372555 pertenece a otro chofer (SALOMÓN PIZARRO); la guía 492111 es de RODRIGO NAHUELÑIR. Revise el número."
+ },
+ "reporte": [
+  "reportes/vigentes/accion_operacional_20261214_212607_830202",
+  "reportes/vigentes/accion_operacional_20261214_212607_830202"
+ ],
+ "viajes": [
+  805,
+  805
+ ],
+ "viajes_cambiados": {},
+ "viajes_desaparecidos": [],
+ "filas_cambiadas": {},
+ "tarjetas_antes": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO"
+ ],
+ "tarjetas_despues": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO"
+ ],
+ "envio": [
+  "REQUIERE_REVISION",
+  "REQUIERE_REVISION",
+  {
+   "estado": "SIN_ASOCIACION",
+   "numero_transporte": "",
+   "numero_guia": "492111",
+   "candidatos": [],
+   "motivo": "El número de transporte leído no tiene un formato confiable para asociar.",
+   "documento_ya_existe": false
+  }
+ ],
+ "raiz_real_intacta": true
+}
