@@ -1,0 +1,179 @@
+{
+ "segundos": 45.783489,
+ "pasada": {
+  "version": 1,
+  "en": "2026-12-14T13:59:56.615812+00:00",
+  "destino_humano": {
+   "recalculadas": [
+    {
+     "numero_guia": "463990",
+     "archivo": "[MBT] Toledo Guía nro 463990 firmada estadia.pdf::pagina=0001",
+     "distancia_km": "29.7775",
+     "decision_destino_id": "ACCION_OPERACIONAL:dfbdabb605394c4ea0e14deb5aa8ed88"
+    }
+   ],
+   "fallidas": [
+    {
+     "numero_guia": "464699",
+     "archivo": "464699.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "464746",
+     "archivo": "464746.jpeg",
+     "motivo": "GEOCODIFICACION_DEMASIADO_GENERICA"
+    },
+    {
+     "numero_guia": "464653",
+     "archivo": "464653.jpeg",
+     "motivo": "MULTIPLES_UBICACIONES_DISPERSAS(3)"
+    },
+    {
+     "numero_guia": "472541",
+     "archivo": "472541.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "485038",
+     "archivo": "485038.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    },
+    {
+     "numero_guia": "488503",
+     "archivo": "488503.jpeg",
+     "motivo": "GEOCODIFICACION_DIRECCION_NO_ENCONTRADA"
+    }
+   ],
+   "abstenciones": [
+    {
+     "numero_guia": "473425",
+     "archivo": "473425.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "484649",
+     "archivo": "484649.jpeg",
+     "motivo": "PLANTA_ORIGEN_DESCONOCIDA"
+    },
+    {
+     "numero_guia": "485208",
+     "archivo": "485208.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "485242",
+     "archivo": "485242.jpeg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493364",
+     "archivo": "mobile/393e8c16-0c95-40fe-a4e3-9a34f450ac99/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    },
+    {
+     "numero_guia": "493365",
+     "archivo": "mobile/680f34d1-ded3-4ba6-a200-bdb75bfd6571/original.jpg",
+     "motivo": "DESTINO_CATALOGO_AMBIGUO"
+    }
+   ],
+   "guias_actualizadas": [
+    "464699",
+    "464746",
+    "464653",
+    "472541",
+    "463990",
+    "485038",
+    "488503"
+   ],
+   "omitidas_por_limite": 0
+  },
+  "tecnicas_reintentadas": [],
+  "tecnicas_omitidas_por_limite": 0,
+  "reconciliacion": {
+   "reconciliado": true,
+   "motivo": null,
+   "version": 26
+  }
+ },
+ "guias_cambiadas": {
+  "[MBT] Toledo Guía nro 463990 firmada estadia.pdf::pagina=0001": [
+   {
+    "guia": "463990",
+    "km": "",
+    "estado": "",
+    "motivo": "",
+    "dir": "AV CENTRAL 8260",
+    "comuna": "LO ESPEJO",
+    "punto": ","
+   },
+   {
+    "guia": "463990",
+    "km": "29.7775",
+    "estado": "RUTA_CALCULADA",
+    "motivo": "",
+    "dir": "AV CENTRAL 8260",
+    "comuna": "LO ESPEJO",
+    "punto": "-33.522351,-70.697333"
+   }
+  ]
+ },
+ "sin_km_antes": 62,
+ "sin_km_despues": 61,
+ "viajes_cambiados": {
+  "5a96c39a-eeb6-549d-a44b-f4680a0b5f4b": [
+   [
+    "REQUIERE_REVISION",
+    ""
+   ],
+   [
+    "CONFIRMADO",
+    "29.7775"
+   ]
+  ]
+ },
+ "tarjetas_antes": [
+  "463990:DESTINO_NO_RESUELTO",
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "493556:CHOFER_DESCONOCIDO",
+  "493556:OBRA_DESCONOCIDA",
+  "493556:VEHICULO_DESCONOCIDO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "tarjetas_despues": [
+  "464653:DESTINO_NO_RESUELTO",
+  "464699:DESTINO_NO_RESUELTO",
+  "464746:DESTINO_NO_RESUELTO",
+  "472541:DESTINO_NO_RESUELTO",
+  "473425:DESTINO_NO_RESUELTO",
+  "473638:DESTINO_NO_RESUELTO",
+  "484649:DESTINO_NO_RESUELTO",
+  "485038:DESTINO_NO_RESUELTO",
+  "485208:DESTINO_NO_RESUELTO",
+  "485242:DESTINO_NO_RESUELTO",
+  "488503:DESTINO_NO_RESUELTO",
+  "493364:DESTINO_NO_RESUELTO",
+  "493365:DESTINO_NO_RESUELTO",
+  "493556:CHOFER_DESCONOCIDO",
+  "493556:OBRA_DESCONOCIDA",
+  "493556:VEHICULO_DESCONOCIDO",
+  "83407:DESTINO_NO_RESUELTO"
+ ],
+ "ledger": [
+  753,
+  753
+ ],
+ "catalogo_intacto": true,
+ "raiz_real_intacta": true
+}
