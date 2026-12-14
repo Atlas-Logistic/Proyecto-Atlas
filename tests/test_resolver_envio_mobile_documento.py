@@ -113,9 +113,137 @@ def test_envio_sin_documento_conserva_la_asociacion_de_observacion(entorno):  # 
     assert json.loads((carpeta / "envio.json").read_text(encoding="utf-8"))["estado"] == "ASOCIADO"
 
 
-def test_transporte_inexistente_se_rechaza_sin_tocar_nada(con_envio):
+def _sin_cambios(e):
+    return e["dataset"].read_bytes(), (e["carpeta"] / "envio.json").read_bytes()
+
+
+def _assert_sin_cambios(e, antes):
+    assert _sin_cambios(e) == antes
+    assert json.loads((e["carpeta"] / "envio.json").read_text(encoding="utf-8"))["estado"] == "REQUIERE_REVISION"
+
+
+# Caso real 493585 (14/12/2026): transporte nuevo, aún sin guías en la operación.
+def test_transporte_nuevo_crea_el_viaje_por_el_canal_oficial(con_envio):
     e = con_envio
-    antes = e["dataset"].read_bytes()
-    with pytest.raises(ValueError, match="no existe"):
-        resolver_mod.resolver(e["raiz"], ENVIO, "0000999999", capa=_capa(e))
-    assert e["dataset"].read_bytes() == antes
+    capa = _capa(e)
+    r = resolver_mod.resolver(e["raiz"], ENVIO, "0000999999", capa=capa)
+    assert r["ok"] and r["documento_incorporado"] and r["transporte_nuevo"]
+    filas = _filas(e)
+    assert filas[ARCHIVO]["numero_transporte"] == "0000999999"
+    assert [f["numero_guia"] for f in filas.values() if f["numero_transporte"] == "0000999999"] == ["500003"]
+    assert {f["numero_transporte"] for a, f in filas.items() if a != ARCHIVO} == {"0000900001"}  # nada más se mueve
+    registro = json.loads((e["carpeta"] / "envio.json").read_text(encoding="utf-8"))
+    assert registro["estado"] == "ASOCIADO"
+    assert registro["resultado_asociacion"]["transporte_nuevo"] is True
+    assert registro["resultado_asociacion"]["numero_transporte"] == "0000999999"
+    [auditoria] = capa.auditoria()
+    assert auditoria["accion"] == "DOCUMENTO_CORREGIR_CAMPO" and auditoria["confirmado_por"] == "JAVIER_DESKTOP"
+    ledger = json.loads((e["actual"] / "decisiones_aplicadas.json").read_text(encoding="utf-8"))["aplicaciones"]
+    [asiento] = [a for a in ledger if a.get("campo") == "numero_transporte"]
+    assert asiento["valor_corregido"] == "0000999999"
+
+
+def test_transporte_nuevo_con_espacios_se_normaliza(con_envio):
+    r = resolver_mod.resolver(con_envio["raiz"], ENVIO, " 0000999999 ", capa=_capa(con_envio))
+    assert r["transporte_nuevo"] and _filas(con_envio)[ARCHIVO]["numero_transporte"] == "0000999999"
+
+
+@pytest.mark.parametrize("transporte", ["376322", "00003763221", "0000000000", "ABCDEFGHIJ"])
+def test_transporte_nuevo_con_formato_no_confiable_se_rechaza_sin_tocar_nada(con_envio, transporte):
+    antes = _sin_cambios(con_envio)
+    with pytest.raises(ValueError, match="10 dígitos"):
+        resolver_mod.resolver(con_envio["raiz"], ENVIO, transporte, capa=_capa(con_envio))
+    _assert_sin_cambios(con_envio, antes)
+
+
+def test_transporte_nuevo_sin_documento_se_rechaza(entorno):  # noqa: F811
+    carpeta = _envio(entorno, "2d8e88d3-e4d6-4109-9008-496e126751e6")
+    antes = entorno["dataset"].read_bytes()
+    with pytest.raises(ValueError, match="no tiene documento"):
+        resolver_mod.resolver(entorno["raiz"], "2d8e88d3-e4d6-4109-9008-496e126751e6", "0000999999",
+                              capa=_capa(entorno))
+    assert entorno["dataset"].read_bytes() == antes
+    assert json.loads((carpeta / "envio.json").read_text(encoding="utf-8"))["estado"] == "REQUIERE_REVISION"
+
+
+@pytest.mark.parametrize("transporte", ["0000999999", "0000900001"])
+def test_guia_ya_registrada_en_otro_documento_no_se_duplica(con_envio, transporte):
+    e = con_envio
+    filas = list(_filas(e).values())
+    filas.append(_fila("500003", archivo="500003.jpeg", numero_transporte="0000900005"))
+    _escribir(e, filas)
+    antes = _sin_cambios(e)
+    with pytest.raises(ValueError, match="ya está registrada en el transporte 0000900005"):
+        resolver_mod.resolver(e["raiz"], ENVIO, transporte, capa=_capa(e))
+    _assert_sin_cambios(e, antes)
+
+
+def test_transporte_existente_de_otro_chofer_se_rechaza(con_envio):
+    e = con_envio
+    filas = list(_filas(e).values())
+    for f in filas:
+        if f["archivo"] == ARCHIVO:
+            f["rut_chofer"], f["chofer"] = "15454297-3", "RODRIGO NAHUELÑIR"
+    _escribir(e, filas)
+    antes = _sin_cambios(e)
+    with pytest.raises(ValueError, match="pertenece a otro chofer"):
+        resolver_mod.resolver(e["raiz"], ENVIO, "0000900001", capa=_capa(e))
+    _assert_sin_cambios(e, antes)
+
+
+def test_transporte_existente_de_otra_fecha_se_rechaza(con_envio):
+    e = con_envio
+    filas = list(_filas(e).values())
+    for f in filas:
+        f["fecha"] = "13-12-2026" if f["archivo"] != ARCHIVO else "14-12-2026"
+    _escribir(e, filas)
+    antes = _sin_cambios(e)
+    with pytest.raises(ValueError, match="es del 13-12-2026"):
+        resolver_mod.resolver(e["raiz"], ENVIO, "0000900001", capa=_capa(e))
+    _assert_sin_cambios(e, antes)
+
+
+def test_transporte_existente_mismo_chofer_y_fecha_sigue_asociando(con_envio):
+    e = con_envio
+    filas = list(_filas(e).values())
+    for f in filas:
+        f["fecha"] = "14-12-2026"
+    _escribir(e, filas)
+    r = resolver_mod.resolver(e["raiz"], ENVIO, "0000900001", capa=_capa(e))
+    assert r["ok"] and not r["transporte_nuevo"]
+
+
+class _CapaQueReconciliaElEnvio:
+    """Capa real; al ejecutar, imita la reconciliación post-decisión de Mobile
+    (atlas_core.mobile) que deja el envío de la guía en ASOCIADO por sí sola."""
+
+    def __init__(self, e, estado="ASOCIADO"):
+        self._capa, self._e, self._estado = _capa(e), e, estado
+
+    def previsualizar(self, *a, **k):
+        return self._capa.previsualizar(*a, **k)
+
+    def ejecutar(self, *a, **k):
+        resultado = self._capa.ejecutar(*a, **k)
+        ruta = self._e["carpeta"] / "envio.json"
+        registro = json.loads(ruta.read_text(encoding="utf-8"))
+        registro["estado"] = self._estado
+        ruta.write_text(json.dumps(registro), encoding="utf-8")
+        return resultado
+
+
+@pytest.mark.parametrize("transporte", ["0000999999", "0000900001"])
+def test_envio_reasociado_por_la_propia_correccion_no_es_error(con_envio, transporte):
+    e = con_envio
+    r = resolver_mod.resolver(e["raiz"], ENVIO, transporte, capa=_CapaQueReconciliaElEnvio(e))
+    assert r["ok"] and r["correccion_documental"]["despues"] == transporte
+    registro = json.loads((e["carpeta"] / "envio.json").read_text(encoding="utf-8"))
+    assert registro["estado"] == "ASOCIADO"
+    assert registro["resultado_asociacion"]["estado"] == "ASOCIADO_MANUALMENTE"
+    assert registro["resultado_asociacion"]["numero_transporte"] == transporte
+
+
+def test_envio_cambiado_a_otro_estado_durante_la_correccion_se_informa(con_envio):
+    e = con_envio
+    with pytest.raises(ValueError, match="ya no está pendiente"):
+        resolver_mod.resolver(e["raiz"], ENVIO, "0000999999", capa=_CapaQueReconciliaElEnvio(e, estado="ERROR"))
