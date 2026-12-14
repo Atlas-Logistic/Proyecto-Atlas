@@ -1,4 +1,4 @@
-"""Mantenimiento de almacenamiento de Atlas (CASA / OFICINA).
+r"""Mantenimiento de almacenamiento de Atlas (CASA / OFICINA).
 
 Solo biblioteca estándar: no importa ``atlas_core`` (la puerta de identidad del
 Motor no interviene) y puede correr en cualquier equipo con Python 3.10+.
@@ -6,6 +6,9 @@ Motor no interviene) y puede correr en cualquier equipo con Python 3.10+.
     python -I mantenimiento_almacenamiento.py plan    --equipo CASA --salida plan.json [--md plan.md]
     python -I mantenimiento_almacenamiento.py discos  --equipo CASA
     python -I mantenimiento_almacenamiento.py aplicar --equipo CASA --plan plan.json --confirmo RETIRAR-<huella>
+    python -I mantenimiento_almacenamiento.py periodico --equipo CASA            # mantenimiento periódico (tarea)
+    python -I mantenimiento_almacenamiento.py cerrar-trabajo --equipo CASA --carpeta C:\Atlas\pruebas\<x> --agente "Claude Code" --salida cierre.json
+    python -I mantenimiento_almacenamiento.py habilitar --equipo CASA --modo simulacion|aplicar --confirmo ...
 
 ``plan`` es una SIMULACIÓN: sólo lee (git con ``--no-optional-locks``, sin fetch).
 ``aplicar`` vuelve a calcular el plan, ejecuta únicamente los elementos que siguen
@@ -21,6 +24,13 @@ Acciones del plan:
   CONSERVAR           protegido; el motivo queda en el plan
   INFORMATIVO         fuera del alcance de esta herramienta (p. ej. Drive: lo poda el Motor
                       bajo turno; respaldos en el disco de archivo: decisión humana)
+
+Todo retiro real queda en un diario persistente (``%LOCALAPPDATA%\Atlas\mantenimiento\diario.jsonl``)
+ANTES de ocurrir: la carpeta se aparta con un renombre atómico (``.<nombre>.atlas_retiro-<id>``; si
+algún proceso la tiene abierta, Windows lo impide y el elemento se omite) y después se borra. Una
+interrupción se completa en la siguiente ejecución desde el diario. ``periodico`` sólo simula
+mientras el equipo no esté habilitado (``habilitar --modo aplicar``) y nunca necesita el disco de
+archivo: sin él, lo que exige archivo simplemente espera.
 """
 from __future__ import annotations
 
@@ -39,7 +49,7 @@ import time
 import zipfile
 from pathlib import Path
 
-VERSION = 1
+VERSION = 2
 DIA = 86400
 ELIMINAR, RETIRAR_WORKTREE, ARCHIVAR, CONSERVAR, INFORMATIVO = (
     "ELIMINAR", "RETIRAR_WORKTREE", "ARCHIVAR_Y_RETIRAR", "CONSERVAR", "INFORMATIVO")
@@ -52,6 +62,15 @@ NOMBRES_TEMPORALES = re.compile(r"^(pt|pt\d*|pt[_-].*|pytest.*|basetemp.*|tmp.*|
 NOMBRES_PAQUETE = re.compile(r"(paquete|exe|candidato|desktop-base|desktop-final|desktop-instalado|electron|build|"
                              r"win-unpacked|release|instalado|asar)", re.I)
 UMBRAL_PAQUETE_SUELTO = 5 * 2**20
+MARCA_SINTETICA = "SOLO_DATOS_SINTETICOS"
+SUFIJO_RETIRO = ".atlas_retiro-"
+# Mantenimiento periódico: sólo estas clases se ejecutan sin intervención humana (el resto, p. ej. los
+# respaldos de acciones de la raíz de trabajo, sigue exigiendo un plan confirmado con su huella).
+CLASES_AUTOMATICAS = {"TEMPORAL", "CACHE", "WORKTREE", "CLON_GIT", "ENTORNO_SINTETICO", "COPIA_PRIVADA_PRUEBA",
+                      "PAQUETE_DUPLICADO", "PAQUETE_UNICO", "EVIDENCIA_PRUEBA", "ARCHIVOS_SUELTOS",
+                      "RESPALDO_INSTALACION", "RESPALDO_KIT", "RETIRO_INTERRUMPIDO", "CARPETA_VACIA"}
+LIMITE_PERIODICO = 500
+MINUTOS_QUIETUD_CIERRE = 10
 
 
 # ---------------------------------------------------------------------------------------------- utilidades
@@ -205,6 +224,9 @@ def contexto(equipo: str, config_extra: dict | None = None) -> dict:
         "conservar_asar_antes": 3,
         "conservar_respaldos_kit": 3,
         "conservar_vigentes": 6,
+        "minutos_quietud_cierre": MINUTOS_QUIETUD_CIERRE,
+        "limite_periodico": LIMITE_PERIODICO,
+        "mantenimiento": str(local / "Atlas" / "mantenimiento"),
         "discos_simulados": [],
         "ahora": time.time(),
     }
@@ -212,6 +234,8 @@ def contexto(equipo: str, config_extra: dict | None = None) -> dict:
         if not sintetico():
             raise SystemExit("--config sólo se admite con SOLO_DATOS_SINTETICOS=1")
         c.update(config_extra)
+    if config_extra and "local_atlas" in config_extra and "mantenimiento" not in config_extra:
+        c["mantenimiento"] = str(Path(c["local_atlas"]) / "mantenimiento")
     c["escritor_local"] = leer_texto(Path(c["local_atlas"]) / "escritor_operativo_id.txt").strip()
     return c
 
@@ -290,7 +314,8 @@ def reservas(c: dict) -> dict[str, dict]:
         return bool(re.search(r"\breservas?\b", limpio(e)[:300], re.I))
 
     def agente(e: str) -> str:
-        m = re.match(r"\d{2}/\d{2}/\d{4}[^:]*?\b(Claude Code|Codex)\b", e)
+        # «14/12/2026 Claude Code: …» o con hora «14/12/2026 13:05 Claude Code: …»
+        m = re.match(r"\d{2}/\d{2}/\d{4}(?:\s+\d{1,2}:\d{2})?[^:]*?\b(Claude Code|Codex)\b", e)
         return m.group(1) if m else ""
 
     def titulo(e: str) -> set[str]:
@@ -306,7 +331,8 @@ def reservas(c: dict) -> dict[str, dict]:
             previo = ultima.get(nombre)
             if tipo == "menciona" and previo and previo["tipo"] != "menciona":
                 continue
-            ultima[nombre] = {"indice": i, "tipo": tipo, "liberada": tipo != "abre", "extracto": e.strip()[:160]}
+            ultima[nombre] = {"indice": i, "tipo": tipo, "liberada": tipo != "abre", "extracto": e.strip()[:160],
+                              "agente": agente(e)}
     # Una liberación posterior que no repite la ruta pero sí el título de la reserva (mismo agente).
     for nombre, r in ultima.items():
         if r["liberada"]:
@@ -432,9 +458,17 @@ def kits(c: dict) -> list[dict]:
     for f in sorted(Path(c["local_atlas"]).glob("actualizacion_*.json")):
         d = leer_json(f) or {}
         rutas = [v for k, v in d.items() if isinstance(v, str) and k in ("asar_original", "python_original",
-                                                                          "asar_recuperacion", "python_recuperacion")]
-        res.append({"archivo": str(f), "estado": d.get("estado"), "instalada_en": d.get("instalada_en") or "",
-                    "mtime": f.stat().st_mtime, "rutas": rutas})
+                                                                          "asar_recuperacion", "python_recuperacion",
+                                                                          "respaldo")]
+        mtime = f.stat().st_mtime
+        componentes = set()
+        if any(k.startswith("asar_") for k in d):
+            componentes.add("desktop")
+        if any(k.startswith("python_") or k == "respaldo" for k in d):
+            componentes.add("motor")
+        res.append({"archivo": str(f), "estado": d.get("estado"), "mtime": mtime, "rutas": rutas,
+                    "componentes": componentes,
+                    "instalada_en": d.get("instalada_en") or dt.datetime.fromtimestamp(mtime).isoformat(timespec="seconds")})
     return res
 
 
@@ -516,6 +550,35 @@ def contiene_privados(ruta: Path, profundidad=5) -> bool:
     return False
 
 
+def contiene_marca_sintetica(ruta: Path, profundidad=4) -> bool:
+    pila = [(ruta, 0)]
+    while pila:
+        actual, n = pila.pop()
+        try:
+            for e in os.scandir(actual):
+                if e.name == MARCA_SINTETICA and e.is_file(follow_symlinks=False):
+                    return True
+                if (e.is_dir(follow_symlinks=False) and n < profundidad and not es_reparse(Path(e.path))
+                        and e.name.lower() not in ("node_modules", ".venv", ".git", "__pycache__")):
+                    pila.append((Path(e.path), n + 1))
+        except OSError:
+            continue
+    return False
+
+
+def es_entorno_sintetico(h: Path, wts: dict) -> bool:
+    """Mundo sintético autocontenido: tiene la marca y ningún worktree de un repositorio de FUERA vive en él
+    (sus clones apuntan a remotos bare propios; un worktree de un repo real se evalúa con las reglas de git)."""
+    # La marca en la propia carpeta o un nivel por debajo (<mundo>/Atlas/SOLO_DATOS_SINTETICOS): una carpeta que
+    # sólo la contiene más abajo (p. ej. «ev» con mundos y evidencia) se recorre y se clasifica por partes.
+    if norm(h) in wts or not contiene_marca_sintetica(h, profundidad=1):
+        return False
+    for clave, info in wts.items():
+        if dentro(clave, h) and not dentro(info["repo"], h):
+            return False
+    return True
+
+
 def asar_de(ruta: Path) -> list[Path]:
     """Paquetes Desktop dentro de una carpeta: resources/app.asar y *.asar / *.zip grandes (profundidad 3)."""
     res = []
@@ -577,6 +640,14 @@ def plan_pruebas(pl: Plan, wts: dict, procesos: list[str], conocidos: dict, cach
         if any(norm(carpeta) in p for p in procesos):
             pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR, "un proceso en ejecución usa esta carpeta")
             continue
+        if SUFIJO_RETIRO in carpeta.name:
+            pl.agregar(carpeta, "RETIRO_INTERRUMPIDO", ELIMINAR, "apartada para retiro por una ejecución interrumpida")
+            continue
+        if carpeta_vacia(carpeta):
+            edad = (ahora - carpeta.stat().st_mtime) / DIA
+            if edad >= c["dias_actividad_prueba"]:
+                pl.agregar(carpeta, "CARPETA_VACIA", ELIMINAR, f"carpeta vacía desde hace {edad:.0f} días")
+            continue
         m = medir(carpeta)
         edad = (ahora - m["reciente"]) / DIA if m["reciente"] else 9999
         if edad < c["dias_actividad_prueba"]:
@@ -612,11 +683,21 @@ def clasificar(pl, raiz_prueba, carpeta, wts, cache_remoto, conocidos, cache, ed
         if clave in wts:
             agregar_worktree(pl, h, wts[clave], cache_remoto, estado)
             continue
+        if es_entorno_sintetico(h, wts):
+            pl.agregar(h, "ENTORNO_SINTETICO", ELIMINAR,
+                       f"entorno sintético autocontenido (marca {MARCA_SINTETICA}) [{estado}]; regenerable por su arnés")
+            continue
         if any(k.startswith(clave + os.sep) for k in wts):
             if nivel < 3:
                 clasificar(pl, raiz_prueba, h, wts, cache_remoto, conocidos, cache, edad, estado, nivel + 1)
             else:
                 pl.agregar(h, "ENTORNO_PRUEBA", CONSERVAR, "contiene un repositorio git anidado demasiado profundo")
+            continue
+        if nivel < 3 and contiene_marca_sintetica(h, profundidad=3):
+            clasificar(pl, raiz_prueba, h, wts, cache_remoto, conocidos, cache, edad, estado, nivel + 1)
+            continue
+        if SUFIJO_RETIRO in h.name:
+            pl.agregar(h, "RETIRO_INTERRUMPIDO", ELIMINAR, "apartada para retiro por una ejecución interrumpida")
             continue
         if NOMBRES_TEMPORALES.match(h.name):
             pl.agregar(h, "TEMPORAL", ELIMINAR, f"temporal de pruebas [{estado}]")
@@ -662,6 +743,9 @@ def plan_temporales(pl: Plan, procesos):
         es_temp_sistema = norm(base) == norm(c["temp_sistema"])
         for h in sorted(base.iterdir()):
             if es_reparse(h) or any(dentro(h, x) for x in c["temporales_excluir"]):
+                continue
+            if SUFIJO_RETIRO in h.name:
+                pl.agregar(h, "RETIRO_INTERRUMPIDO", ELIMINAR, "apartada para retiro por una ejecución interrumpida")
                 continue
             if es_temp_sistema and not any(fnmatch.fnmatch(h.name.lower(), p.lower()) for p in c["temporales_patrones"]):
                 continue
@@ -714,11 +798,19 @@ def plan_instalacion(pl: Plan, conocidos: dict, cache: dict):
     ks = kits(c)
     protegidas = set()
     if ks:
-        vigente = max(ks, key=lambda k: (k["instalada_en"], k["mtime"]))
+        # La reversión de la instalación vigente de CADA componente: el último kit Desktop (asar) y el último
+        # kit Motor (python_* o «respaldo» de los kits sólo-Motor) se protegen aunque otros sean más nuevos.
+        vigentes = []
+        for comp in ("desktop", "motor"):
+            delcomp = [k for k in ks if comp in k["componentes"]]
+            if delcomp:
+                vigentes.append(max(delcomp, key=lambda k: (k["instalada_en"], k["mtime"])))
+        if not vigentes:
+            vigentes = [max(ks, key=lambda k: (k["instalada_en"], k["mtime"]))]
         for k in ks:
-            if k is vigente or k["estado"] not in ("INSTALADA", "RECUPERADA", "ABORTADA_SIN_CAMBIOS"):
+            if any(k is v for v in vigentes) or k["estado"] not in ("INSTALADA", "RECUPERADA", "ABORTADA_SIN_CAMBIOS"):
                 for r in k["rutas"]:
-                    protegidas.add(norm(Path(r).parent if Path(r).suffix else r))
+                    protegidas.add(norm(Path(r).parent if Path(r).is_file() or (Path(r).suffix and not Path(r).is_dir()) else r))
                     pl.proteger(r, f"recuperación del kit {Path(k['archivo']).name} ({k['estado']})")
     respaldos = sorted((p for p in Path(c["local_atlas"]).glob("respaldo-*") if p.is_dir()),
                        key=lambda p: -p.stat().st_mtime)
@@ -796,12 +888,8 @@ def construir_plan(c: dict) -> dict:
     disco = disco_archivo(c)
     procesos = procesos_con_rutas()
     cache: dict = {}
-    conocidos: dict[str, str] = {}
     # Lo que se conserva y ya contiene paquetes: distribución, instalación vigente.
-    conocidos.update(hashes_distribucion(c, cache))
-    vigente = Path(c["desktop_resources"]) / "app.asar"
-    if vigente.is_file():
-        conocidos[sha256_archivo(vigente, cache)] = str(vigente)
+    conocidos = conocidos_iniciales(c, cache)
     wts = worktrees(c)
     plan_instalacion(pl, conocidos, cache)
     plan_pruebas(pl, wts, procesos, conocidos, cache)
@@ -809,6 +897,20 @@ def construir_plan(c: dict) -> dict:
     plan_caches(pl)
     plan_respaldos_operacionales(pl)
     plan_informativo(pl, disco)
+    return cerrar_plan(pl, disco, t0, "general")
+
+
+def conocidos_iniciales(c: dict, cache: dict) -> dict[str, str]:
+    conocidos: dict[str, str] = {}
+    conocidos.update(hashes_distribucion(c, cache))
+    vigente = Path(c["desktop_resources"]) / "app.asar"
+    if vigente.is_file():
+        conocidos[sha256_archivo(vigente, cache)] = str(vigente)
+    return conocidos
+
+
+def cerrar_plan(pl: Plan, disco: dict | None, t0: float, tipo: str, **extra) -> dict:
+    c = pl.c
     # Red de seguridad: ninguna acción sobre rutas vetadas.
     for e in pl.elementos:
         if e["accion"] in EJECUTABLES:
@@ -831,7 +933,7 @@ def construir_plan(c: dict) -> dict:
     recuperable = sum(e["bytes"] for e in pl.elementos if e["accion"] in (ELIMINAR, RETIRAR_WORKTREE)) + \
         sum(e["bytes"] for e in pl.elementos if e["accion"] == ARCHIVAR and not e.get("bloqueo"))
     plan = {
-        "version": VERSION, "equipo": c["equipo"], "escritor": c["escritor_local"],
+        "version": VERSION, "tipo": tipo, **extra, "equipo": c["equipo"], "escritor": c["escritor_local"],
         "generado": dt.datetime.fromtimestamp(c["ahora"]).isoformat(timespec="seconds"),
         "sintetico": sintetico(), "segundos": round(time.time() - t0, 1),
         "disco_archivo": disco, "disco_archivo_esperado": c["identidad"].get("disco_archivo"),
@@ -844,14 +946,67 @@ def construir_plan(c: dict) -> dict:
     return plan
 
 
+def carpeta_vacia(p: Path) -> bool:
+    try:
+        return not any(os.scandir(p))
+    except OSError:
+        return False
+
+
+def construir_plan_cierre(c: dict, carpeta, agente: str) -> dict:
+    """Limpieza al terminar un trabajo técnico: una carpeta de pruebas cuya reserva ya se liberó.
+
+    No espera los 7 días de inactividad, pero exige reserva LIBERADA por el MISMO agente que la pide
+    (otro agente puede querer reutilizar su entorno), ningún proceso usándola y un período de quietud; git (limpio, en remoto, sin stash) protege igual que siempre y la evidencia
+    se conserva."""
+    t0 = time.time()
+    carpeta = Path(carpeta)
+    if not carpeta.is_dir() or norm(carpeta.parent) != norm(c["pruebas"]) or es_reparse(carpeta):
+        raise SystemExit(f"--carpeta debe ser una carpeta directa de {c['pruebas']}: {carpeta}")
+    pl = Plan(c)
+    disco = disco_archivo(c)
+    rechazos = []
+    r = reservas(c).get(carpeta.name.lower())
+    if not r:
+        rechazos.append("sin reserva registrada en COORDINACION.md: no consta que el trabajo terminó")
+    elif not r["liberada"]:
+        rechazos.append("reserva ACTIVA en COORDINACION.md")
+    elif r.get("agente") != agente:
+        rechazos.append(f"la reserva es de «{r.get('agente') or 'agente no identificado'}», no de «{agente}»: "
+                        "sólo su agente cierra el trabajo")
+    if any(norm(carpeta) in p for p in procesos_con_rutas()):
+        rechazos.append("un proceso en ejecución usa esta carpeta")
+    m = medir(carpeta)
+    minutos = (c["ahora"] - m["reciente"]) / 60 if m["reciente"] else 1e9
+    if minutos < c["minutos_quietud_cierre"]:
+        rechazos.append(f"modificada hace {minutos:.1f} min (< {c['minutos_quietud_cierre']}): trabajo aún en curso")
+    if rechazos:
+        pl.agregar(carpeta, "ENTORNO_PRUEBA", CONSERVAR, "; ".join(rechazos), medida=m)
+    elif carpeta_vacia(carpeta):
+        pl.agregar(carpeta, "CARPETA_VACIA", ELIMINAR, "carpeta de trabajo vacía", medida=m)
+    else:
+        cache: dict = {}
+        conocidos = conocidos_iniciales(c, cache)
+        wts = worktrees(c)
+        if norm(carpeta) in wts:
+            agregar_worktree(pl, carpeta, wts[norm(carpeta)], {}, "cierre de trabajo")
+        else:
+            # edad 0: evidencia y archivos sueltos se conservan; lo regenerable y lo respaldado en git se retira.
+            clasificar(pl, carpeta, carpeta, wts, {}, conocidos, cache, 0, "cierre de trabajo", 0)
+    return cerrar_plan(pl, disco, t0, "cierre", carpeta=str(carpeta), agente=agente, rechazos=rechazos)
+
+
 # ---------------------------------------------------------------------------------------------- informe
 def gb(n):
     return f"{n / 2**30:,.2f} GB".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
 def informe_md(plan: dict) -> str:
-    l = [f"# Plan de mantenimiento de almacenamiento — {plan['equipo']} — {plan['generado']}", "",
+    titulo = "Cierre de trabajo " + Path(plan["carpeta"]).name if plan.get("tipo") == "cierre" else "Plan de mantenimiento de almacenamiento"
+    l = [f"# {titulo} — {plan['equipo']} — {plan['generado']}", "",
          f"SIMULACIÓN. Huella `{plan['huella']}`. No se eliminó ni trasladó nada.", ""]
+    if plan.get("rechazos"):
+        l += ["**Cierre rechazado:** " + "; ".join(plan["rechazos"]) + ".", ""]
     d = plan["disco_archivo"]
     l.append(f"Disco de archivo: {'conectado en ' + d['raiz'] + ' (' + d['etiqueta'] + ', serie ' + d['serie_volumen'] + ')' if d else 'NO conectado o no configurado: las acciones de archivo quedan bloqueadas'}.")
     l += ["", f"**Recuperable:** {gb(plan['recuperable_bytes'])} (sin disco de archivo: {gb(plan['recuperable_sin_disco_bytes'])}).", "",
@@ -881,6 +1036,282 @@ def informe_md(plan: dict) -> str:
         if len(es) > 400:
             l.append(f"| | | … {len(es) - 400} más en el JSON | |")
     return "\n".join(l) + "\n"
+
+
+# ---------------------------------------------------------------------------------------------- ejecución
+class Interrupcion(BaseException):
+    """Sólo pruebas: simula que el proceso muere en un punto concreto (no la atrapa ningún except Exception)."""
+
+
+_PUNTO_INTERRUPCION: str | None = None
+
+
+def punto(nombre: str):
+    if _PUNTO_INTERRUPCION == nombre:
+        raise Interrupcion(nombre)
+
+
+class Omitido(Exception):
+    pass
+
+
+def escribir_atomico(ruta: Path, texto: str):
+    ruta = Path(ruta)
+    ruta.parent.mkdir(parents=True, exist_ok=True)
+    tmp = ruta.with_name(ruta.name + ".tmp")
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(texto)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, ruta)
+
+
+def miembros_actuales(origen: Path, solo: set) -> dict[str, str]:
+    res = {}
+    raices = [origen] if origen.is_file() else ([origen / s for s in solo] if solo else [origen])
+    for raiz in raices:
+        fuentes = []
+        if raiz.is_file() and not es_reparse(raiz):
+            fuentes.append(raiz)
+        else:
+            for d, ds, fs in os.walk(raiz, followlinks=False):
+                ds[:] = [x for x in ds if not es_reparse(Path(d) / x)]
+                fuentes += [Path(d) / f for f in fs if not es_reparse(Path(d) / f)]
+        for f in fuentes:
+            if es_credencial(f.name):
+                continue
+            nombre = f.name if origen.is_file() else str(f.relative_to(origen))
+            res[nombre.replace("\\", "/")] = sha256_archivo(f, {})
+    return res
+
+
+def archivo_coincide(origen: Path, solo: set, destino: Path) -> bool:
+    man = leer_json(destino.with_suffix(".json"))
+    if not man or norm(man.get("origen", "")) != norm(corto(str(origen))):
+        return False
+    try:
+        if sha256_archivo(destino, {}) != man.get("zip_sha256"):
+            return False
+        return miembros_actuales(origen, solo) == man.get("miembros")
+    except OSError:
+        return False
+
+
+class Diario:
+    """Registro persistente de retiros (jsonl, fsync por línea): lo que empezó y no terminó se completa
+    en la siguiente ejecución."""
+
+    def __init__(self, c: dict):
+        self.ruta = Path(c["mantenimiento"]) / "diario.jsonl"
+
+    def anotar(self, evento: str, **datos):
+        self.ruta.parent.mkdir(parents=True, exist_ok=True)
+        linea = json.dumps({"t": dt.datetime.now().isoformat(timespec="seconds"), "evento": evento, **datos},
+                           ensure_ascii=False)
+        with open(self.ruta, "a", encoding="utf-8") as f:
+            f.write(linea + "\n")
+            f.flush()
+            os.fsync(f.fileno())
+
+    def pendientes(self) -> list[dict]:
+        estado: dict[str, dict] = {}
+        for linea in leer_texto(self.ruta).splitlines():
+            try:
+                d = json.loads(linea)
+            except ValueError:
+                continue  # una línea cortada por la interrupción no invalida el resto
+            clave = d.get("id")
+            if not clave:
+                continue
+            if d["evento"] in ("hecho", "revertido", "fallo"):
+                estado.pop(clave, None)
+            else:
+                estado.setdefault(clave, {}).update({k: v for k, v in d.items() if v is not None})
+        return list(estado.values())
+
+    def rotar(self, maximo=5 * 2**20):
+        try:
+            if self.ruta.stat().st_size > maximo and not self.pendientes():
+                os.replace(self.ruta, self.ruta.with_name("diario.anterior.jsonl"))
+        except OSError:
+            pass
+
+
+def proceso_vivo(pid: int) -> bool:
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+            return True
+        except OSError:
+            return False
+    k32 = ctypes.windll.kernel32
+    h = k32.OpenProcess(0x100000, False, int(pid))  # SYNCHRONIZE
+    if not h:
+        return False
+    try:
+        return k32.WaitForSingleObject(h, 0) == 0x102  # WAIT_TIMEOUT: sigue vivo
+    finally:
+        k32.CloseHandle(h)
+
+
+class Bloqueo:
+    """Una sola ejecución que modifica a la vez; el bloqueo de un proceso muerto se recupera."""
+
+    def __init__(self, c: dict):
+        self.ruta = Path(c["mantenimiento"]) / "bloqueo.json"
+        self.c = c
+
+    def __enter__(self):
+        self.ruta.parent.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                fd = os.open(self.ruta, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                d = leer_json(self.ruta) or {}
+                edad = time.time() - float(d.get("t", 0))
+                if d.get("pid") and proceso_vivo(int(d["pid"])) and edad < 12 * 3600:
+                    raise SystemExit(f"Otra ejecución de mantenimiento en curso (pid {d['pid']})") from None
+                try:
+                    self.ruta.unlink()  # bloqueo abandonado por una ejecución interrumpida
+                except FileNotFoundError:
+                    pass
+                continue
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump({"pid": os.getpid(), "t": time.time(), "equipo": self.c["equipo"]}, f)
+            return self
+        raise SystemExit("No se pudo tomar el bloqueo de mantenimiento")
+
+    def __exit__(self, *exc):
+        try:
+            self.ruta.unlink()
+        except FileNotFoundError:
+            pass
+        return False
+
+
+def lapida_de(ruta: Path, ident: str) -> Path:
+    return ruta.with_name(f".{ruta.name}{SUFIJO_RETIRO}{re.sub(r'[^0-9A-Za-z]', '', ident)[:24]}")
+
+
+def terminar_retiro(lapida: Path, repo: str | None, registro: list):
+    if SUFIJO_RETIRO not in lapida.name:
+        raise RuntimeError(f"no es una ruta apartada para retiro: {lapida}")
+    if largo(lapida).exists() or es_reparse(largo(lapida)):
+        borrar_arbol(lapida, registro)
+    if repo and Path(repo).exists():
+        git(repo, "worktree", "prune", "--expire", "now")
+
+
+def retirar(c: dict, e: dict, diario: Diario, registro: list, sub: str | None = None):
+    """Aparta con un renombre atómico (falla sin tocar nada si algo la tiene abierta) y después borra."""
+    ruta = Path(e["ruta"]) / sub if sub else Path(e["ruta"])
+    ident = f"{e['id']}:{sub}" if sub else e["id"]
+    lapida = lapida_de(ruta, ident)
+    repo = e.get("repo") if e["clase"] == "WORKTREE" else None
+    diario.anotar("inicio", id=ident, ruta=str(ruta), lapida=str(lapida), clase=e["clase"], accion=e["accion"],
+                  repo=repo)
+    punto("antes_apartar")
+    try:
+        os.rename(largo(ruta), largo(lapida))
+    except OSError as error:
+        diario.anotar("revertido", id=ident, motivo=f"no se pudo apartar: {error}")
+        raise Omitido(f"en uso o inaccesible; no se tocó nada ({error.__class__.__name__}: {error.strerror or error})") from None
+    diario.anotar("apartado", id=ident)
+    punto("antes_borrar")
+    terminar_retiro(lapida, repo, registro)
+    diario.anotar("hecho", id=ident)
+    registro.append(f"retirado: {ruta}")
+
+
+def reanudar(c: dict, diario: Diario, registro: list) -> dict:
+    """Completa lo que una ejecución interrumpida dejó a medias, según el diario."""
+    res = {"completados": [], "revertidos": [], "errores": []}
+    for p in diario.pendientes():
+        ruta = Path(p.get("ruta", ""))
+        lapida = Path(p["lapida"]) if p.get("lapida") else None
+        try:
+            veto = candidata_segura(c, ruta)
+            if veto:
+                diario.anotar("fallo", id=p["id"], motivo=veto)
+                res["errores"].append({"ruta": str(ruta), "motivo": veto})
+                continue
+            if lapida and (largo(lapida).exists() or es_reparse(largo(lapida))):
+                terminar_retiro(lapida, p.get("repo"), registro)
+                diario.anotar("hecho", id=p["id"], reanudado=True)
+                res["completados"].append(str(ruta))
+            elif lapida and not largo(ruta).exists() and not es_reparse(largo(ruta)):
+                if p.get("repo"):
+                    git(p["repo"], "worktree", "prune", "--expire", "now")
+                diario.anotar("hecho", id=p["id"], reanudado=True)
+                res["completados"].append(str(ruta))
+            else:
+                # Nunca llegó a apartarse (o sólo se archivó): sigue intacto y el plan lo vuelve a evaluar.
+                diario.anotar("revertido", id=p["id"], motivo="no llegó a apartarse; se reevalúa en el plan")
+                res["revertidos"].append(str(ruta))
+        except Exception as error:  # noqa: BLE001 - queda pendiente para la próxima ejecución
+            res["errores"].append({"ruta": str(ruta), "motivo": f"error: {error}"})
+    for repo in c["repos"]:
+        if Path(repo).exists():
+            git(repo, "worktree", "prune", "--expire", "now")
+    return res
+
+
+def ejecutar_elemento(c: dict, e: dict, disco, plan: dict, diario: Diario, registro: list):
+    ruta = Path(e["ruta"])
+    if e["accion"] == ELIMINAR and e["clase"] == "WORKTREE":  # registro huérfano
+        git(e["repo"], "worktree", "prune", "--expire", "now")
+        return
+    if e["accion"] == ARCHIVAR:
+        if not disco:
+            raise Omitido("disco de archivo no conectado")
+        diario.anotar("inicio", id=e["id"], ruta=str(ruta), clase=e["clase"], accion=e["accion"])
+        destino = archivar(e, disco, plan, registro)
+        diario.anotar("archivado", id=e["id"], destino=str(destino))
+        punto("tras_archivo")
+        if e.get("solo_archivos") and e["clase"] not in ("WORKTREE", "CLON_GIT"):
+            for s in e["solo_archivos"]:
+                retirar(c, e, diario, registro, sub=s)
+            diario.anotar("hecho", id=e["id"])
+            return
+    retirar(c, e, diario, registro)
+
+
+def revalidar_reserva(c: dict, ruta) -> str | None:
+    base = Path(c["pruebas"])
+    if not dentro(ruta, base):
+        return None
+    try:
+        primera = Path(ruta).resolve().relative_to(base.resolve()).parts[0].lower()
+    except (ValueError, IndexError):
+        return None
+    r = reservas(c).get(primera)
+    if r and not r["liberada"]:
+        return "reserva ACTIVA en COORDINACION.md (registrada después del plan)"
+    return None
+
+
+def ejecutar(c: dict, plan: dict, elementos: list[dict], disco, limite: int, diario: Diario) -> dict:
+    registro, hechos, omitidos = [], [], []
+    for e in elementos:
+        if len(hechos) >= limite:
+            omitidos.append({"ruta": e["ruta"], "motivo": "límite de elementos"})
+            continue
+        veto = candidata_segura(c, e["ruta"]) or revalidar_reserva(c, e["ruta"])
+        if veto:
+            omitidos.append({"ruta": e["ruta"], "motivo": veto})
+            continue
+        try:
+            ejecutar_elemento(c, e, disco, plan, diario, registro)
+            hechos.append({"ruta": e["ruta"], "accion": e["accion"], "clase": e["clase"], "bytes": e["bytes"]})
+        except Omitido as motivo:
+            omitidos.append({"ruta": e["ruta"], "motivo": str(motivo)})
+        except Exception as error:  # noqa: BLE001 - se registra y se sigue con el resto
+            omitidos.append({"ruta": e["ruta"], "motivo": f"error: {error}"})
+    for repo in c["repos"]:
+        if Path(repo).exists():
+            git(repo, "worktree", "prune", "--expire", "now")
+    return {"plan": plan["huella"], "hechos": hechos, "omitidos": omitidos, "registro": registro,
+            "liberado_bytes": sum(h["bytes"] for h in hechos)}
 
 
 # ---------------------------------------------------------------------------------------------- aplicar
@@ -913,6 +1344,7 @@ def borrar_arbol(ruta: Path, registro: list):
             p = Path(d) / f
             os.chmod(p, stat.S_IWRITE)
             p.unlink()
+            punto("durante_borrado")
         for x in ds:
             os.rmdir(Path(d) / x)
     os.rmdir(ruta)
@@ -923,11 +1355,19 @@ def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
     relativa = re.sub(r"[:\\/]+", "__", corto(str(origen))).strip("_")
     destino = largo(Path(disco["raiz"]) / "Atlas-archivo" / plan["equipo"] / plan["generado"][:10] / f"{relativa}.zip")
     destino.parent.mkdir(parents=True, exist_ok=True)
-    if destino.exists():
-        raise RuntimeError(f"el archivo de destino ya existe: {destino}")
     solo = set(e.get("solo_archivos") or [])
+    n = 1
+    while destino.exists():
+        # Reanudación: un archivo previo del MISMO contenido (manifiesto verificado) se reutiliza.
+        if archivo_coincide(origen, solo, destino):
+            registro.append(f"archivo previo verificado y reutilizado: {corto(str(destino))}")
+            return Path(corto(str(destino)))
+        n += 1
+        destino = destino.with_name(re.sub(r"(-\d+)?\.zip$", f"-{n}.zip", destino.name))
     miembros, omitidos = {}, []
     temporal = destino.with_suffix(".zip.parcial")
+    if temporal.exists():
+        temporal.unlink()  # resto de una ejecución interrumpida: nunca llegó a ser un archivo válido
     with zipfile.ZipFile(temporal, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
         if origen.is_file():
             fuentes = [origen]
@@ -953,6 +1393,7 @@ def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
                     h.update(bloque)
                     dst.write(bloque)
             miembros[nombre.replace("\\", "/")] = h.hexdigest()
+            punto("durante_archivo")
     with zipfile.ZipFile(temporal) as zf:  # verificación independiente
         for nombre, esperado in miembros.items():
             h = hashlib.sha256()
@@ -969,7 +1410,7 @@ def archivar(e: dict, disco: dict, plan: dict, registro: list) -> Path:
     os.replace(temporal, destino)
     manifiesto = {"origen": corto(str(origen)), "plan": plan["huella"], "equipo": plan["equipo"], "miembros": miembros,
                   "omitidos_credenciales": omitidos, "zip_sha256": sha256_archivo(destino, {})}
-    destino.with_suffix(".json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1), encoding="utf-8")
+    escribir_atomico(destino.with_suffix(".json"), json.dumps(manifiesto, ensure_ascii=False, indent=1))
     registro.append(f"archivado y verificado: {corto(str(origen))} -> {corto(str(destino))} "
                     f"({len(miembros)} archivos, {len(omitidos)} credenciales omitidas)")
     return Path(corto(str(destino)))
@@ -987,82 +1428,145 @@ def aplicar(c: dict, plan_guardado: dict, confirmo: str, limite: int) -> dict:
     edad = time.time() - dt.datetime.fromisoformat(plan_guardado["generado"]).timestamp()
     if edad > DIA and not sintetico():
         raise SystemExit("El plan tiene más de 24 horas: generar uno nuevo")
-    nuevo = construir_plan(c)  # recalcula protecciones: reservas, procesos, git, discos
-    actuales = {e["id"]: e for e in nuevo["elementos"]}
-    disco = nuevo["disco_archivo"]
-    registro, hechos, omitidos = [], [], []
-    for e in plan_guardado["elementos"]:
+    with Bloqueo(c):
+        diario = Diario(c)
+        reanudado = reanudar(c, diario, [])
+        # Recalcula protecciones: reservas, procesos, git, discos (y, en un cierre, quietud y liberación).
+        if plan_guardado.get("tipo") == "cierre":
+            nuevo = construir_plan_cierre(c, plan_guardado["carpeta"], plan_guardado["agente"])
+        else:
+            nuevo = construir_plan(c)
+        actuales = {e["id"]: e for e in nuevo["elementos"]}
+        elegidos, omitidos = [], []
+        for e in plan_guardado["elementos"]:
+            if e["accion"] not in EJECUTABLES:
+                continue
+            a = actuales.get(e["id"])
+            if not a or a["accion"] != e["accion"]:
+                omitidos.append({"ruta": e["ruta"], "motivo": "cambió de acción o ya no existe al revalidar"})
+            elif a["bytes"] > e["bytes"] * 1.05 + 2**20 or a["reciente"] > e["reciente"] + 1:
+                omitidos.append({"ruta": e["ruta"], "motivo": "modificado desde el plan"})
+            else:
+                elegidos.append(e)
+        r = ejecutar(c, plan_guardado, elegidos, nuevo["disco_archivo"], limite, diario)
+        diario.rotar()
+    r["omitidos"] = omitidos + r["omitidos"]
+    r["reanudado"] = reanudado
+    return r
+
+
+# ---------------------------------------------------------------------------------------------- periódico
+def habilitacion(c: dict) -> dict:
+    """Habilitación humana del modo real, ligada a este equipo y a su escritor."""
+    d = leer_json(Path(c["mantenimiento"]) / "habilitacion.json") or {}
+    if d.get("equipo") != c["equipo"] or d.get("escritor") != c["escritor_local"]:
+        return {"modo": "simulacion", "motivo": "sin habilitación para este equipo/escritor"}
+    return d
+
+
+def habilitar(c: dict, modo: str, confirmo: str, por: str) -> dict:
+    if modo == "aplicar" and confirmo != f"HABILITAR-{c['equipo']}":
+        raise SystemExit(f"Confirmación incorrecta: se espera HABILITAR-{c['equipo']}")
+    d = {"modo": modo, "equipo": c["equipo"], "escritor": c["escritor_local"], "por": por,
+         "fecha": dt.datetime.now().isoformat(timespec="seconds")}
+    escribir_atomico(Path(c["mantenimiento"]) / "habilitacion.json", json.dumps(d, ensure_ascii=False, indent=1))
+    return d
+
+
+def seleccion_periodica(plan: dict) -> tuple[list, list]:
+    elegidos, en_espera = [], []
+    for e in plan["elementos"]:
         if e["accion"] not in EJECUTABLES:
             continue
-        if len(hechos) >= limite:
-            omitidos.append({"ruta": e["ruta"], "motivo": "límite de elementos"})
-            continue
-        a = actuales.get(e["id"])
-        if not a or a["accion"] != e["accion"]:
-            omitidos.append({"ruta": e["ruta"], "motivo": "cambió de acción o ya no existe al revalidar"})
-            continue
-        if a["bytes"] > e["bytes"] * 1.05 + 2**20 or a["reciente"] > e["reciente"] + 1:
-            omitidos.append({"ruta": e["ruta"], "motivo": "modificado desde el plan"})
-            continue
-        veto = candidata_segura(c, e["ruta"])
-        if veto:
-            omitidos.append({"ruta": e["ruta"], "motivo": veto})
-            continue
-        ruta = Path(e["ruta"])
-        try:
-            if e["accion"] == RETIRAR_WORKTREE:
-                retirar_reparse(ruta, registro)
-                cod, out = git(e["repo"], "worktree", "remove", "--force", str(ruta), timeout=600)
-                if cod:
-                    raise RuntimeError(f"git worktree remove falló: {out.strip()[:200]}")
-                registro.append(f"worktree retirado con git: {ruta}")
-            elif e["accion"] == ELIMINAR and e["clase"] == "WORKTREE":  # registro huérfano
-                git(e["repo"], "worktree", "prune")
-            elif e["accion"] == ARCHIVAR:
-                if not disco:
-                    omitidos.append({"ruta": e["ruta"], "motivo": "disco de archivo no conectado"})
-                    continue
-                archivar(e, disco, plan_guardado, registro)
-                if e["clase"] == "WORKTREE":
-                    retirar_reparse(ruta, registro)
-                    cod, out = git(e["repo"], "worktree", "remove", "--force", str(ruta), timeout=600)
-                    if cod:
-                        raise RuntimeError(f"git worktree remove falló: {out.strip()[:200]}")
-                elif e["clase"] == "CLON_GIT":
-                    borrar_arbol(ruta, registro)
-                elif e.get("solo_archivos"):
-                    for s in e["solo_archivos"]:
-                        borrar_arbol(ruta / s, registro)
-                else:
-                    borrar_arbol(ruta, registro)
-            else:
-                borrar_arbol(ruta, registro)
-            hechos.append({"ruta": e["ruta"], "accion": e["accion"], "bytes": e["bytes"]})
-        except Exception as error:  # noqa: BLE001 - se registra y se sigue con el resto
-            omitidos.append({"ruta": e["ruta"], "motivo": f"error: {error}"})
-    for repo in c["repos"]:
-        if Path(repo).exists():
-            git(repo, "worktree", "prune")
-    return {"plan": plan_guardado["huella"], "hechos": hechos, "omitidos": omitidos, "registro": registro,
-            "liberado_bytes": sum(h["bytes"] for h in hechos)}
+        if e["clase"] not in CLASES_AUTOMATICAS:
+            en_espera.append({**e, "espera": "requiere plan confirmado por una persona"})
+        elif e.get("bloqueo"):
+            en_espera.append({**e, "espera": e["bloqueo"]})
+        else:
+            elegidos.append(e)
+    return elegidos, en_espera
+
+
+def periodico(c: dict, pedir_aplicar: bool, salida: Path | None) -> dict:
+    """Mantenimiento periódico: reanuda lo interrumpido y aplica el subconjunto automático del plan.
+
+    Simula salvo que concurran --aplicar, ATLAS_ALMACENAMIENTO_APLICAR=1 y la habilitación del equipo."""
+    hab = habilitacion(c)
+    real = pedir_aplicar and hab.get("modo") == "aplicar" and (
+        sintetico() or os.environ.get("ATLAS_ALMACENAMIENTO_APLICAR") == "1")
+    motivo = "aplicación habilitada" if real else (
+        "simulación pedida" if not pedir_aplicar else
+        "equipo no habilitado (habilitar --modo aplicar)" if hab.get("modo") != "aplicar" else
+        "falta ATLAS_ALMACENAMIENTO_APLICAR=1")
+    salida = Path(salida) if salida else Path(c["mantenimiento"])
+    resultado: dict = {"modo": "APLICAR" if real else "SIMULACION", "motivo_modo": motivo,
+                       "inicio": dt.datetime.now().isoformat(timespec="seconds")}
+    diario = Diario(c)
+    if real:
+        with Bloqueo(c):
+            resultado["reanudado"] = reanudar(c, diario, [])
+            plan = construir_plan(c)
+            elegidos, en_espera = seleccion_periodica(plan)
+            r = ejecutar(c, plan, elegidos, plan["disco_archivo"], c["limite_periodico"], diario)
+            diario.rotar()
+            resultado.update(hechos=r["hechos"], omitidos=r["omitidos"], liberado_bytes=r["liberado_bytes"])
+    else:
+        plan = construir_plan(c)
+        elegidos, en_espera = seleccion_periodica(plan)
+        resultado["reanudacion_pendiente"] = diario.pendientes()
+    resultado.update(
+        plan=plan["huella"], disco_archivo=bool(plan["disco_archivo"]),
+        automatico={"elementos": len(elegidos), "bytes": sum(e["bytes"] for e in elegidos)},
+        en_espera={"elementos": len(en_espera), "bytes": sum(e["bytes"] for e in en_espera)},
+        protegidos={"elementos": sum(1 for e in plan["elementos"] if e["accion"] == CONSERVAR),
+                    "bytes": sum(e["bytes"] for e in plan["elementos"] if e["accion"] == CONSERVAR),
+                    "fijos": len(plan["protecciones"])},
+        fin=dt.datetime.now().isoformat(timespec="seconds"))
+    resultado["por_clase"] = {}
+    for e in elegidos:
+        k = resultado["por_clase"].setdefault(f"{e['clase']}/{e['accion']}", {"elementos": 0, "bytes": 0})
+        k["elementos"] += 1
+        k["bytes"] += e["bytes"]
+    escribir_atomico(salida / "ultimo_plan.json", json.dumps(plan, ensure_ascii=False, indent=1))
+    escribir_atomico(salida / "ultimo_plan.md", informe_md(plan))
+    escribir_atomico(salida / "ultimo_periodico.json", json.dumps(
+        {**resultado, "elegidos": [{k: e[k] for k in ("ruta", "clase", "accion", "bytes")} for e in elegidos],
+         "en_espera_detalle": [{k: e[k] for k in ("ruta", "clase", "accion", "bytes", "espera")} for e in en_espera]},
+        ensure_ascii=False, indent=1))
+    with open(salida / "periodico.log", "a", encoding="utf-8") as f:
+        f.write(json.dumps({k: resultado[k] for k in ("inicio", "modo", "motivo_modo", "plan", "automatico")}
+                           | {"liberado_bytes": resultado.get("liberado_bytes", 0)}, ensure_ascii=False) + "\n")
+    return resultado
 
 
 # ---------------------------------------------------------------------------------------------- CLI
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = ap.add_subparsers(dest="orden", required=True)
-    for nombre in ("plan", "discos", "aplicar"):
+    for nombre in ("plan", "discos", "aplicar", "periodico", "cerrar-trabajo", "habilitar", "estado"):
         s = sub.add_parser(nombre)
         s.add_argument("--equipo", required=True, choices=["CASA", "OFICINA"])
         s.add_argument("--config", help="JSON con rutas alternativas (sólo SOLO_DATOS_SINTETICOS=1)")
-        if nombre == "plan":
+        if nombre in ("plan", "cerrar-trabajo"):
             s.add_argument("--salida", required=True)
             s.add_argument("--md")
+        if nombre == "cerrar-trabajo":
+            s.add_argument("--carpeta", required=True)
+            s.add_argument("--agente", required=True, choices=["Claude Code", "Codex"],
+                           help="agente que terminó el trabajo (debe ser el de la reserva)")
         if nombre == "aplicar":
             s.add_argument("--plan", required=True)
             s.add_argument("--confirmo", required=True)
             s.add_argument("--registro", required=True)
             s.add_argument("--limite", type=int, default=100000)
+        if nombre == "periodico":
+            s.add_argument("--aplicar", action="store_true",
+                           help="aplica si el equipo está habilitado y ATLAS_ALMACENAMIENTO_APLICAR=1")
+            s.add_argument("--salida", help="carpeta del informe (por defecto %%LOCALAPPDATA%%\\Atlas\\mantenimiento)")
+        if nombre == "habilitar":
+            s.add_argument("--modo", required=True, choices=["simulacion", "aplicar"])
+            s.add_argument("--confirmo", default="")
+            s.add_argument("--por", required=True, help="persona que habilita")
     a = ap.parse_args(argv)
     extra = leer_json(Path(a.config)) if a.config else None
     c = contexto(a.equipo, extra)
@@ -1070,13 +1574,28 @@ def main(argv=None) -> int:
         print(json.dumps({"conectados": discos_conectados(c), "archivo": disco_archivo(c),
                           "esperado": c["identidad"].get("disco_archivo")}, ensure_ascii=False, indent=1))
         return 0
-    if a.orden == "plan":
-        plan = construir_plan(c)
+    if a.orden == "estado":
+        print(json.dumps({"habilitacion": habilitacion(c), "pendientes": Diario(c).pendientes(),
+                          "bloqueo": leer_json(Path(c["mantenimiento"]) / "bloqueo.json"),
+                          "ultimo": {k: v for k, v in (leer_json(Path(c["mantenimiento"]) / "ultimo_periodico.json") or {}).items()
+                                     if k not in ("elegidos", "en_espera_detalle")}}, ensure_ascii=False, indent=1))
+        return 0
+    if a.orden in ("plan", "cerrar-trabajo"):
+        plan = construir_plan(c) if a.orden == "plan" else construir_plan_cierre(c, a.carpeta, a.agente)
         Path(a.salida).write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
         if a.md:
             Path(a.md).write_text(informe_md(plan), encoding="utf-8")
         print(json.dumps({"huella": plan["huella"], "resumen": plan["resumen"], "recuperable_bytes": plan["recuperable_bytes"],
-                          "disco_archivo": bool(plan["disco_archivo"]), "segundos": plan["segundos"]}, ensure_ascii=False))
+                          "disco_archivo": bool(plan["disco_archivo"]), "rechazos": plan.get("rechazos"),
+                          "segundos": plan["segundos"]}, ensure_ascii=False))
+        return 0
+    if a.orden == "periodico":
+        r = periodico(c, a.aplicar, Path(a.salida) if a.salida else None)
+        print(json.dumps({k: v for k, v in r.items() if k not in ("hechos", "omitidos")}
+                         | {"hechos": len(r.get("hechos", [])), "omitidos": len(r.get("omitidos", []))}, ensure_ascii=False))
+        return 0 if not any(o["motivo"].startswith("error") for o in r.get("omitidos", [])) else 1
+    if a.orden == "habilitar":
+        print(json.dumps(habilitar(c, a.modo, a.confirmo, a.por), ensure_ascii=False))
         return 0
     if not sintetico() and os.environ.get("ATLAS_ALMACENAMIENTO_APLICAR") != "1":
         print("Ejecución real no habilitada: requiere ATLAS_ALMACENAMIENTO_APLICAR=1 y autorización explícita.", file=sys.stderr)

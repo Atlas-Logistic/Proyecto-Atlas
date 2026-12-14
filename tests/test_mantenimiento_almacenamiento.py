@@ -150,8 +150,8 @@ def mundo(tmp_path, monkeypatch):
         escribir(publicada / "reportes" / "vigentes" / f"rep_{i}" / "viajes.csv", "v")
     escribir(publicada / "reportes" / "vigentes" / "rep_6" / "viajes.csv", "v")
     escribir(b / "COORDINACION.md",
-             "10/12/2026 Code: reserva X C:/Atlas/pruebas/liberada-20261101/motor\n"
-             "10/12/2026 Code: reserva X LIBERADA pruebas/liberada-20261101\n"
+             "10/12/2026 Claude Code: reserva X C:/Atlas/pruebas/liberada-20261101/motor\n"
+             "10/12/2026 Claude Code: reserva X LIBERADA pruebas/liberada-20261101\n"
              "11/12/2026 Codex: reserva Y C:/Atlas/pruebas/activa-20261201 en curso\n")
     for p in (pruebas, tmp_sis, b / "T" / "viejo", cache_pip, acc, local / "respaldo-kit4"):
         envejecer(p)
@@ -318,6 +318,19 @@ def test_reserva_se_lee_fuera_de_las_rutas(mundo):
     assert ma.reservas(c)["liberada-20261101"]["liberada"] is True
 
 
+def test_reserva_agente_con_hora_y_liberacion_por_titulo(mundo):
+    m = mundo
+    c = ma.contexto("CASA", m["config"])
+    with open(m["b"] / "COORDINACION.md", "a", encoding="utf-8") as f:
+        f.write("12/12/2026 Claude Code: reserva P0 CONSOLIDACION DE RUTAS DEL VIAJE C:/Atlas/pruebas/ruta-x/motor\n"
+                "12/12/2026 13:05 Claude Code: LIBERADA la reserva P0 CONSOLIDACION DE RUTAS DEL VIAJE.\n"
+                "- Scripts en C:/Atlas/pruebas/ruta-y/scripts.\n")
+    r = ma.reservas(c)
+    assert r["ruta-x"]["liberada"] is True  # por título: misma reserva y mismo agente pese a la hora
+    assert r["ruta-y"]["liberada"] is True and r["ruta-y"]["agente"] == "Claude Code"
+    assert r["activa-20261201"]["agente"] == "Codex"
+
+
 def test_reserva_reactivada_bloquea_al_aplicar(mundo):
     m, lib = mundo, mundo["lib"]
     c = ma.contexto("CASA", m["config"])
@@ -359,3 +372,283 @@ def test_rutas_largas_se_miden_archivan_y_borran_completas(tmp_path):
     registro = []
     ma.borrar_arbol(tmp_path / "copia", registro)
     assert not (tmp_path / "copia").exists()
+
+
+# ================================================================================ mantenimiento automático (v2)
+def contexto_de(m, **cambios):
+    return ma.contexto("CASA", {**m["config"], **cambios})
+
+
+def sin_disco(m):
+    return {"discos_simulados": [{"raiz": "Q:\\", "serie_volumen": "00000000", "guid_volumen": "{0}", "etiqueta": "x"}]}
+
+
+def mundo_sintetico(base: Path, remoto_ajeno: Path):
+    """Mundo de validación de un kit: marca, raíz Atlas sintética, remoto bare propio y un clon con commit local."""
+    escribir(base / "Atlas" / ma.MARCA_SINTETICA, "1")
+    escribir(base / "Atlas" / "operacion" / "dataset.csv", "sintetico")
+    sh("clone", "--bare", str(remoto_ajeno), str(base / "remoto.git"))
+    sh("clone", str(base / "remoto.git"), str(base / "clon"))
+    escribir(base / "clon" / "local.txt", "x"); sh("add", ".", cwd=base / "clon"); sh("commit", "-m", "local", cwd=base / "clon")
+    return base
+
+
+def lapidas(raiz: Path) -> list[Path]:
+    return [p for p in raiz.rglob("*") if ma.SUFIJO_RETIRO in p.name]
+
+
+def instantanea(raiz: Path, excluir: Path) -> dict:
+    res = {}
+    for d, ds, fs in os.walk(raiz, followlinks=False):
+        if ma.dentro(d, excluir):
+            continue
+        ds[:] = [x for x in ds if not ma.es_reparse(Path(d) / x)]
+        for f in fs:
+            p = Path(d) / f
+            st = p.stat()
+            res[str(p)] = (st.st_size, st.st_mtime_ns)
+    return res
+
+
+def test_kits_solo_motor_y_desktop_protegen_su_reversion(mundo):
+    m, local = mundo, mundo["local"]
+    motor = escribir(local / "respaldo-motor-retencion" / "proyecto" / "atlas_core.py", "motor previo").parent.parent
+    os.utime(motor, (VIEJO - 5000, VIEJO - 5000))  # el más antiguo: fuera de los 3 conservados por cantidad
+    escribir(local / "actualizacion_motor_nuevo.json", json.dumps({  # kit sólo-Motor, más nuevo que el Desktop
+        "estado": "INSTALADA", "instalada_en": "2026-12-14T13:58:41", "motor": str(m["b"] / "motor-instalado"),
+        "respaldo": str(motor), "respaldo_reportes": {"destino": "D:\\Atlas-archivo\\CASA\\x"}}))
+    plan = plan_de(m)
+    assert accion(plan, motor) == ma.CONSERVAR, por_ruta(plan).get(motor.resolve())
+    assert accion(plan, local / "respaldo-kit3") == ma.CONSERVAR  # reversión Desktop vigente sigue protegida
+    motivos = " ".join(p["motivo"] for p in plan["protecciones"])
+    assert "actualizacion_motor_nuevo.json" in motivos and "actualizacion_vigente.json" in motivos
+
+
+def test_entornos_sinteticos_se_retiran_sin_arrastrar_evidencia_ni_repos_reales(mundo):
+    m, lib = mundo, mundo["lib"]
+    remoto = m["b"] / "remoto.git"
+    mundo_sintetico(lib / "validar-kit", remoto)
+    mundo_sintetico(lib / "ev" / "mundo-1", remoto)
+    escribir(lib / "ev" / "resultado.json", "{}")  # evidencia junto a los mundos: se conserva por partes
+    # Marca dentro de una carpeta que aloja un worktree del repositorio REAL con trabajo sin publicar: no es sintético.
+    sh("worktree", "add", "-b", "real-sin-push", str(lib / "mixto" / "motor"), "main", cwd=m["repo"])
+    escribir(lib / "mixto" / "motor" / "n.txt", "n"); sh("add", ".", cwd=lib / "mixto" / "motor")
+    sh("commit", "-m", "n", cwd=lib / "mixto" / "motor")
+    escribir(lib / "mixto" / "Atlas" / ma.MARCA_SINTETICA, "1")
+    envejecer(m["pruebas"])
+    plan = plan_de(m)
+    e = por_ruta(plan)
+    assert e[(lib / "validar-kit").resolve()]["clase"] == "ENTORNO_SINTETICO"
+    assert accion(plan, lib / "validar-kit") == ma.ELIMINAR
+    assert accion(plan, lib / "ev" / "mundo-1") == ma.ELIMINAR
+    assert accion(plan, lib / "ev") == ma.ARCHIVAR and e[(lib / "ev").resolve()]["clase"] == "ARCHIVOS_SUELTOS"
+    assert accion(plan, lib / "mixto" / "motor") == ma.CONSERVAR
+    assert accion(plan, lib / "mixto") != ma.ELIMINAR
+    c = contexto_de(m)
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    r = ma.periodico(c, True, m["b"] / "informe")
+    assert not (lib / "validar-kit").exists() and not (lib / "ev" / "mundo-1").exists()
+    assert (lib / "mixto" / "motor" / "n.txt").exists()
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+
+
+def test_simulaciones_no_modifican_nada(mundo):
+    m = mundo
+    antes = instantanea(m["b"], m["b"] / "informe")
+    c = contexto_de(m)
+    plan = ma.construir_plan(c)
+    r = ma.periodico(c, True, m["b"] / "informe")  # pide aplicar, pero el equipo no está habilitado
+    assert r["modo"] == "SIMULACION" and "no habilitado" in r["motivo_modo"]
+    m2 = m["b"] / "pruebas" / "liberada-20261101"
+    cierre = ma.construir_plan_cierre(c, m2, "Claude Code")
+    assert instantanea(m["b"], m["b"] / "informe") == antes
+    assert not (Path(c["mantenimiento"]) / "diario.jsonl").exists()
+    assert r["automatico"]["elementos"] > 0 and plan["recuperable_bytes"] > 0 and cierre["elementos"]
+    informe = json.loads((m["b"] / "informe" / "ultimo_periodico.json").read_text(encoding="utf-8"))
+    assert informe["modo"] == "SIMULACION" and informe["elegidos"]
+
+
+def test_periodico_real_exige_habilitacion_y_variable(mundo, monkeypatch):
+    m, lib = mundo, mundo["lib"]
+    c = contexto_de(m)
+    with pytest.raises(SystemExit):
+        ma.habilitar(c, "aplicar", "HABILITAR-OFICINA", "prueba")
+    plan_falso = {"huella": "x", "elementos": [], "protecciones": [], "disco_archivo": None, "equipo": "CASA",
+                  "generado": "2026-12-14T00:00:00", "resumen": {}, "recuperable_bytes": 0, "recuperable_sin_disco_bytes": 0}
+    ejecutados = []
+    monkeypatch.setattr(ma, "construir_plan", lambda c: plan_falso)
+    monkeypatch.setattr(ma, "ejecutar", lambda *a, **k: ejecutados.append(1) or
+                        {"hechos": [], "omitidos": [], "liberado_bytes": 0})
+    monkeypatch.delenv("SOLO_DATOS_SINTETICOS")  # fuera del modo sintético cuenta la variable de entorno
+    monkeypatch.delenv("ATLAS_ALMACENAMIENTO_APLICAR", raising=False)
+    salida = m["b"] / "informe"
+    assert ma.periodico(c, True, salida)["motivo_modo"].startswith("equipo no habilitado") and not ejecutados
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    assert ma.periodico(c, True, salida)["motivo_modo"] == "falta ATLAS_ALMACENAMIENTO_APLICAR=1" and not ejecutados
+    assert ma.periodico(c, False, salida)["modo"] == "SIMULACION" and not ejecutados
+    monkeypatch.setenv("ATLAS_ALMACENAMIENTO_APLICAR", "1")
+    assert ma.periodico(c, True, salida)["modo"] == "APLICAR" and ejecutados == [1]
+    ma.habilitar(c, "simulacion", "", "prueba")  # deshabilitar
+    assert ma.periodico(c, True, salida)["modo"] == "SIMULACION" and ejecutados == [1]
+    # Otro escritor (equipo clonado u OFICINA con la carpeta copiada): la habilitación no vale.
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    c["escritor_local"] = "pc-otro"
+    assert ma.periodico(c, True, salida)["modo"] == "SIMULACION" and ejecutados == [1]
+    assert (lib / "limpio").exists()
+
+
+def test_periodico_aplica_solo_lo_automatico_y_protege_lo_demas(mundo):
+    m, lib = mundo, mundo["lib"]
+    protegidos = {p: huella_arbol(p) for p in (m["trabajo"] / "operacion", m["local"] / "cache", m["local"] / "acceso",
+                                               m["publicada"], m["externo"], m["res"] / "app.asar.unpacked")}
+    c = contexto_de(m)
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    r = ma.periodico(c, True, m["b"] / "informe")
+    assert r["modo"] == "APLICAR"
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+    for p, h in protegidos.items():
+        assert huella_arbol(p) == h, p
+    assert (m["res"] / "app.asar").read_bytes() == b"VIGENTE"
+    for va in ("limpio", "sim", "pt", "paquete", "clon", "candidato", "evidencia", "conextra"):
+        assert not (lib / va).exists(), va
+    for queda in ("sinpush", "sucio", "otro-wt", "clon-sucio"):
+        assert (lib / queda).exists(), queda
+    assert (m["pruebas"] / "activa-20261201" / "mbt" / "datos_privados" / "x.json").exists()  # reserva de Codex
+    assert (m["pruebas"] / "reciente-20261211").exists()
+    # Los respaldos de acciones de la raíz de trabajo nunca se retiran solos.
+    assert (m["trabajo"] / "respaldos" / "acciones_operacionales" / "20261001_100000_aaaa").exists()
+    assert any(e["clase"] == "RESPALDO_OPERACIONAL" for e in
+               json.loads((m["b"] / "informe" / "ultimo_periodico.json").read_text(encoding="utf-8"))["en_espera_detalle"])
+    assert not lapidas(m["b"]) and not ma.Diario(c).pendientes()
+    assert not (Path(c["mantenimiento"]) / "bloqueo.json").exists()
+
+
+def test_periodico_sin_disco_no_depende_del_archivo(mundo):
+    m, lib = mundo, mundo["lib"]
+    c = contexto_de(m, **sin_disco(m))
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    r = ma.periodico(c, True, m["b"] / "informe")
+    assert r["disco_archivo"] is False and r["modo"] == "APLICAR"
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")]
+    for queda in ("candidato", "evidencia", "conextra", "notas.md"):  # requieren archivo: esperan
+        assert (lib / queda).exists(), queda
+    for va in ("limpio", "sim", "pt", "paquete", "clon"):
+        assert not (lib / va).exists(), va
+    assert r["en_espera"]["elementos"] > 0
+
+
+@pytest.mark.parametrize("punto", ["antes_apartar", "antes_borrar", "durante_borrado", "durante_archivo", "tras_archivo"])
+def test_interrupcion_y_reanudacion(mundo, monkeypatch, punto):
+    m, lib = mundo, mundo["lib"]
+    protegidos = {p: huella_arbol(p) for p in (m["trabajo"] / "operacion", m["local"] / "cache", m["externo"])}
+    c = contexto_de(m)
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    monkeypatch.setattr(ma, "_PUNTO_INTERRUPCION", punto)
+    with pytest.raises(ma.Interrupcion):
+        ma.periodico(c, True, m["b"] / "informe")
+    # Muerte real: el bloqueo quedaría en disco con un pid que ya no existe.
+    muerto = subprocess.run([sys.executable, "-c", "import os;print(os.getpid())"], capture_output=True, text=True)
+    escribir(Path(c["mantenimiento"]) / "bloqueo.json", json.dumps({"pid": int(muerto.stdout), "t": time.time()}))
+    pendientes = ma.Diario(c).pendientes()
+    if punto in ("antes_borrar", "durante_borrado"):
+        assert lapidas(m["b"]) and pendientes
+    monkeypatch.setattr(ma, "_PUNTO_INTERRUPCION", None)
+    r = ma.periodico(contexto_de(m), True, m["b"] / "informe")
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+    if punto in ("antes_borrar", "durante_borrado"):
+        assert r["reanudado"]["completados"]
+    assert not lapidas(m["b"]), lapidas(m["b"])
+    assert not ma.Diario(c).pendientes()
+    for va in ("limpio", "sim", "pt", "paquete", "clon", "candidato", "evidencia", "conextra"):
+        assert not (lib / va).exists(), va
+    _, lista = ma.git(m["repo"], "worktree", "list", "--porcelain")
+    assert "limpio" not in lista
+    for p, h in protegidos.items():
+        assert huella_arbol(p) == h, p
+    zips = list((m["disco"] / "Atlas-archivo" / "CASA").rglob("*.zip"))
+    assert not list((m["disco"] / "Atlas-archivo").rglob("*.parcial"))
+    origenes = [json.loads(z.with_suffix(".json").read_text(encoding="utf-8"))["origen"] for z in zips]
+    assert len(origenes) == len(set(origenes)), origenes  # un archivo por origen: nada se archivó dos veces
+    for z in zips:
+        man = json.loads(z.with_suffix(".json").read_text(encoding="utf-8"))
+        assert man["zip_sha256"] == hashlib.sha256(z.read_bytes()).hexdigest()
+
+
+def test_bloqueo_impide_ejecuciones_simultaneas(mundo):
+    c = contexto_de(mundo)
+    escribir(Path(c["mantenimiento"]) / "bloqueo.json", json.dumps({"pid": os.getpid(), "t": time.time()}))
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    with pytest.raises(SystemExit, match="Otra ejecución"):
+        ma.periodico(c, True, mundo["b"] / "informe")
+    assert (mundo["lib"] / "limpio").exists()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="el bloqueo por archivo abierto es de Windows")
+def test_carpeta_en_uso_no_se_toca(mundo):
+    m, lib = mundo, mundo["lib"]
+    c = contexto_de(m)
+    ma.habilitar(c, "aplicar", "HABILITAR-CASA", "prueba")
+    with open(lib / "pt" / "basura.txt", "rb"):
+        r = ma.periodico(c, True, m["b"] / "informe")
+    assert (lib / "pt" / "basura.txt").read_text() == "pytest"
+    assert any(Path(o["ruta"]).name == "pt" and "en uso" in o["motivo"] for o in r["omitidos"]), r["omitidos"]
+    assert not lapidas(m["b"]) and not ma.Diario(c).pendientes()
+
+
+def test_cerrar_trabajo_reglas(mundo):
+    m, lib = mundo, mundo["lib"]
+    remoto = m["b"] / "remoto.git"
+    mundo_sintetico(lib / "validar-kit", remoto)
+    envejecer(m["pruebas"], time.time() - 3600)  # terminado hace una hora: sin los 7 días de inactividad
+    c = contexto_de(m)
+    plan = ma.construir_plan(c)
+    assert accion(plan, lib) == ma.CONSERVAR and "retención mínima" in por_ruta(plan)[lib.resolve()]["motivo"]
+    cierre = ma.construir_plan_cierre(c, lib, "Claude Code")
+    assert not cierre["rechazos"]
+    assert accion(cierre, lib / "limpio") == ma.RETIRAR_WORKTREE
+    assert accion(cierre, lib / "validar-kit") == ma.ELIMINAR
+    assert accion(cierre, lib / "sim") == ma.ELIMINAR and accion(cierre, lib / "pt") == ma.ELIMINAR
+    assert accion(cierre, lib / "sinpush") == ma.CONSERVAR and accion(cierre, lib / "sucio") == ma.CONSERVAR
+    assert accion(cierre, lib / "clon-sucio") == ma.CONSERVAR
+    assert accion(cierre, lib / "evidencia") == ma.CONSERVAR and accion(cierre, lib) == ma.CONSERVAR  # evidencia queda
+    # reserva activa (de Codex), sin reserva y trabajo reciente: rechazado, nada ejecutable
+    for carpeta, texto in ((m["pruebas"] / "activa-20261201", "ACTIVA"), (m["pruebas"] / "sin-reserva", "sin reserva")):
+        rc = ma.construir_plan_cierre(c, carpeta, "Claude Code")
+        assert any(texto in x for x in rc["rechazos"]) and not [e for e in rc["elementos"] if e["accion"] in ma.EJECUTABLES]
+    # la reserva de otro agente, aunque esté liberada, sólo la cierra ese agente (puede reutilizar su entorno)
+    rc = ma.construir_plan_cierre(c, lib, "Codex")
+    assert any("sólo su agente" in x for x in rc["rechazos"]), rc["rechazos"]
+    (m["pruebas"] / "vacia-vieja").mkdir()
+    os.utime(m["pruebas"] / "vacia-vieja", (VIEJO, VIEJO))
+    (m["pruebas"] / "vacia-nueva").mkdir()
+    general = ma.construir_plan(c)
+    assert accion(general, m["pruebas"] / "vacia-vieja") == ma.ELIMINAR
+    assert accion(general, m["pruebas"] / "vacia-nueva") is None
+    escribir(lib / "evidencia" / "ultimo.txt", "recién escrito")
+    rc = ma.construir_plan_cierre(contexto_de(m), lib, "Claude Code")
+    assert any("trabajo aún en curso" in x for x in rc["rechazos"])
+    with pytest.raises(SystemExit):
+        ma.construir_plan_cierre(c, lib / "limpio", "Claude Code")  # sólo carpetas directas de pruebas
+    # aplicar el cierre confirmado (sintético)
+    os.utime(lib / "evidencia" / "ultimo.txt", (time.time() - 3600,) * 2)
+    os.utime(lib / "evidencia", (time.time() - 3600,) * 2)
+    c = contexto_de(m)
+    cierre = ma.construir_plan_cierre(c, lib, "Claude Code")
+    r = ma.aplicar(c, cierre, f"RETIRAR-{cierre['huella']}", 1000)
+    assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
+    assert not (lib / "limpio").exists() and not (lib / "validar-kit").exists() and not (lib / "sim").exists()
+    assert (lib / "evidencia" / "informe.md").exists() and (lib / "notas.md").exists() and (lib / "sinpush").exists()
+
+
+def test_cli_periodico_y_estado(mundo, tmp_path, capsys):
+    m = mundo
+    cfg = escribir(tmp_path / "cfg.json", json.dumps(m["config"]))
+    assert ma.main(["periodico", "--equipo", "CASA", "--config", str(cfg), "--salida", str(tmp_path / "inf")]) == 0
+    salida = json.loads(capsys.readouterr().out)
+    assert salida["modo"] == "SIMULACION" and (tmp_path / "inf" / "ultimo_plan.md").exists()
+    assert ma.main(["cerrar-trabajo", "--equipo", "CASA", "--config", str(cfg), "--carpeta", str(m["lib"]), "--agente", "Claude Code",
+                    "--salida", str(tmp_path / "cierre.json")]) == 0
+    capsys.readouterr()
+    assert ma.main(["estado", "--equipo", "CASA", "--config", str(cfg)]) == 0
+    estado = json.loads(capsys.readouterr().out)
+    assert estado["habilitacion"]["modo"] == "simulacion" and estado["pendientes"] == []
