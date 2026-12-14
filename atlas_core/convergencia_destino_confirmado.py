@@ -14,7 +14,9 @@ from pathlib import Path
 
 from atlas_core.catalogo_clientes import CatalogoClientes, normalizar_rut_cliente
 from atlas_core.catalogo_obras_destinos import CatalogoObrasDestinos
-from atlas_core.catalogo_destinos import consolidar_destinos_equivalentes, direccion_confirmada_coincide
+from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo, consolidar_destinos_equivalentes, direccion_confirmada_coincide,
+)
 
 
 def _clave(texto):
@@ -63,7 +65,7 @@ def _direccion_compatible(documental, destino, *, degradada=False, comunas_docum
             if _clave(comuna.comuna) not in {_clave(destino.comuna), *map(_clave, comunas_documentales)}:
                 return False
             break
-    calle = destino.direccion.split(',', 1)[0]
+    calle = calle_de_direccion_catalogo(destino.direccion)
     a, b = _partes_direccion(documental), _partes_direccion(calle)
     if not a or not b or a[1] != b[1]:
         return False

@@ -138,8 +138,10 @@ def _ledger(raiz):
 def _falso_calculo(monkeypatch, respuesta):
     llamadas = []
 
-    def calcular(fila, direccion, comuna, **_):
-        llamadas.append((str(fila.get("numero_guia")), direccion, comuna))
+    def calcular(fila, direccion, comuna, **opciones):
+        # Lo que llega al geocodificador: el texto geocodificable si el
+        # llamador lo separa de la dirección confirmada (14/12/2026).
+        llamadas.append((str(fila.get("numero_guia")), opciones.get("texto_geocodificable") or direccion, comuna))
         return dict(respuesta(str(fila.get("numero_guia")), direccion, comuna))
 
     import atlas_core.destino_operacional as destino_operacional

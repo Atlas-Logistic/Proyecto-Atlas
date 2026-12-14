@@ -494,10 +494,12 @@ def _direccion_documental_comparable(direccion_documental: str) -> str:
 def _destino_confirmado_coincide(
     obra: Obra, texto_direccion: str, destinos_confirmados_de_obra: Callable[[Obra], Iterable[object]],
 ) -> bool:
-    from atlas_core.catalogo_destinos import direccion_confirmada_coincide, normalizar_nombre_destino
+    from atlas_core.catalogo_destinos import (
+        calle_de_direccion_catalogo, direccion_confirmada_coincide, normalizar_nombre_destino,
+    )
 
     for destino in destinos_confirmados_de_obra(obra):
-        calle = normalizar_nombre_destino(str(getattr(destino, "direccion", "") or "").split(",", 1)[0])
+        calle = normalizar_nombre_destino(calle_de_direccion_catalogo(getattr(destino, "direccion", "")))
         if calle and direccion_confirmada_coincide(calle, texto_direccion):
             return True
     return False

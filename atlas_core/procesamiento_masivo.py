@@ -168,7 +168,9 @@ from atlas_core.convergencia_identidad_conocida import (
     reconciliar_patentes_por_asignacion_chofer,
     resolver_identidad_cliente_contextual,
 )
-from atlas_core.catalogo_destinos import direccion_confirmada_coincide, normalizar_nombre_destino
+from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo, direccion_confirmada_coincide, normalizar_nombre_destino,
+)
 from atlas_core.catalogo_obras_destinos import (
     CatalogoObrasDestinos,
     ErrorCatalogoObrasDestinos,
@@ -2102,7 +2104,7 @@ def _corroborar_obra_destino_confirmada(
         if direccion not in {"", "No encontrado"} and nombre_obra_documental_parece_incompleto(obra):
             texto_documental = normalizar_nombre_destino(direccion)
             for destino in catalogo_obras.listar_destinos_confirmados_para_obra(nombre_obra=obra):
-                calle = normalizar_nombre_destino(destino.direccion.split(",", 1)[0])
+                calle = normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))
                 if calle and direccion_confirmada_coincide(calle, texto_documental):
                     return destino
         obra_a_corroborar = obra
@@ -2135,7 +2137,7 @@ def _corroborar_obra_destino_confirmada(
             nombre_obra=obra_a_corroborar,
         )
         for destino in destinos_confirmados_obra:
-            calle = normalizar_nombre_destino(destino.direccion.split(",", 1)[0])
+            calle = normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))
             if calle and direccion_confirmada_coincide(calle, texto_documental):
                 return destino
         if obra_a_corroborar != obra:
@@ -2163,7 +2165,7 @@ def _corroborar_obra_destino_confirmada(
         if resolucion is not None:
             return resolucion
         for destino in catalogo_obras.listar_destinos_confirmados_para_obra(nombre_obra=candidata.nombre_canonico):
-            calle = normalizar_nombre_destino(destino.direccion.split(",", 1)[0])
+            calle = normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))
             if calle and direccion_confirmada_coincide(calle, texto_documental):
                 return destino
         return None

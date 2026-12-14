@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
 
 from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo,
     Destino,
     EstadoCalidadDestino,
     EstadoVigenciaDestino,
@@ -449,7 +450,7 @@ def _destino_confirmado_coincide_texto(destino: Destino, despachar_a_crudo: str)
     (la calle+número, antes de la primera coma), que es la parte que
     realmente identifica el punto físico. Una dirección vacía nunca
     "coincide" con nada."""
-    calle = destino.direccion.split(",", 1)[0]
+    calle = calle_de_direccion_catalogo(destino.direccion)
     calle_normalizada = _texto_normalizado_sin_acentos(calle)
     if not calle_normalizada:
         return False
@@ -2449,7 +2450,7 @@ def destino_por_relacion_confirmada(
             continue
         if texto_destino_degradado(destino.direccion or ""):
             continue
-        calle = normalizar_nombre_destino((destino.direccion or "").split(",", 1)[0])
+        calle = normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))
         if calle and direccion_confirmada_coincide(calle, texto_documental, comuna_confirmada=destino.comuna):
             coincidentes.append(destino)
     # La misma dirección confirmada dos veces con otro formato es una sola.
@@ -2457,7 +2458,7 @@ def destino_por_relacion_confirmada(
     # Sin numeración en la calle confirmada (sólo comuna, camino largo,
     # fundo) la coincidencia no identifica un punto: decide el pipeline.
     if len(coincidentes) == 1 and not re.search(
-        r"\d", (coincidentes[0].direccion or "").split(",", 1)[0],
+        r"\d", calle_de_direccion_catalogo(coincidentes[0].direccion),
     ):
         return None
     if len(coincidentes) != 1:
@@ -2469,7 +2470,7 @@ def destino_por_relacion_confirmada(
     # de coordenada alteraría los km frente al historial. La relación sólo
     # gana cuando la coincidencia existe gracias al ruido OCR tolerado --
     # justo cuando el texto corrupto llegaría al geocodificador.
-    calle_confirmada = destino.direccion.split(",", 1)[0]
+    calle_confirmada = calle_de_direccion_catalogo(destino.direccion)
     if normalizar_nombre_destino(calle_confirmada) in texto_documental:
         return None
     # Si el ruido está en el maestro ("O1148", "73O") y no en el documento,
@@ -2540,7 +2541,7 @@ def planta_conocida_como_destino(
     for planta in plantas:
         if not _planta_confirmada_vigente(planta) or coordenada_ruteo_planta(planta) is None:
             continue
-        calle = normalizar_nombre_destino(str(planta.direccion or "").split(",", 1)[0])
+        calle = normalizar_nombre_destino(calle_de_direccion_catalogo(planta.direccion))
         comuna = normalizar_nombre_destino(planta.comuna)
         if not calle or not comuna or not re.search(r"\d", calle):
             continue

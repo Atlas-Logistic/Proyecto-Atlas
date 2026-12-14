@@ -256,7 +256,10 @@ def _candidato(fila, ledger, archivos, catalogo: _Catalogo, plantas: set[str], h
         return None, "RUTA_VIGENTE"
     if str(fila.get("planta_origen_id") or "").strip() not in plantas:
         return None, "PLANTA_ORIGEN_DESCONOCIDA"
-    abstencion = catalogo.abstencion(direccion_geocodificable(vigente["direccion"], vigente["comuna"]), vigente["comuna"])
+    # La identidad se evalúa con la dirección confirmada y con su forma
+    # geocodificable: basta que una de las dos sea ambigua para abstenerse.
+    abstencion = (catalogo.abstencion(vigente["direccion"], vigente["comuna"])
+                  or catalogo.abstencion(direccion_geocodificable(vigente["direccion"], vigente["comuna"]), vigente["comuna"]))
     if abstencion:
         return None, abstencion
     identidad = (vigente["decision_id"], vigente["direccion"], vigente["comuna"])
@@ -342,8 +345,9 @@ def reintentar_rutas_destino_humano(
         vigente = datos["vigente"]
         try:
             ruta = calcular_ruta_operacional(
-                fila, direccion_geocodificable(vigente["direccion"], vigente["comuna"]), vigente["comuna"], carpeta_catalogos=carpeta,
-                proveedor_rutas=proveedor_rutas, proveedor_rutas_fallback=proveedor_rutas_fallback)
+                fila, vigente["direccion"], vigente["comuna"], carpeta_catalogos=carpeta,
+                proveedor_rutas=proveedor_rutas, proveedor_rutas_fallback=proveedor_rutas_fallback,
+                texto_geocodificable=direccion_geocodificable(vigente["direccion"], vigente["comuna"]))
         except Exception as error:  # noqa: BLE001 -- un fallo del proveedor nunca corta la pasada
             ruta = {"estado_ruta": "PENDIENTE", "motivo": f"ERROR_PROVEEDOR: {type(error).__name__}"}
         calculos[archivo] = {"guia": guia, "vigente": vigente, "previo": datos["previo"], "ruta": ruta,

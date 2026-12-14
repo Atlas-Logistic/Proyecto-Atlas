@@ -35,7 +35,9 @@ from atlas_core.catalogo_clientes import (
     normalizar_nombre_cliente,
     normalizar_rut_cliente,
 )
-from atlas_core.catalogo_destinos import direccion_confirmada_coincide, normalizar_nombre_destino
+from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo, direccion_confirmada_coincide, normalizar_nombre_destino,
+)
 from atlas_core.catalogo_obras_destinos import (
     CatalogoObrasDestinos,
     EstadoObra,
@@ -886,7 +888,7 @@ def guias_destino_confirmado_sin_ubicacion_ruteable(
         texto = normalizar_nombre_destino(str(fila["despachar_a_crudo"]))
         coincidentes = [
             d for d in destinos
-            if (calle := normalizar_nombre_destino(d.direccion.split(",", 1)[0]))
+            if (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(d.direccion)))
             and direccion_confirmada_coincide(calle, texto)
         ]
         if len({d.destino_id for d in coincidentes}) != 1:
@@ -2329,7 +2331,7 @@ def _decisiones_obra_para_cliente(
                         nombre_obra=obra_por_prefijo.nombre_canonico
                     )
                     if any(
-                        (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                        (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                         and direccion_confirmada_coincide(calle, destino_documental)
                         for destino in destinos
                     ):
@@ -2423,7 +2425,7 @@ def _decisiones_obra_para_cliente(
                     nombre_obra=obra.nombre_canonico
                 )
                 resuelta = any(
-                    (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                    (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                     and _direccion_confirmada_para_pregunta(calle, texto_documental, destino.comuna)
                     for destino in destinos_confirmados_obra
                 )
@@ -4349,7 +4351,7 @@ def _regenerar_decisiones_persistidas(
                         nombre_obra=nombre_obra
                     )
                     resuelta = any(
-                        (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                        (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                         and _direccion_confirmada_para_pregunta(calle, texto_documental, destino.comuna)
                         for destino in destinos_confirmados_obra
                     )
@@ -4668,7 +4670,7 @@ def _regenerar_decisiones_persistidas(
                 )
                 coincidentes = [
                     destino for destino in destinos_confirmados_obra
-                    if (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                    if (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                     and direccion_confirmada_coincide(calle, texto_documental)
                 ]
                 # Tarjeta de un AGOTABLE que ya agotó sus reintentos: el

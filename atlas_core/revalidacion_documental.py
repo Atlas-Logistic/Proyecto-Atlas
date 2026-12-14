@@ -41,6 +41,7 @@ from atlas_core.aplicacion_decisiones import (
 )
 from atlas_core.catalogo_clientes import CatalogoClientes, normalizar_nombre_cliente
 from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo,
     coincide_solo_por_numeracion_b_ocho,
     coincide_solo_por_numeracion_ocr,
     consolidar_destinos_equivalentes,
@@ -601,7 +602,7 @@ def revalidar_obra_destino_sin_ocr(
                         except (OSError, ValueError):
                             candidatos_confirmados = []
                         for destino in candidatos_confirmados:
-                            calle = normalizar_nombre_destino(destino.direccion.split(",", 1)[0])
+                            calle = normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))
                             if calle and direccion_confirmada_coincide(calle, texto_documental):
                                 resuelto_por_direccion = True
                                 break
@@ -3243,7 +3244,7 @@ def revalidar_obra_desconocida_por_variacion_ortografica_sin_ocr(
             )
             destino_documental = normalizar_nombre_destino(str(contexto.get("destino_documental", "")))
             if candidata is not None and any(
-                (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                 and direccion_confirmada_coincide(calle, destino_documental)
                 for destino in catalogo_obras.listar_destinos_confirmados_para_obra(
                     nombre_obra=candidata.nombre_canonico
@@ -4451,7 +4452,7 @@ def _destinos_confirmados_coincidentes(catalogo_obras, fila: Mapping[str, object
     texto_documental = normalizar_nombre_destino(despachar_a)
     return consolidar_destinos_equivalentes([
         destino for destino in destinos
-        if (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+        if (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
         and direccion_confirmada_coincide(calle, texto_documental, comuna_confirmada=destino.comuna)
     ])
 
@@ -4468,7 +4469,7 @@ def _ruta_calculada_reanclable(fila: Mapping[str, object], candidatos: list | No
     coincide = coincide_solo_por_numeracion_b_ocho if solo_b_ocho else coincide_solo_por_numeracion_ocr
     return (
         coincide(
-            destino.direccion.split(",", 1)[0], str(fila.get("despachar_a_crudo", "")),
+            calle_de_direccion_catalogo(destino.direccion), str(fila.get("despachar_a_crudo", "")),
             comuna_confirmada=destino.comuna,
         )
         and str(fila.get("direccion_entrega", "")).strip() != destino.direccion
@@ -4657,7 +4658,7 @@ def revalidar_ruta_con_destino_confirmado_en_catalogo_sin_ocr(
             # La misma dirección confirmada con otro formato es una sola.
             candidatos_coincidentes = consolidar_destinos_equivalentes([
                 destino for destino in destinos_confirmados_obra
-                if (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0])) and direccion_confirmada_coincide(calle, texto_documental, comuna_confirmada=destino.comuna)
+                if (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion))) and direccion_confirmada_coincide(calle, texto_documental, comuna_confirmada=destino.comuna)
             ])
             if ruta_ya_calculada and not _ruta_calculada_reanclable(
                 fila, candidatos_coincidentes, solo_b_ocho=False,
@@ -5038,7 +5039,7 @@ def revalidar_motivo_destino_ya_confirmado_sin_ocr(
                     except (OSError, ValueError):
                         destinos = []
                     corroborado = any(
-                        (calle := normalizar_nombre_destino(destino.direccion.split(",", 1)[0]))
+                        (calle := normalizar_nombre_destino(calle_de_direccion_catalogo(destino.direccion)))
                         and direccion_confirmada_coincide(calle, texto_documental)
                         for destino in destinos
                     )

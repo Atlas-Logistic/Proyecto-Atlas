@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Iterable, Mapping
 
 from atlas_core.catalogo_destinos import (
+    calle_de_direccion_catalogo,
     CatalogoDestinos,
     _clave_fisica_destino,
     consolidar_destinos_equivalentes,
@@ -112,7 +113,7 @@ def _texto_confiable(texto: str) -> bool:
 
 
 def _calle(texto: str) -> str:
-    return normalizar_nombre_destino(str(texto or "").split(",", 1)[0])
+    return normalizar_nombre_destino(calle_de_direccion_catalogo(texto))
 
 
 class IndiceIdentidadDestinos:
@@ -135,7 +136,7 @@ class IndiceIdentidadDestinos:
             clave = _clave_fisica_destino(destino)
             self._destinos.setdefault(clave, []).append(destino)
             representaciones.setdefault(clave, Counter())[
-                (str(getattr(destino, "direccion", "")).split(",", 1)[0].strip(),
+                (calle_de_direccion_catalogo(getattr(destino, "direccion", "")).strip(),
                  str(getattr(destino, "comuna", "")).strip())] += 1
             vistas = {calle}
             for alias in getattr(destino, "aliases", ()) or ():

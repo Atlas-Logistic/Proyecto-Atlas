@@ -29,7 +29,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterable
 
-from atlas_core.catalogo_destinos import normalizar_nombre_destino
+from atlas_core.catalogo_destinos import calle_de_direccion_catalogo, normalizar_nombre_destino
 from atlas_core.catalogo_plantas import Planta, normalizar_nombre_planta
 from atlas_core.clasificador_material import TipoCarga
 
@@ -206,7 +206,7 @@ def _es_el_propio_destino(planta: Planta, destino_texto: str) -> bool:
     # porción de la dirección registrada (antes de la primera coma)
     # aparece dentro del texto documental.
     destino_texto_normalizado = normalizar_nombre_destino(destino_texto)
-    calle = normalizar_nombre_destino(str(planta.direccion or "").split(",", 1)[0])
+    calle = normalizar_nombre_destino(calle_de_direccion_catalogo(planta.direccion))
     return bool(calle) and calle in destino_texto_normalizado
 
 

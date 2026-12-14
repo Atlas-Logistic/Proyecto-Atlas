@@ -525,9 +525,40 @@ def _contiene_direccion(calle: str, texto: str) -> bool:
 _RUIDO_TERRITORIAL_FINAL = frozenset({"CHILE", "REGION", "METROPOLITANA", "RM", "SANTIAGO", "DE"})
 
 
+def calle_de_direccion_catalogo(direccion: object) -> str:
+    """Calle + numeración de una dirección del catálogo (destinos/plantas),
+    sin los segmentos territoriales que siguen ("GALVARINO 8501, QUILICURA,
+    CHILE" -> "GALVARINO 8501"). Texto original, sin normalizar.
+
+    Antes, cada sitio tomaba el segmento anterior a la PRIMERA coma. Caso real
+    463990 (14/12/2026): la decisión humana registró "AV, CENTRAL 8260" (coma
+    leída por OCR entre el tipo de vía y el nombre), el primer segmento quedaba
+    en "AV", sin numeración, y el destino CONFIRMADO con coordenada desaparecía
+    del índice de identidad: la ruta del destino humano se geocodificaba y caía
+    en otro número de la avenida. Regla: si el primer segmento no trae ningún
+    dígito y uno posterior sí, se unen los segmentos hasta el primero numerado,
+    salvo que los segmentos previos sean sólo nombres territoriales (comuna,
+    región, país: entonces la calle es el segmento numerado). Sin numeración en
+    ningún segmento (o ya en el primero), el resultado es el de siempre."""
+    texto = str(direccion or "")
+    segmentos = texto.split(",")
+    primero = segmentos[0]
+    if len(segmentos) == 1 or any(c.isdigit() for c in primero):
+        return primero
+    indice = next((i for i, s in enumerate(segmentos) if any(c.isdigit() for c in s)), None)
+    if indice is None:
+        return primero
+    from atlas_core.direccion_equivalente import comunas_en_sufijo
+
+    previos = normalizar_nombre_destino(" ".join(segmentos[:indice])).split()
+    if previos and comunas_en_sufijo(previos) is not None:
+        return segmentos[indice].strip()
+    return " ".join(s.strip() for s in segmentos[:indice + 1] if s.strip())
+
+
 def _clave_fisica_destino(destino) -> tuple[tuple[str, ...], str]:
     comuna = forma_comparable_direccion(getattr(destino, "comuna", "") or "")
-    tokens = forma_comparable_direccion((getattr(destino, "direccion", "") or "").split(",", 1)[0]).split()
+    tokens = forma_comparable_direccion(calle_de_direccion_catalogo(getattr(destino, "direccion", ""))).split()
     while tokens and (tokens[-1] in _RUIDO_TERRITORIAL_FINAL or tokens[-1] in comuna.split()):
         tokens.pop()
     return tuple(tokens), comuna

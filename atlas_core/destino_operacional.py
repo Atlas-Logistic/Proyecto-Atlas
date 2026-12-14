@@ -278,7 +278,8 @@ def ubicacion_destino_catalogo(direccion: str, comuna: str, *, carpeta_catalogos
 
 
 def calcular_ruta_operacional(fila: Mapping[str, object], direccion: str, comuna: str, *,
-                              carpeta_catalogos, proveedor_rutas=None, proveedor_rutas_fallback=None) -> dict:
+                              carpeta_catalogos, proveedor_rutas=None, proveedor_rutas_fallback=None,
+                              texto_geocodificable: str | None = None) -> dict:
     """Ruta planta -> destino confirmado, sin leer el documento ni escribir
     el dataset. Sólo es válida si se calcula y la comuna resuelta coincide
     con la confirmada; si no, queda pendiente con su motivo.
@@ -287,7 +288,15 @@ def calcular_ruta_operacional(fila: Mapping[str, object], direccion: str, comuna
     (`ubicacion_destino_catalogo`), la dirección no se vuelve a
     geocodificar: sólo se pide al proveedor el recorrido desde la planta
     del documento hasta esas coordenadas. Si no, se geocodifica con la
-    comuna confirmada como control."""
+    comuna confirmada como control.
+
+    `texto_geocodificable` (reintento del PULL, 14/12/2026): el texto que se
+    envía al geocodificador cuando difiere del confirmado (sin la etiqueta
+    de ciudad «SANTIAGO» ni la comuna repetida). La identidad en el catálogo
+    se busca SIEMPRE con la dirección confirmada tal como la decidió la
+    persona (caso real 484834: el catálogo registra «CERRO SAN LUIS 9890 B
+    SANTIAGO» y el texto recortado ya no lo encontraba); sólo si con ella no
+    hay identidad se prueba el texto recortado, como antes."""
     from pathlib import Path
     from atlas_core.catalogo_plantas import CatalogoPlantas
     from atlas_core.direccion_equivalente import comuna_oficial
@@ -295,7 +304,10 @@ def calcular_ruta_operacional(fila: Mapping[str, object], direccion: str, comuna
 
     carpeta = Path(carpeta_catalogos)
     planta_id = str(fila.get("planta_origen_id") or "").strip()
+    texto_geocodificable = str(texto_geocodificable or "").strip() or direccion
     ubicacion = ubicacion_destino_catalogo(direccion, comuna, carpeta_catalogos=carpeta)
+    if ubicacion is None and texto_geocodificable != direccion:
+        ubicacion = ubicacion_destino_catalogo(texto_geocodificable, comuna, carpeta_catalogos=carpeta)
     if ubicacion is not None:
         return ruta_hacia_ubicacion(planta_id, comuna, ubicacion, carpeta_catalogos=carpeta,
                                     proveedor_rutas=proveedor_rutas)
@@ -319,7 +331,7 @@ def calcular_ruta_operacional(fila: Mapping[str, object], direccion: str, comuna
         base_local = None
     try:
         resultado = calcular_ruta_con_planta_conocida(
-            planta=planta, despachar_a_crudo=direccion, proveedor_rutas=proveedor_rutas,
+            planta=planta, despachar_a_crudo=texto_geocodificable, proveedor_rutas=proveedor_rutas,
             origen_determinado_por=str(fila.get("origen_determinado_por") or ""),
             evidencia_origen=str(fila.get("evidencia_origen") or ""),
             proveedor_geocodificacion_fallback=proveedor_rutas_fallback,
