@@ -576,6 +576,8 @@ def _resumen_markdown(
     return "\n".join(lineas) + "\n"
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('reporte.viajes')
 def generar_reporte_viajes(
     ruta_csv: str | Path,
     directorio_salida: str | Path,

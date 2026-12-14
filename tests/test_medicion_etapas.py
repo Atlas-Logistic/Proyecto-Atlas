@@ -69,7 +69,7 @@ def test_una_excepcion_igual_cierra_la_etapa(reloj):
     assert medicion_etapas.actual() is None
 
 
-def test_canal_desktop_declara_tiempos_solo_con_turno(monkeypatch, reloj):
+def test_canal_desktop_declara_tiempos_solo_con_turno(monkeypatch, reloj, tmp_path):
     @en_etapa("aplicacion")
     def aplicar():
         reloj(2)
@@ -77,7 +77,11 @@ def test_canal_desktop_declara_tiempos_solo_con_turno(monkeypatch, reloj):
     monkeypatch.setattr(desktop_operacion, "_ejecutar_en_vista", lambda solicitud: aplicar())
     r = desktop_operacion.ejecutar({"accion": "script", "raiz": ".", "argumentos": ["b1_operador_cli.py"]})
     assert r["ok"] and r["tiempos"]["etapas"]["aplicacion"] == 2 and r["tiempos"]["total"] == 2
+    # P0 14/12: el ingreso manual (también con turno) declara sus etapas.
+    monkeypatch.setenv("ATLAS_DIAGNOSTICO_DIR", str(tmp_path))
     r = desktop_operacion.ejecutar({"accion": "ingresar", "raiz": "."})
+    assert r["tiempos"]["total"] == 2
+    r = desktop_operacion.ejecutar({"accion": "vista_previa_inexistente", "raiz": "."})
     assert "tiempos" not in r
 
 

@@ -397,6 +397,8 @@ def _vista_previa(solicitud):
 def ejecutar(solicitud):
     if solicitud.get('accion') == 'vista_previa':
         return _vista_previa(solicitud)
+    if solicitud.get('accion') == 'ingresar':
+        return _ingresar_medido(solicitud)
     if solicitud.get('accion') != 'script':
         return _ejecutar_en_vista(solicitud)
     # P0 07/12: una operación con turno (p. ej. confirmar B1) declara cuánto
@@ -409,6 +411,50 @@ def ejecutar(solicitud):
     if isinstance(resultado, dict):
         resultado = {**resultado, 'tiempos': medicion.resumen()}
     return resultado
+
+
+def _ingresar_medido(solicitud):
+    """P0 14/12 (493609, 278 s): el ingreso manual declara cuánto fue
+    inicialización y lectura OCR, imagen, extracción documental,
+    revalidación/reconciliación, geocodificación y rutas, informe y
+    persistencia/custodia (medicion_etapas: sólo mide). La línea local se
+    escribe ya fuera de la sesión (el gancho de auditoría no admite
+    %LOCALAPPDATA% durante la escritura) y nunca altera el resultado."""
+    from atlas_core.medicion_etapas import medir
+    inicio = datetime.now().astimezone()
+    resultado, error = None, None
+    try:
+        with medir() as medicion:
+            resultado = _ejecutar_en_vista(solicitud)
+    except BaseException as exc:
+        error = type(exc).__name__
+        raise
+    finally:
+        _registrar_tiempos_ingreso(inicio, solicitud, medicion.resumen(), error, resultado)
+    if isinstance(resultado, dict):
+        resultado = {**resultado, 'tiempos': medicion.resumen()}
+    return resultado
+
+
+def _ruta_tiempos_ingreso():
+    base = os.environ.get('ATLAS_DIAGNOSTICO_DIR')
+    if base: return Path(base)/'ingreso_tiempos.jsonl'
+    local = os.environ.get('LOCALAPPDATA')
+    return (Path(local) if local else Path.home()/'AppData'/'Local')/'Atlas'/'diagnostico'/'ingreso_tiempos.jsonl'
+
+
+def _registrar_tiempos_ingreso(inicio, solicitud, tiempos, error, resultado):
+    try:
+        ruta = _ruta_tiempos_ingreso()
+        ruta.parent.mkdir(parents=True, exist_ok=True)
+        linea = {'registrado_en': inicio.isoformat(timespec='seconds'),
+                 'archivos': [Path(str(a)).name for a in solicitud.get('archivos') or []],
+                 'cantidad': resultado.get('cantidad') if isinstance(resultado, dict) else None,
+                 'error': error, 'tiempos': tiempos}
+        with ruta.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(linea, ensure_ascii=False)+'\n')
+    except Exception:
+        pass
 
 
 def _ejecutar_en_vista(solicitud):
@@ -471,7 +517,11 @@ def _ejecutar(solicitud):
     os.environ['ATLAS_OCR_MANUAL'] = '1' if accion == 'ingresar' else '0'
     try:
         with sesion(raiz) as comprobar:
-            if accion == 'ingresar': return ingresar(raiz, solicitud.get('archivos',[]), comprobar)
+            if accion == 'ingresar':
+                # P0 14/12: una misma imagen no se vuelve a leer con OCR dentro del ingreso.
+                from atlas_core.ocr_provider import reutilizar_resultados_ocr
+                with reutilizar_resultados_ocr():
+                    return ingresar(raiz, solicitud.get('archivos',[]), comprobar)
             comprobar()
             return {'ok':True,'salida':ejecutar_script(solicitud['argumentos'],solicitud.get('entrada'))}
     finally:

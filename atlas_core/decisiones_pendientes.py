@@ -3259,6 +3259,8 @@ def retirar_decisiones_reenvio_mobile_huerfanas(
     return salida
 
 
+from atlas_core.medicion_etapas import en_etapa as _en_etapa  # P0 14/12: sólo mide (sin efecto fuera de medir())
+@_en_etapa('revalidacion.bandeja_decisiones')
 def regenerar_decisiones_persistidas(
     *, decisiones: Iterable[Mapping[str, object]], carpeta_catalogos: str | Path,
     ids_resueltos: Iterable[str] = (), ruta_dataset: str | Path | None = None,

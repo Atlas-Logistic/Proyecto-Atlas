@@ -95,7 +95,10 @@ def test_desktop_limita_rapidocr_al_ingreso_y_restaura_entorno(tmp_path, monkeyp
     monkeypatch.delenv('ATLAS_OCR_PROVIDER', raising=False)
     monkeypatch.delenv('ATLAS_RAPIDOCR_PYTHON', raising=False)
     monkeypatch.delenv('ATLAS_OCR_MANUAL', raising=False)
-    assert d.ejecutar({'raiz': str(tmp_path), 'accion': 'ingresar', 'archivos': []}) == {'ok': True}
+    monkeypatch.setenv('ATLAS_DIAGNOSTICO_DIR', str(tmp_path / 'diagnostico'))
+    resultado = d.ejecutar({'raiz': str(tmp_path), 'accion': 'ingresar', 'archivos': []})
+    # P0 14/12: el ingreso declara además sus tiempos por etapa.
+    assert resultado.pop('tiempos')['total'] >= 0 and resultado == {'ok': True}
     assert vistos == [('rapidocr', str(d.RUNTIME_RAPIDOCR_MANUAL), '1')]
 
 

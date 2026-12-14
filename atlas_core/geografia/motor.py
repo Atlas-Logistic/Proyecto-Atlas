@@ -12,6 +12,12 @@ from .modelos import EstadoNormalizacion, ResultadoNormalizacion, UnidadAdminist
 UMBRAL_DIFUSO_PREDETERMINADO = 0.87
 MARGEN_AMBIGUEDAD_PREDETERMINADO = 0.06
 LONGITUD_MINIMA_DIFUSA_PREDETERMINADA = 4
+# P0 14/12 (ingreso manual 493609): la decisión depende sólo del texto ya
+# normalizado y del nivel, y las unidades de un motor no cambian después de
+# construirlo; el mismo texto OCR se normalizaba miles de veces por ingreso
+# (~1 millón de comparaciones difusas). Se memoiza la decisión, nunca el
+# texto original del llamador. Cota para procesos largos (PULL).
+MAXIMO_DECISIONES_MEMOIZADAS = 20_000
 
 
 def texto_normalizado(texto: str) -> str:
@@ -46,10 +52,23 @@ class MotorNormalizacion:
             nivel: {clave: tuple(valores) for clave, valores in indice.items()}
             for nivel, indice in por_nivel.items()
         }
+        self._decisiones: dict[tuple[str, int | None], tuple] = {}
 
     def normalizar(self, texto: str, nivel: int | None = None) -> ResultadoNormalizacion:
         original = str(texto or "").strip()
         simple = texto_normalizado(original)
+        clave_memo = (simple, nivel)
+        memo = self._decisiones.get(clave_memo)
+        if memo is None:
+            decision = self._decidir(original, simple, nivel)
+            memo = (decision.estado, decision.unidad, decision.similitud)
+            if len(self._decisiones) >= MAXIMO_DECISIONES_MEMOIZADAS:
+                self._decisiones.clear()
+            self._decisiones[clave_memo] = memo
+            return decision
+        return self._resultado(memo[0], original, memo[1], memo[2])
+
+    def _decidir(self, original: str, simple: str, nivel: int | None) -> ResultadoNormalizacion:
         niveles = (nivel,) if nivel is not None else tuple(sorted(self._indices))
         indice: dict[str, tuple[UnidadAdministrativa, ...]] = defaultdict(tuple)
         for actual in niveles:
