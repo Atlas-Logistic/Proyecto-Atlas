@@ -11,3 +11,9 @@ El recorrido empaquetado ejerció el ingreso de administradores y supervisor, pe
 Con una sesión administrativa MBT vigente, el mecanismo oficial `usuarios_atlas.py restablecer-contrasena --usuario admin.mbt` recibe la contraseña nueva por stdin, emplea el escritor y custodia oficiales, actualiza el verificador y revoca las sesiones previas. Luego se requiere iniciar una sesión nueva. No poner contraseñas en argumentos, archivos o registros. Si no hay una sesión administrativa vigente, aplicar el procedimiento de recuperación autorizado descrito en `docs/ACTIVACION_IDENTIDAD_MBT.md`; el propietario no puede restablecer directamente la contraseña del administrador. No ejecutar en la cuenta real como parte de esta validación.
 
 No se activaron cuentas reales, se instaló software ni se modificaron datos operacionales. No se inspeccionaron ni compararon los registros reales de producción durante este ensayo.
+
+## Continuación: comprobación de integridad (14/12/2026)
+
+Se retomaron Motor `1970ada` y Desktop `7a546d0`. Las dos copias del `app.asar` conservado coinciden con la huella `C4E48B9B0113CBCE735503A838EF83FBB656DE8A3450EDAEFB21560B12C932FA`. El mundo sintético conservado contiene las raíces y catálogos del ensayo anterior, pero no contiene los datasets ni informes diferenciados necesarios para probar B1, Revisión e informes. El Worker anterior guardaba D1/R2 en memoria y su estado no se conservó al terminar el proceso.
+
+La continuación **no completó ninguna de las validaciones pendientes**. No se reutilizó el arnés que sustituía la comparación de producción por una función vacía; esa comparación sigue sin ser evidencia. Falta preparar datos sintéticos diferenciados y una custodia local verificable, y ejecutar la configuración oficial de contraseña, cierre/reinicio e ingreso y las comprobaciones cruzadas desde el Desktop empaquetado. No se consultó producción, no se activaron cuentas reales y no se instaló nada.
