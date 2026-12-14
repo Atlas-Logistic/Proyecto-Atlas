@@ -7,6 +7,7 @@ reproducir sincronización tardía.
 """
 from __future__ import annotations
 
+import contextlib
 import errno
 import json
 import shutil
@@ -38,7 +39,60 @@ def arbol(base: Path) -> dict[str, tuple[int, float]]:
             for p in base.rglob("*") if p.is_file()}
 
 
-class RetencionDrive(unittest.TestCase):
+class DriveEspejo:
+    """Google Drive como espejo bidireccional: cada equipo sube lo que creó o
+    modificó y lo que borró desde su última sincronización, y recibe altas y
+    bajas del servidor; una baja remota no borra un archivo modificado
+    localmente (lo vuelve a subir). Sin sincronizar = equipo desconectado."""
+
+    def __init__(self):
+        self.servidor: dict[str, bytes] = {}
+        self.visto: dict[str, dict[str, bytes]] = {}
+
+    @staticmethod
+    def _leer(raiz: Path) -> dict[str, bytes]:
+        return {p.relative_to(raiz).as_posix(): p.read_bytes() for p in raiz.rglob("*")
+                if p.is_file() and not any(parte.endswith(".tmp") for parte in p.relative_to(raiz).parts)}
+
+    def sincronizar(self, equipo) -> None:
+        local, previo = self._leer(equipo.publicada), self.visto.get(equipo.id, {})
+        for rel, datos in local.items():
+            if previo.get(rel) != datos:
+                self.servidor[rel] = datos
+        for rel in previo:
+            if rel not in local:
+                self.servidor.pop(rel, None)
+        for rel, datos in self.servidor.items():
+            if local.get(rel) != datos:
+                destino = equipo.publicada.joinpath(*rel.split("/"))
+                destino.parent.mkdir(parents=True, exist_ok=True)
+                destino.write_bytes(datos)
+        for rel, datos in local.items():
+            if rel not in self.servidor and previo.get(rel) == datos:
+                equipo.publicada.joinpath(*rel.split("/")).unlink()
+        for carpeta in sorted((p for p in equipo.publicada.rglob("*") if p.is_dir()), reverse=True):
+            if not any(carpeta.iterdir()):
+                carpeta.rmdir()
+        self.visto[equipo.id] = self._leer(equipo.publicada)
+
+    def carpetas(self) -> set[str]:
+        return {rel.split("/")[2] for rel in self.servidor if rel.startswith("reportes/vigentes/") and rel.count("/") >= 3}
+
+
+@contextlib.contextmanager
+def motor_anterior():
+    """Motor 218e3ca (sin retención): se anulan exactamente los caminos que
+    d348adc agrega o cambia. Poda local sin registro, custodia sin bajas en
+    la publicada, publicar/traer sin filtro, sin reintento por espacio."""
+    with patch.object(pub, "_publicada_del_turno", return_value=None), \
+            patch.object(ret, "registrar_bajas", return_value={}), \
+            patch.object(ec.CustodiaEstado, "_aplicar_retencion", return_value={}), \
+            patch.object(ec.CustodiaEstado, "_retencion_bajo_turno", return_value={}), \
+            patch.object(ec.CustodiaEstado, "_carpetas_dadas_de_baja", return_value=set()):
+        yield
+
+
+class _BaseRetencion(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
         self.base = Path(self._tmp.name)
@@ -104,7 +158,8 @@ class RetencionDrive(unittest.TestCase):
     def vigente_publicado(self, equipo) -> str:
         return json.loads(equipo.publicado(ESTADO))["reporte_vigente"].rsplit("/", 1)[-1]
 
-    # ---------------------------------------------------------------- pruebas
+
+class RetencionDrive(_BaseRetencion):
     def test_atraso_en_drive_se_registra_antes_y_se_borra_tras_confirmar(self):
         self.historial_sin_retencion(self.casa, 15, horas=30)  # un reporte por día y algo
         self.assertEqual(len(carpetas(self.casa.publicada)), 15)
@@ -431,6 +486,122 @@ class RetencionDrive(unittest.TestCase):
             self.assertEqual(cli.main(["--raiz", str(self.casa.raiz), "--simular-retencion",
                                        "--raiz-publicada", str(self.casa.raiz)]), 0)
         self.assertEqual(json.loads(salida.getvalue())["raiz_publicada"], str(self.casa.publicada))
+
+
+class ConvivenciaOficina(_BaseRetencion):
+    """Cierre 14/12: CASA con retención, OFICINA con Motor anterior o
+    desconectada más que la gracia del registro. Drive es un espejo."""
+
+    def setUp(self):
+        super().setUp()
+        self.drive = DriveEspejo()
+        self.dadas_de_baja: set[str] = set()
+
+    def sync(self, *equipos):
+        for equipo in equipos or (self.casa, self.oficina):
+            self.drive.sincronizar(equipo)
+
+    def publicar_casa(self, nombre, horas=30):
+        self.sync(self.casa)
+        self.publicar(self.casa, nombre, horas=horas)
+        self.dadas_de_baja |= ret.nombres_dados_de_baja(self.casa.raiz)
+        self.sync(self.casa)
+
+    def preparar_atraso(self):
+        self.historial_sin_retencion(self.casa, 12, horas=30)
+        self.sync(self.casa, self.oficina)
+        # OFICINA operó antes: conserva copias locales de esas publicaciones.
+        shutil.copytree(self.oficina.publicada / "reportes" / "vigentes", self.oficina.raiz / "reportes" / "vigentes",
+                        dirs_exist_ok=True)
+
+    def comprobar_sin_reaparicion(self):
+        self.assertTrue(self.dadas_de_baja)
+        self.assertFalse(self.dadas_de_baja & self.drive.carpetas())
+        for equipo in (self.casa, self.oficina):
+            self.assertFalse(self.dadas_de_baja & set(carpetas(equipo.publicada)), equipo.id)
+        self.assertFalse(self.dadas_de_baja & set(carpetas(self.casa.raiz)))
+        vigente = self.vigente_publicado(self.casa)
+        self.assertIn(vigente, self.drive.carpetas())
+        self.assertTrue((self.casa.publicada / "reportes" / "vigentes" / vigente / "viajes.csv").is_file())
+
+    def test_oficina_con_motor_anterior_no_republica_ni_recupera(self):
+        self.preparar_atraso()
+        for i in range(3):
+            self.publicar_casa(f"c{i}")
+        self.assertGreaterEqual(len(self.dadas_de_baja), 10)
+        # OFICINA (Motor anterior) toma turnos ANTES de que Drive le replique
+        # las bajas y con su raíz de reportes perdida: trae todo de su Drive.
+        shutil.rmtree(self.oficina.raiz / "reportes" / "vigentes")
+        with motor_anterior():
+            self.turno(self.oficina)
+            self.assertTrue(self.dadas_de_baja & set(carpetas(self.oficina.raiz)))  # recuperadas localmente
+            config = self.oficina.raiz / "reportes" / "vigentes" / "publicacion.json"
+            config.write_text(CONFIG, encoding="utf-8")
+            for i in range(3):
+                self.publicar(self.oficina, f"o{i}", horas=30)
+        self.sync(self.oficina, self.casa, self.oficina)
+        for i in range(3, 6):
+            self.publicar_casa(f"c{i}")
+            with motor_anterior():
+                self.sync(self.oficina)
+                self.publicar(self.oficina, f"o{i}", horas=30)
+                self.sync(self.oficina)
+        self.sync(self.casa, self.oficina)
+        self.comprobar_sin_reaparicion()
+        # El Motor anterior nunca subió una carpeta antigua: sólo las suyas nuevas.
+        self.assertFalse(self.dadas_de_baja & set(carpetas(self.oficina.publicada)))
+
+    def _oficina_desconectada(self, anterior: bool):
+        self.preparar_atraso()
+        self.publicar_casa("c0")
+        primeras = set(self.dadas_de_baja)
+        # OFICINA queda desconectada (sin Drive ni turnos) mientras CASA opera
+        # más de 7 días: el registro compacta las bajas ya ausentes.
+        for dia in range(1, 10):
+            self.publicar_casa(f"c{dia}", horas=24)
+        olvidadas = primeras - ret.nombres_dados_de_baja(self.casa.raiz)
+        self.assertTrue(olvidadas, "la compactación debe haber olvidado bajas")
+        self.assertTrue(olvidadas <= set(carpetas(self.oficina.publicada)))  # Drive de OFICINA desactualizado
+        self.assertTrue(olvidadas <= set(carpetas(self.oficina.raiz)))
+        # Reconecta: el PULL corre antes de que Drive termine de sincronizar.
+        contexto = motor_anterior() if anterior else contextlib.nullcontext()
+        with contexto:
+            self.turno(self.oficina)
+            self.publicar(self.oficina, "o0", horas=1)
+            self.sync(self.oficina)
+            self.publicar(self.oficina, "o1", horas=1)
+            self.sync(self.oficina)
+        for i in range(3):
+            self.publicar_casa(f"d{i}", horas=2)
+        self.sync(self.casa, self.oficina)
+        self.comprobar_sin_reaparicion()
+
+    def test_oficina_desconectada_mas_de_7_dias_motor_nuevo(self):
+        self._oficina_desconectada(anterior=False)
+
+    def test_oficina_desconectada_mas_de_7_dias_motor_anterior(self):
+        self._oficina_desconectada(anterior=True)
+
+    def test_reaparicion_por_resubida_de_drive_tras_compactar_se_vuelve_a_dar_de_baja(self):
+        # Fuera del Motor: un cliente de Drive que reinicia su caché vuelve a
+        # subir copias viejas. Sin registro (ya compactado) son candidatas
+        # comunes otra vez: nunca entran a la raíz de trabajo de CASA y salen
+        # de Drive en los turnos siguientes, respetando el límite por turno.
+        self.preparar_atraso()
+        self.publicar_casa("c0")
+        primeras = set(self.dadas_de_baja)
+        for dia in range(1, 10):
+            self.publicar_casa(f"c{dia}", horas=24)
+        olvidadas = primeras - ret.nombres_dados_de_baja(self.casa.raiz)
+        self.assertTrue(olvidadas)
+        self.drive.visto[self.oficina.id] = {}  # caché perdida: todo lo local es "nuevo"
+        self.sync(self.oficina, self.casa)
+        self.assertTrue(olvidadas <= set(carpetas(self.casa.publicada)))
+        for i in range(-(-len(olvidadas) // ret.LIMITE_POR_TURNO) + 1):
+            self.publicar_casa(f"e{i}", horas=2)
+            self.assertFalse(olvidadas & set(carpetas(self.casa.raiz)))
+        self.sync(self.oficina, self.casa)
+        self.assertFalse(olvidadas & self.drive.carpetas())
 
 
 if __name__ == "__main__":

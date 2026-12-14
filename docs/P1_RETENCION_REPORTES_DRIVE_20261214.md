@@ -140,3 +140,24 @@ Tras instalar, la retención actúa sola en los turnos que publican un reporte y
 Para verificar, repetir la simulación en el equipo: `bajas_registradas_pendientes_en_publicada` debe tender a 0 y `carpetas_publicadas` a ~3 + las últimas 24 h.
 
 Reversión: volver al Motor anterior. El registro queda como un archivo custodiado inerte, y las carpetas ya borradas no son necesarias (su evidencia está en el registro de relaciones).
+
+## Cierre previo a la instalación (14/12/2026)
+
+Se agregaron 4 pruebas en `ConvivenciaOficina`, con Drive modelado como espejo bidireccional (`DriveEspejo`). Cada equipo sube sus altas, modificaciones y bajas, y recibe las del servidor. Una baja remota no borra un archivo modificado localmente. Un equipo sin sincronizar equivale a uno desconectado.
+
+| Escenario | Resultado |
+|---|---|
+| CASA con Motor nuevo y OFICINA con Motor anterior. OFICINA opera antes de que Drive le replique las bajas, con su `reportes/vigentes` perdido (trae todo desde su Drive desactualizado) y publica 6 reportes. | Ninguna carpeta dada de baja vuelve al servidor de Drive, a ninguna vista G:, ni a la raíz de trabajo de CASA. El vigente está publicado. |
+| OFICINA (Motor nuevo) desconectada 9 días con copias locales y Drive desactualizado. CASA compacta el registro (bajas olvidadas). OFICINA reconecta y el PULL corre antes que Drive. | Sin reaparición: las copias viejas de OFICINA no se suben, porque Drive no tiene cambios locales que subir. |
+| Lo mismo con OFICINA en Motor anterior. | Sin reaparición. |
+| Fuera del Motor: un cliente Drive que pierde su caché vuelve a subir copias viejas después de compactar. | Son candidatas comunes otra vez (marcador, antigüedad y evidencia). Salen de Drive en los turnos siguientes con el límite por turno, y nunca entran a la raíz de trabajo de CASA. |
+
+**Emulación del Motor anterior** (`motor_anterior()`). Anula exactamente los caminos que agrega d348adc:
+
+- poda local sin registro;
+- `_aplicar_retencion` y `_retencion_bajo_turno` vacíos;
+- publicar y traer sin filtro de bajas.
+
+La única diferencia residual con 218e3ca: el Motor anterior podría copiar a su raíz local una carpeta apartada `.X.atlas_baja.tmp`, si existe en su Drive justo en ese momento y su `reportes/vigentes` local falta. Sólo es local y nunca se publica, porque el Motor anterior sólo publica lo que escribe su turno y el vigente.
+
+**Conclusión:** la convivencia con OFICINA en el Motor anterior es segura. No hay riesgo demostrado y no fue necesario corregir código. La eliminación se instala habilitada en CASA.
