@@ -1,0 +1,7 @@
+﻿# Ruta técnica del caso E: verificación de la base e05dd60
+
+El informe `RECUPERACION_AGRUPADA_RUTAS_20261211.md` indica que falta el parche de comuna de la guía 484099. Esa descripción no corresponde al código de la base solicitada: el commit `ae51539` es ancestro de `e05dd60` y ya pasa la comuna del destino confirmado a la revalidación del catálogo. También comprueba las coordenadas frente a su comuna. El commit `c4a13e3`, igualmente integrado, incorpora la pasada acotada que reintenta pendientes técnicos elegibles y reconcilia el foco.
+
+No se aplicó una segunda modificación de producto ni una excepción por guía. La prueba existente `test_parches_territoriales_catalogo.py` verifica el contrato de comuna y el rechazo de coordenadas contradictorias. La nueva prueba `test_ruta_tecnica_catalogo_p0.py` usa datos y proveedor sintéticos: registra un destino mediante el mecanismo oficial y recupera una ruta pendiente mediante el revalidador oficial; comprueba que otra fila y los JSON de decisiones permanecen intactos. El valor 520,48 de esa prueba es una respuesta simulada, no una medición de la guía real.
+
+La prueba no verifica que la guía 484099 siga pendiente ni que una pasada real la recupere: no se accedió a los datos de CASA, ni se ejecutó PULL productivo. El resultado real depende del estado vigente, la elegibilidad de la cola y los proveedores disponibles. No instalar ni modificar datos como parte de esta entrega.
