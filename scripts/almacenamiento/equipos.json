@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "nota": "Identidad de cada equipo y de su disco de archivo. El disco se reconoce por serie y GUID de volumen, nunca por la letra.",
+  "equipos": {
+    "CASA": {
+      "escritor": "pc-b7804417-42c3-4be3-b8b1-9ea3db3ec36b",
+      "disco_archivo": {
+        "etiqueta": "HDDRespaldo",
+        "serie_volumen": "2C9D5761",
+        "guid_volumen": "{000246c6-0000-0000-0000-100000000000}",
+        "descripcion": "WD My Book 1140 USB (serie fisica WCAWZ0993425)"
+      }
+    },
+    "OFICINA": {
+      "escritor": "pc-13570755-a42a-4f32-9e7e-de9ede1f3a7b",
+      "disco_archivo": null
+    }
+  }
+}

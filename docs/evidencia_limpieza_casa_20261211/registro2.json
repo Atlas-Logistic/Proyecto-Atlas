@@ -1,0 +1,2718 @@
+{
+ "plan": "227d4e7babae",
+ "hechos": [
+  {
+   "ruta": "C:\\Atlas\\pruebas\\consolidacion-destinos-vista-clara-20261118\\foto",
+   "accion": "ELIMINAR",
+   "bytes": 277078508
+  },
+  {
+   "ruta": "C:\\Atlas\\pruebas\\b1-destino-final-20261028\\copia-rama",
+   "accion": "ELIMINAR",
+   "bytes": 35818444
+  },
+  {
+   "ruta": "C:\\Atlas\\pruebas\\b1-destino-final-20261028\\copia-base",
+   "accion": "ELIMINAR",
+   "bytes": 28380650
+  },
+  {
+   "ruta": "C:\\Atlas\\pruebas\\b1-destino-final-20261028\\copia",
+   "accion": "ELIMINAR",
+   "bytes": 14589530
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\tmp.ho1bCE0UDA",
+   "accion": "ELIMINAR",
+   "bytes": 141309
+  },
+  {
+   "ruta": "C:\\T\\ac1864123451",
+   "accion": "ELIMINAR",
+   "bytes": 137741
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\tmp.G3rA4Ju2K1",
+   "accion": "ELIMINAR",
+   "bytes": 135301
+  },
+  {
+   "ruta": "C:\\T\\ac1828477640",
+   "accion": "ELIMINAR",
+   "bytes": 81945
+  },
+  {
+   "ruta": "C:\\T\\ac2033529115",
+   "accion": "ELIMINAR",
+   "bytes": 66837
+  },
+  {
+   "ruta": "C:\\T\\ac2020736456",
+   "accion": "ELIMINAR",
+   "bytes": 40688
+  },
+  {
+   "ruta": "C:\\T\\ac1286123118",
+   "accion": "ELIMINAR",
+   "bytes": 4708
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-5ZAoHg",
+   "accion": "ELIMINAR",
+   "bytes": 2546
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-BMOlQ6",
+   "accion": "ELIMINAR",
+   "bytes": 2546
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-g38iTu",
+   "accion": "ELIMINAR",
+   "bytes": 2546
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-HD6DQp",
+   "accion": "ELIMINAR",
+   "bytes": 2141
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-ZuVEmw",
+   "accion": "ELIMINAR",
+   "bytes": 2141
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-pXpP7I",
+   "accion": "ELIMINAR",
+   "bytes": 2141
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-7dzTji",
+   "accion": "ELIMINAR",
+   "bytes": 1866
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-9WwMPr",
+   "accion": "ELIMINAR",
+   "bytes": 1866
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-fieG0f",
+   "accion": "ELIMINAR",
+   "bytes": 1866
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-Bopzsu",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-FIHYs9",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-NXtBQC",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-grsZXE",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-nCwDQL",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-oZCgwY",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-qonDKu",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-smFWYh",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-z3lFHo",
+   "accion": "ELIMINAR",
+   "bytes": 1674
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-81pNkX",
+   "accion": "ELIMINAR",
+   "bytes": 1405
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Lqulez",
+   "accion": "ELIMINAR",
+   "bytes": 1405
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-p2q3qO",
+   "accion": "ELIMINAR",
+   "bytes": 1405
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-NNYraT",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-eCDogN",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-mNUAur",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-oWjyHp",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-qnZcON",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-vaCTYh",
+   "accion": "ELIMINAR",
+   "bytes": 1382
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-1L1laO",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-3HEOVC",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-61KC1X",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-KKclLi",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-KeaLhz",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-MaOr47",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-SgOYWR",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-U6UApT",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-U7DYdK",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-YKfQpJ",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-ZEbPH0",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-afFy6s",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-iCeJ6K",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-jsdO51",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-lIwd0H",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-ov1tev",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-xItOk3",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vehiculos-xdpT3o",
+   "accion": "ELIMINAR",
+   "bytes": 1376
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-8gFfLS",
+   "accion": "ELIMINAR",
+   "bytes": 1292
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-IGeUtj",
+   "accion": "ELIMINAR",
+   "bytes": 1292
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-eSk8KY",
+   "accion": "ELIMINAR",
+   "bytes": 1292
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-3zajkP",
+   "accion": "ELIMINAR",
+   "bytes": 1239
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-P6kF54",
+   "accion": "ELIMINAR",
+   "bytes": 1239
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-kcgVWh",
+   "accion": "ELIMINAR",
+   "bytes": 1239
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Um7sRT",
+   "accion": "ELIMINAR",
+   "bytes": 1197
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-iwaOil",
+   "accion": "ELIMINAR",
+   "bytes": 1197
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-wDiZLx",
+   "accion": "ELIMINAR",
+   "bytes": 1197
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-2ePMUq",
+   "accion": "ELIMINAR",
+   "bytes": 1090
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-gLyoSf",
+   "accion": "ELIMINAR",
+   "bytes": 1090
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-qlTWJb",
+   "accion": "ELIMINAR",
+   "bytes": 1090
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-1VquSr",
+   "accion": "ELIMINAR",
+   "bytes": 1059
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-QvpHlS",
+   "accion": "ELIMINAR",
+   "bytes": 1059
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-ztQ6rO",
+   "accion": "ELIMINAR",
+   "bytes": 1059
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Ei6zcm",
+   "accion": "ELIMINAR",
+   "bytes": 1040
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-n6Ce3i",
+   "accion": "ELIMINAR",
+   "bytes": 1040
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-yjmgTZ",
+   "accion": "ELIMINAR",
+   "bytes": 1040
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-BjhOIG",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-HP32Zb",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-NyTHOh",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-dfzssV",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-fxT4wv",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-u7KAjy",
+   "accion": "ELIMINAR",
+   "bytes": 1034
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-ABsuzW",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-AX6cVO",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-NiUSpu",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-UJHmY5",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Z5w4Dd",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-bxGJ4c",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-kXbvKI",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-pshjNw",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-rBwIdV",
+   "accion": "ELIMINAR",
+   "bytes": 1022
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-EDCmaJ",
+   "accion": "ELIMINAR",
+   "bytes": 1002
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-hD8RyO",
+   "accion": "ELIMINAR",
+   "bytes": 1002
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-uXNIxf",
+   "accion": "ELIMINAR",
+   "bytes": 1002
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-AXy5KS",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-EbQn6C",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-L1XV7A",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-RL2oKL",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-XPvhHG",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-Yk8Jft",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-eoou82",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-pNRJUr",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-x006Nc",
+   "accion": "ELIMINAR",
+   "bytes": 989
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-PUrs84",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-m8sE7e",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-qpoPYw",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-sOk13z",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-tFwujm",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-uQ49pA",
+   "accion": "ELIMINAR",
+   "bytes": 877
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Uzc5vW",
+   "accion": "ELIMINAR",
+   "bytes": 873
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-lsOMjP",
+   "accion": "ELIMINAR",
+   "bytes": 873
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-s4Ilgm",
+   "accion": "ELIMINAR",
+   "bytes": 873
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-M8yPpq",
+   "accion": "ELIMINAR",
+   "bytes": 864
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-OefM2i",
+   "accion": "ELIMINAR",
+   "bytes": 864
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-yIigkh",
+   "accion": "ELIMINAR",
+   "bytes": 864
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-bVQMGv",
+   "accion": "ELIMINAR",
+   "bytes": 858
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-hbNLpM",
+   "accion": "ELIMINAR",
+   "bytes": 858
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-uQwicg",
+   "accion": "ELIMINAR",
+   "bytes": 858
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-2Froo4",
+   "accion": "ELIMINAR",
+   "bytes": 834
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-pqKJH3",
+   "accion": "ELIMINAR",
+   "bytes": 834
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-zhrDp9",
+   "accion": "ELIMINAR",
+   "bytes": 834
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-7F4Rar",
+   "accion": "ELIMINAR",
+   "bytes": 821
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-XGSEtk",
+   "accion": "ELIMINAR",
+   "bytes": 821
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-YTvUWl",
+   "accion": "ELIMINAR",
+   "bytes": 821
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-KJxdP2",
+   "accion": "ELIMINAR",
+   "bytes": 805
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-MCODv9",
+   "accion": "ELIMINAR",
+   "bytes": 805
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-hppLct",
+   "accion": "ELIMINAR",
+   "bytes": 805
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-EG3jqj",
+   "accion": "ELIMINAR",
+   "bytes": 779
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-TvK2jb",
+   "accion": "ELIMINAR",
+   "bytes": 779
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-p4V8uT",
+   "accion": "ELIMINAR",
+   "bytes": 779
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-9TUhKL",
+   "accion": "ELIMINAR",
+   "bytes": 734
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-E88DSI",
+   "accion": "ELIMINAR",
+   "bytes": 734
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-hrooo4",
+   "accion": "ELIMINAR",
+   "bytes": 734
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-CRrbsc",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-TbjobK",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-Vy6pew",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-cKi1Bd",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-cvLmTb",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-iuAbym",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-oqtPWW",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-vdNgNr",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-zs71gK",
+   "accion": "ELIMINAR",
+   "bytes": 712
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-4hGCmg",
+   "accion": "ELIMINAR",
+   "bytes": 710
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-PbdrDi",
+   "accion": "ELIMINAR",
+   "bytes": 710
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-anverso-uKcbEK",
+   "accion": "ELIMINAR",
+   "bytes": 710
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-GEfzxj",
+   "accion": "ELIMINAR",
+   "bytes": 672
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-T5G2KM",
+   "accion": "ELIMINAR",
+   "bytes": 672
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-Zpsptp",
+   "accion": "ELIMINAR",
+   "bytes": 672
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-evid-adic-0sfCPR",
+   "accion": "ELIMINAR",
+   "bytes": 657
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-evid-adic-Xc0RDM",
+   "accion": "ELIMINAR",
+   "bytes": 657
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-evid-adic-k1zrUo",
+   "accion": "ELIMINAR",
+   "bytes": 657
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-Bk5uz0",
+   "accion": "ELIMINAR",
+   "bytes": 656
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-El0TbG",
+   "accion": "ELIMINAR",
+   "bytes": 656
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-Vph0Oy",
+   "accion": "ELIMINAR",
+   "bytes": 656
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-KXPGPg",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-KbNBpM",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-MWtU0q",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-OBNebt",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Rzo3nf",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-ZqmHo8",
+   "accion": "ELIMINAR",
+   "bytes": 622
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-1ZS40A",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-IF8ABw",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-hpDxTc",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-ifou69",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-rrPNGK",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-xSUlIT",
+   "accion": "ELIMINAR",
+   "bytes": 602
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-AvEv2p",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-OQfMEx",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-Q6lxcO",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-SMffuv",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-lBnQld",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-mobile-moDqH5",
+   "accion": "ELIMINAR",
+   "bytes": 594
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-H77GIV",
+   "accion": "ELIMINAR",
+   "bytes": 585
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-ch5nGq",
+   "accion": "ELIMINAR",
+   "bytes": 585
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-gqNBTE",
+   "accion": "ELIMINAR",
+   "bytes": 585
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-5bLCOc",
+   "accion": "ELIMINAR",
+   "bytes": 579
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-KFIFrf",
+   "accion": "ELIMINAR",
+   "bytes": 579
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-emEBCD",
+   "accion": "ELIMINAR",
+   "bytes": 579
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-QdhgDS",
+   "accion": "ELIMINAR",
+   "bytes": 572
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-gPFpOo",
+   "accion": "ELIMINAR",
+   "bytes": 572
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-s2hklS",
+   "accion": "ELIMINAR",
+   "bytes": 572
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-2iEQ1e",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-6BlahK",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-F3eUrP",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-GHXf2A",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-JeETR0",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-KndRCo",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-NhUmra",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-UEsyZz",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-acwM26",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-gkK2ON",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-jL4yDG",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-lQm4ne",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-mbu7Wy",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-moE9iq",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-tvLVwT",
+   "accion": "ELIMINAR",
+   "bytes": 568
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-9LXN5n",
+   "accion": "ELIMINAR",
+   "bytes": 563
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-XT9c3A",
+   "accion": "ELIMINAR",
+   "bytes": 563
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-mTpIVE",
+   "accion": "ELIMINAR",
+   "bytes": 563
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-9GJbsv",
+   "accion": "ELIMINAR",
+   "bytes": 562
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-UfBHR6",
+   "accion": "ELIMINAR",
+   "bytes": 562
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-pdf-duF3zz",
+   "accion": "ELIMINAR",
+   "bytes": 562
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-3sADZe",
+   "accion": "ELIMINAR",
+   "bytes": 561
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-SPzJwp",
+   "accion": "ELIMINAR",
+   "bytes": 561
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-src5Da",
+   "accion": "ELIMINAR",
+   "bytes": 561
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-0JwDfx",
+   "accion": "ELIMINAR",
+   "bytes": 543
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-JTyVUJ",
+   "accion": "ELIMINAR",
+   "bytes": 543
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-Vtfgmr",
+   "accion": "ELIMINAR",
+   "bytes": 543
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-hTaMrM",
+   "accion": "ELIMINAR",
+   "bytes": 541
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-lqlQ3d",
+   "accion": "ELIMINAR",
+   "bytes": 541
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-pTwJox",
+   "accion": "ELIMINAR",
+   "bytes": 541
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-WkZVWf",
+   "accion": "ELIMINAR",
+   "bytes": 539
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-dCObCk",
+   "accion": "ELIMINAR",
+   "bytes": 539
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-vBTXek",
+   "accion": "ELIMINAR",
+   "bytes": 539
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-bHOLTC",
+   "accion": "ELIMINAR",
+   "bytes": 506
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-pX0p0r",
+   "accion": "ELIMINAR",
+   "bytes": 506
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-tnbp86",
+   "accion": "ELIMINAR",
+   "bytes": 506
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-3MX33j",
+   "accion": "ELIMINAR",
+   "bytes": 478
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-cWexar",
+   "accion": "ELIMINAR",
+   "bytes": 478
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-venc-auto-j0KkzU",
+   "accion": "ELIMINAR",
+   "bytes": 478
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-WUlL0Q",
+   "accion": "ELIMINAR",
+   "bytes": 476
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-gyKj6i",
+   "accion": "ELIMINAR",
+   "bytes": 476
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-j15ojv",
+   "accion": "ELIMINAR",
+   "bytes": 476
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-G3cz8C",
+   "accion": "ELIMINAR",
+   "bytes": 460
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-OcCQgW",
+   "accion": "ELIMINAR",
+   "bytes": 460
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-WmjF0A",
+   "accion": "ELIMINAR",
+   "bytes": 460
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-3pMlSa",
+   "accion": "ELIMINAR",
+   "bytes": 445
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-EjyyDb",
+   "accion": "ELIMINAR",
+   "bytes": 445
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-clasificacion-xnYDjZ",
+   "accion": "ELIMINAR",
+   "bytes": 445
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-3oQxb0",
+   "accion": "ELIMINAR",
+   "bytes": 408
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-6DLK5M",
+   "accion": "ELIMINAR",
+   "bytes": 408
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-kEXK4a",
+   "accion": "ELIMINAR",
+   "bytes": 408
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-NjMthX",
+   "accion": "ELIMINAR",
+   "bytes": 373
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-hfhOtA",
+   "accion": "ELIMINAR",
+   "bytes": 373
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-w7YWqq",
+   "accion": "ELIMINAR",
+   "bytes": 373
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-6bhGYo",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-C1HEmh",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-EI0vww",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-OxT2u7",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-RDsfJW",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-oFDBba",
+   "accion": "ELIMINAR",
+   "bytes": 371
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-AY3LX8",
+   "accion": "ELIMINAR",
+   "bytes": 369
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-WmyasN",
+   "accion": "ELIMINAR",
+   "bytes": 369
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-xgkv1R",
+   "accion": "ELIMINAR",
+   "bytes": 369
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-3pZoS8",
+   "accion": "ELIMINAR",
+   "bytes": 365
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-LVMYUR",
+   "accion": "ELIMINAR",
+   "bytes": 365
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-ljxlNM",
+   "accion": "ELIMINAR",
+   "bytes": 365
+  },
+  {
+   "ruta": "C:\\T\\ac269603688",
+   "accion": "ELIMINAR",
+   "bytes": 353
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obras-1Ox2Sj",
+   "accion": "ELIMINAR",
+   "bytes": 348
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obras-Ku7qb9",
+   "accion": "ELIMINAR",
+   "bytes": 348
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obras-ND0o5T",
+   "accion": "ELIMINAR",
+   "bytes": 348
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obras-uUIfb4",
+   "accion": "ELIMINAR",
+   "bytes": 348
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-DJKNyn",
+   "accion": "ELIMINAR",
+   "bytes": 347
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-oV1FCj",
+   "accion": "ELIMINAR",
+   "bytes": 347
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-rpsl3b",
+   "accion": "ELIMINAR",
+   "bytes": 347
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-CKqKu4",
+   "accion": "ELIMINAR",
+   "bytes": 344
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-PTg5Sj",
+   "accion": "ELIMINAR",
+   "bytes": 344
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-awF2yo",
+   "accion": "ELIMINAR",
+   "bytes": 344
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-4wJx3s",
+   "accion": "ELIMINAR",
+   "bytes": 342
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-9IxVoA",
+   "accion": "ELIMINAR",
+   "bytes": 342
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-hiB1dC",
+   "accion": "ELIMINAR",
+   "bytes": 342
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-GjCbLC",
+   "accion": "ELIMINAR",
+   "bytes": 340
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-Lx0BsN",
+   "accion": "ELIMINAR",
+   "bytes": 340
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-uTnt8J",
+   "accion": "ELIMINAR",
+   "bytes": 340
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-2ly3Wm",
+   "accion": "ELIMINAR",
+   "bytes": 330
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-u4hrz8",
+   "accion": "ELIMINAR",
+   "bytes": 330
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-wThbas",
+   "accion": "ELIMINAR",
+   "bytes": 330
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-13oZHq",
+   "accion": "ELIMINAR",
+   "bytes": 325
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-PqasOP",
+   "accion": "ELIMINAR",
+   "bytes": 325
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-ySlnHX",
+   "accion": "ELIMINAR",
+   "bytes": 325
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-cVq5Ve",
+   "accion": "ELIMINAR",
+   "bytes": 323
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-rm5Yd7",
+   "accion": "ELIMINAR",
+   "bytes": 323
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-stPRlf",
+   "accion": "ELIMINAR",
+   "bytes": 323
+  },
+  {
+   "ruta": "C:\\T\\ac876916827",
+   "accion": "ELIMINAR",
+   "bytes": 312
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-1XCwEO",
+   "accion": "ELIMINAR",
+   "bytes": 312
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-XDHDKQ",
+   "accion": "ELIMINAR",
+   "bytes": 312
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-sLVEhP",
+   "accion": "ELIMINAR",
+   "bytes": 312
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-Npf2RB",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-OP9i6J",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-PuyaIG",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-gQRwTL",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-nGUYh8",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-tnJLbU",
+   "accion": "ELIMINAR",
+   "bytes": 308
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-6chZA2",
+   "accion": "ELIMINAR",
+   "bytes": 306
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-GZasX8",
+   "accion": "ELIMINAR",
+   "bytes": 306
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-tWJSPi",
+   "accion": "ELIMINAR",
+   "bytes": 306
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-1G13DI",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-7nkYld",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-JJqtX6",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-MQRghU",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-jFBn6t",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-qbJK0b",
+   "accion": "ELIMINAR",
+   "bytes": 305
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-7WPyyW",
+   "accion": "ELIMINAR",
+   "bytes": 302
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-bW3CkE",
+   "accion": "ELIMINAR",
+   "bytes": 302
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-cTYari",
+   "accion": "ELIMINAR",
+   "bytes": 302
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-afBMiN",
+   "accion": "ELIMINAR",
+   "bytes": 299
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-nouV8N",
+   "accion": "ELIMINAR",
+   "bytes": 299
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-rnils6",
+   "accion": "ELIMINAR",
+   "bytes": 299
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-1Fov4C",
+   "accion": "ELIMINAR",
+   "bytes": 295
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-Jrn5qS",
+   "accion": "ELIMINAR",
+   "bytes": 295
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-fichas-SUGZnm",
+   "accion": "ELIMINAR",
+   "bytes": 295
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-6eZGjo",
+   "accion": "ELIMINAR",
+   "bytes": 290
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-DHKeTv",
+   "accion": "ELIMINAR",
+   "bytes": 290
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-YLc6br",
+   "accion": "ELIMINAR",
+   "bytes": 290
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-8WuakY",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-Fs2HMp",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-HfrcQ2",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-Pvkqmh",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-SIpimr",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-UZvgE0",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-YftrpG",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-ZKlFNP",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-aYJtuc",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-ca2UfM",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-feQRZj",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-gSvZtG",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-lQ5SNT",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-qbHC8w",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-z18FcG",
+   "accion": "ELIMINAR",
+   "bytes": 264
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-nota-manual-aEEYO3",
+   "accion": "ELIMINAR",
+   "bytes": 258
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-nota-manual-g5Ql2e",
+   "accion": "ELIMINAR",
+   "bytes": 258
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-nota-manual-nMYtGS",
+   "accion": "ELIMINAR",
+   "bytes": 258
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-8pO43L",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-EV63BH",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-F19Lom",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-FFhEJh",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-FiRMTF",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-GAlWjM",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-IM9V5E",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-KzJK9F",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-PWT7Cs",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-SIfYeF",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-aoyUsw",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-jreLCj",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-lqCqqM",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-oFo711",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-ogAhJt",
+   "accion": "ELIMINAR",
+   "bytes": 246
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-RVCgHs",
+   "accion": "ELIMINAR",
+   "bytes": 243
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-Yruvh9",
+   "accion": "ELIMINAR",
+   "bytes": 243
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-qH0bgA",
+   "accion": "ELIMINAR",
+   "bytes": 243
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-2qkNoQ",
+   "accion": "ELIMINAR",
+   "bytes": 234
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-Tj15Yv",
+   "accion": "ELIMINAR",
+   "bytes": 234
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-arJ0CY",
+   "accion": "ELIMINAR",
+   "bytes": 234
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-5Luw5a",
+   "accion": "ELIMINAR",
+   "bytes": 232
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-IP4Iwj",
+   "accion": "ELIMINAR",
+   "bytes": 232
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-resumen-YxNJfu",
+   "accion": "ELIMINAR",
+   "bytes": 232
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-0FHs8d",
+   "accion": "ELIMINAR",
+   "bytes": 229
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-RJHTlM",
+   "accion": "ELIMINAR",
+   "bytes": 229
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-uxDoRE",
+   "accion": "ELIMINAR",
+   "bytes": 229
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-DXSvkb",
+   "accion": "ELIMINAR",
+   "bytes": 221
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-ILB2ta",
+   "accion": "ELIMINAR",
+   "bytes": 221
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-oCae9k",
+   "accion": "ELIMINAR",
+   "bytes": 221
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-5C1xDo",
+   "accion": "ELIMINAR",
+   "bytes": 217
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-8HijiY",
+   "accion": "ELIMINAR",
+   "bytes": 217
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-i3fHPB",
+   "accion": "ELIMINAR",
+   "bytes": 217
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-7AvsRN",
+   "accion": "ELIMINAR",
+   "bytes": 215
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-ok9IHE",
+   "accion": "ELIMINAR",
+   "bytes": 215
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-pmCNKH",
+   "accion": "ELIMINAR",
+   "bytes": 215
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-empresa-activa-1cwKcF",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-empresa-activa-b6UwKT",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-empresa-activa-nKL9BM",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-3tUn6e",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-CxusMN",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-F22vGk",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-JROHBM",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-NVXx4c",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-RdedHS",
+   "accion": "ELIMINAR",
+   "bytes": 212
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-Zs2OQ9",
+   "accion": "ELIMINAR",
+   "bytes": 211
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-d2nTzq",
+   "accion": "ELIMINAR",
+   "bytes": 211
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-vWg1RS",
+   "accion": "ELIMINAR",
+   "bytes": 211
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-59JXzD",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-IaTlj7",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-MCGscF",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-RPH7uh",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-VRM5Lh",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-fjmRme",
+   "accion": "ELIMINAR",
+   "bytes": 203
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-4QIz0H",
+   "accion": "ELIMINAR",
+   "bytes": 193
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-G3hWQW",
+   "accion": "ELIMINAR",
+   "bytes": 193
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-hJkEKg",
+   "accion": "ELIMINAR",
+   "bytes": 193
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-QcIWmL",
+   "accion": "ELIMINAR",
+   "bytes": 191
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-j9oVvg",
+   "accion": "ELIMINAR",
+   "bytes": 191
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-utNtHM",
+   "accion": "ELIMINAR",
+   "bytes": 191
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-00TwTe",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-4j2BH6",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-97wbI5",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-CsuIkY",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-Dhl05H",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-HjZb02",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-N6UvJk",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-NJAEtc",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-WVFex7",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-Y73eFz",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-cDMjHo",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-hM7TYu",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-knww1r",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-pNArhs",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-y8dARu",
+   "accion": "ELIMINAR",
+   "bytes": 186
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-Sh4785",
+   "accion": "ELIMINAR",
+   "bytes": 177
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-WjJq3w",
+   "accion": "ELIMINAR",
+   "bytes": 177
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-zpXr2a",
+   "accion": "ELIMINAR",
+   "bytes": 177
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-SUpCvN",
+   "accion": "ELIMINAR",
+   "bytes": 166
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-gJB8di",
+   "accion": "ELIMINAR",
+   "bytes": 166
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-sBDF1Z",
+   "accion": "ELIMINAR",
+   "bytes": 166
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-766qaO",
+   "accion": "ELIMINAR",
+   "bytes": 150
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-92bhxk",
+   "accion": "ELIMINAR",
+   "bytes": 150
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-H4iZ6q",
+   "accion": "ELIMINAR",
+   "bytes": 150
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-8fPXN6",
+   "accion": "ELIMINAR",
+   "bytes": 145
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-XfEKhi",
+   "accion": "ELIMINAR",
+   "bytes": 145
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-ivpgp7",
+   "accion": "ELIMINAR",
+   "bytes": 145
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-2P9lUD",
+   "accion": "ELIMINAR",
+   "bytes": 140
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-Mdgw3O",
+   "accion": "ELIMINAR",
+   "bytes": 140
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-ny29qJ",
+   "accion": "ELIMINAR",
+   "bytes": 140
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-peLmW6",
+   "accion": "ELIMINAR",
+   "bytes": 134
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-u7ofKg",
+   "accion": "ELIMINAR",
+   "bytes": 134
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-zmJ5zm",
+   "accion": "ELIMINAR",
+   "bytes": 134
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-ZrSnOy",
+   "accion": "ELIMINAR",
+   "bytes": 128
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-eEgPf3",
+   "accion": "ELIMINAR",
+   "bytes": 128
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-guia-mobile-pdf-rACzSN",
+   "accion": "ELIMINAR",
+   "bytes": 128
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-14lZWR",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-2OhHJ6",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-AzCdql",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-Gp4Qv1",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-MhXBh8",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-c800RV",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-cd7P8B",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-cu98SU",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-iXXWPJ",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-l65f20",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-nWQyIP",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-wJ6BzE",
+   "accion": "ELIMINAR",
+   "bytes": 124
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-95hrLe",
+   "accion": "ELIMINAR",
+   "bytes": 117
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-GdWrGK",
+   "accion": "ELIMINAR",
+   "bytes": 117
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-wZby3A",
+   "accion": "ELIMINAR",
+   "bytes": 117
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-VXvjMk",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-i6qj0E",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-xWZxa8",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-XT93Fd",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-j9ac4v",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-obs-prevalece-nRTK2z",
+   "accion": "ELIMINAR",
+   "bytes": 114
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-E5F3cU",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-FrdDCm",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-GQXSTV",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-Icq9Wm",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-UOUF6r",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-UVaIb2",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-Vc7zyV",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-av0oMA",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-bOvX2I",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-PvGx7D",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-QhMyjh",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\empresa-desktop-mVbAT1",
+   "accion": "ELIMINAR",
+   "bytes": 107
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-PO9JwJ",
+   "accion": "ELIMINAR",
+   "bytes": 105
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-uaFdce",
+   "accion": "ELIMINAR",
+   "bytes": 105
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-relectura-ypGKWZ",
+   "accion": "ELIMINAR",
+   "bytes": 105
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-2LEvGD",
+   "accion": "ELIMINAR",
+   "bytes": 104
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-Fh7h2C",
+   "accion": "ELIMINAR",
+   "bytes": 104
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-bX5Ytz",
+   "accion": "ELIMINAR",
+   "bytes": 104
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-dooYWc",
+   "accion": "ELIMINAR",
+   "bytes": 100
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-hgYUpj",
+   "accion": "ELIMINAR",
+   "bytes": 100
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-jeUx0K",
+   "accion": "ELIMINAR",
+   "bytes": 100
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-KQu1ux",
+   "accion": "ELIMINAR",
+   "bytes": 94
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-R5Veuu",
+   "accion": "ELIMINAR",
+   "bytes": 94
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-copia-original-phnkzc",
+   "accion": "ELIMINAR",
+   "bytes": 94
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-9khqOe",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-PjFu9G",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-QLTQMs",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-leoIad",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-oRSlG0",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-vistos-qEzItv",
+   "accion": "ELIMINAR",
+   "bytes": 88
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-46k5Gx",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-NFjBYZ",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-RWQtRB",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-960mca",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-TqE3NR",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-firma-iWFhzW",
+   "accion": "ELIMINAR",
+   "bytes": 83
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-Rgh9uI",
+   "accion": "ELIMINAR",
+   "bytes": 80
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-TE2cNf",
+   "accion": "ELIMINAR",
+   "bytes": 80
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-ZCS8eL",
+   "accion": "ELIMINAR",
+   "bytes": 80
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-DRn51v",
+   "accion": "ELIMINAR",
+   "bytes": 71
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-TcHwfc",
+   "accion": "ELIMINAR",
+   "bytes": 71
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-uwfxCD",
+   "accion": "ELIMINAR",
+   "bytes": 71
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-KRkCF8",
+   "accion": "ELIMINAR",
+   "bytes": 59
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-KciOJh",
+   "accion": "ELIMINAR",
+   "bytes": 59
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-OJi1el",
+   "accion": "ELIMINAR",
+   "bytes": 59
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-viajes-crudos-lPftha",
+   "accion": "ELIMINAR",
+   "bytes": 53
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-viajes-crudos-mKztVC",
+   "accion": "ELIMINAR",
+   "bytes": 53
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-viajes-crudos-wu7VXV",
+   "accion": "ELIMINAR",
+   "bytes": 53
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-HOmYVt",
+   "accion": "ELIMINAR",
+   "bytes": 47
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-WVUy20",
+   "accion": "ELIMINAR",
+   "bytes": 47
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-YlFj61",
+   "accion": "ELIMINAR",
+   "bytes": 47
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-1zO2JD",
+   "accion": "ELIMINAR",
+   "bytes": 39
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-QmKZbw",
+   "accion": "ELIMINAR",
+   "bytes": 39
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-fvf8QD",
+   "accion": "ELIMINAR",
+   "bytes": 39
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-7lVXy6",
+   "accion": "ELIMINAR",
+   "bytes": 38
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-XgL3nf",
+   "accion": "ELIMINAR",
+   "bytes": 38
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-zTTdLB",
+   "accion": "ELIMINAR",
+   "bytes": 38
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-71OFGC",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-8Mq3fy",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-NOxhMK",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-Vp5Hge",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-j7gtEg",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-w2qtn5",
+   "accion": "ELIMINAR",
+   "bytes": 37
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-GrxkLZ",
+   "accion": "ELIMINAR",
+   "bytes": 34
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-LBIKGQ",
+   "accion": "ELIMINAR",
+   "bytes": 34
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-rzI2jq",
+   "accion": "ELIMINAR",
+   "bytes": 34
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-MU2a7c",
+   "accion": "ELIMINAR",
+   "bytes": 30
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-Mm9MM8",
+   "accion": "ELIMINAR",
+   "bytes": 30
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-almacen-seguro-SbZDg5",
+   "accion": "ELIMINAR",
+   "bytes": 30
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-35EqsH",
+   "accion": "ELIMINAR",
+   "bytes": 25
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-VISxOw",
+   "accion": "ELIMINAR",
+   "bytes": 25
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-licencia-fLj6BW",
+   "accion": "ELIMINAR",
+   "bytes": 25
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-32mywa",
+   "accion": "ELIMINAR",
+   "bytes": 24
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-RvL7aO",
+   "accion": "ELIMINAR",
+   "bytes": 24
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-config-legado-aGjtjs",
+   "accion": "ELIMINAR",
+   "bytes": 24
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-tiles-cache-6bZIhM",
+   "accion": "ELIMINAR",
+   "bytes": 23
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-tiles-cache-DDCwYd",
+   "accion": "ELIMINAR",
+   "bytes": 23
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-tiles-cache-gcBptn",
+   "accion": "ELIMINAR",
+   "bytes": 23
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-6ez1OQ",
+   "accion": "ELIMINAR",
+   "bytes": 14
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-7v9DP7",
+   "accion": "ELIMINAR",
+   "bytes": 14
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-fnO7ch",
+   "accion": "ELIMINAR",
+   "bytes": 14
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-6PqaYC",
+   "accion": "ELIMINAR",
+   "bytes": 11
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-IAcAaO",
+   "accion": "ELIMINAR",
+   "bytes": 11
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-rAnxe3",
+   "accion": "ELIMINAR",
+   "bytes": 11
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-cqqjX7",
+   "accion": "ELIMINAR",
+   "bytes": 9
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-l5U6nj",
+   "accion": "ELIMINAR",
+   "bytes": 9
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-eventos-canon-nbDBdk",
+   "accion": "ELIMINAR",
+   "bytes": 9
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-8ZU0Pw",
+   "accion": "ELIMINAR",
+   "bytes": 4
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-mFNbnI",
+   "accion": "ELIMINAR",
+   "bytes": 4
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-r1-xUVLPk",
+   "accion": "ELIMINAR",
+   "bytes": 4
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-IfO4r5",
+   "accion": "ELIMINAR",
+   "bytes": 2
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-Nx2FPw",
+   "accion": "ELIMINAR",
+   "bytes": 2
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-catalogos-OORcN6",
+   "accion": "ELIMINAR",
+   "bytes": 2
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-1Jrrm5",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-8RIhw4",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-estado-xCOiMh",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-0AZ12j",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-nYfu1G",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-incidencias-rT5i6W",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-PXnYwx",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-mSYOFv",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Users\\corte\\AppData\\Local\\Temp\\atlas-orient-vNAzBd",
+   "accion": "ELIMINAR",
+   "bytes": 1
+  },
+  {
+   "ruta": "C:\\Atlas\\pruebas\\p0-informe-20261203\\base",
+   "accion": "ARCHIVAR_Y_RETIRAR",
+   "bytes": 0
+  },
+  {
+   "ruta": "C:\\Atlas\\pruebas\\p0-redundancia-correcciones-20261203\\base",
+   "accion": "ARCHIVAR_Y_RETIRAR",
+   "bytes": 0
+  }
+ ],
+ "omitidos": [],
+ "registro": [
+  "archivado y verificado: C:\\Atlas\\pruebas\\p0-informe-20261203\\base -> D:\\Atlas-archivo\\CASA\\2026-12-11\\C__Atlas__pruebas__p0-informe-20261203__base.zip (0 archivos, 0 credenciales omitidas)",
+  "enlace retirado sin seguir: C:\\Atlas\\pruebas\\p0-informe-20261203\\base\\.venv",
+  "archivado y verificado: C:\\Atlas\\pruebas\\p0-redundancia-correcciones-20261203\\base -> D:\\Atlas-archivo\\CASA\\2026-12-11\\C__Atlas__pruebas__p0-redundancia-correcciones-20261203__base.zip (0 archivos, 0 credenciales omitidas)",
+  "enlace retirado sin seguir: C:\\Atlas\\pruebas\\p0-redundancia-correcciones-20261203\\base\\.venv"
+ ],
+ "liberado_bytes": 356733789
+}
