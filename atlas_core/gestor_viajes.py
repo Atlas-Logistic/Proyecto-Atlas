@@ -689,11 +689,24 @@ class Viaje:
 
     def _entregas_para_ruta(self):
         # La confirmaci?n de cat?logo s?lo agrupa paradas; no cambia el
-        # c?lculo hist?rico de rutas ni estados de los documentos.
+        # c?lculo hist?rico de rutas ni estados de los documentos: el
+        # DESTINO se compara aquí sólo con la regla documental y el destino
+        # humano. Caso real 0000370628 (484834/484835): la obra sí se
+        # compara por su nombre canónico confirmado por Javier -- la misma
+        # relación humana obra/destino registró "TORRES OCARANZA LTDA
+        # QUILICU" (campo impreso cortado) como alias documental de "TORRES
+        # OCARANZA LTDA QUILICURA" --; sin eso, el alias contradecía a la
+        # obra canónica de la guía hermana y el viaje perdía sus km aunque
+        # ambas guías fueran al mismo destino.
         def calcular():
             from dataclasses import replace
             from atlas_core.entregas import derivar_entregas
-            return derivar_entregas([replace(d, identidad_entrega_confirmada=None) for d in self.documentos])
+            return derivar_entregas([
+                replace(d, identidad_entrega_confirmada=None,
+                        obra_destino=d.identidad_entrega_confirmada[2] or d.obra_destino)
+                if d.identidad_entrega_confirmada else d
+                for d in self.documentos
+            ])
         return list(self._derivado("entregas_para_ruta", calcular))
 
     def _campo_destino_consolidado(self, campo: str) -> str:
@@ -755,9 +768,18 @@ class Viaje:
             "distancia_km", "duracion_min", "proveedor_ruta",
             "estado_ruta", "motivo_ruta",
         )
+        # Mismo criterio que `entregas._entrega_a_dict`: si una guía se
+        # reunió por la identidad de catálogo confirmada (sólo identifica la
+        # entrega, nunca cambia rutas), su propia ruta participa -- un fallo
+        # suyo nunca queda oculto tras la ruta del destino humano.
+        documentos_ruta = (
+            list(self.documentos)
+            if any(d.identidad_entrega_confirmada for d in self.documentos)
+            else self._documentos_destino()
+        )
         bloques = [
             {campo: str(getattr(documento, campo) or "").strip() for campo in campos}
-            for documento in self._documentos_destino()
+            for documento in documentos_ruta
         ]
         informados = [bloque for bloque in bloques if any(bloque.values())]
         if not informados:

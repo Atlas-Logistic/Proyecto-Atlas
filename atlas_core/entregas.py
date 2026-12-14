@@ -376,7 +376,22 @@ def _destino_compatible(a: "DocumentoViaje", b: "DocumentoViaje") -> bool:
             return None
         da, db = destino_confirmado(a, identidad_a), destino_confirmado(b, identidad_b)
         if da and db:
-            return bool(all(da) and da == db)
+            if all(da) and da == db:
+                return True
+            # Caso real 0000370628: 484835 trae la identidad de catálogo
+            # que confirmó Javier ("CERRO SAN LUIS 9890 B SANTIAGO") y
+            # 484834 un destino humano escrito de otra forma ("CERRO SAN
+            # LUIS 9890"). Con textos distintos, la guía con identidad se
+            # evalúa como documental frente al destino humano -- la misma
+            # regla que ya decide su ruta (`Viaje._entregas_para_ruta`) --:
+            # la identidad sólo agrega evidencia, nunca separa lo que su
+            # propio texto ya reúne. Dos identidades (o dos destinos
+            # humanos) distintas siguen sin coincidir.
+            if identidad_a and not identidad_b and getattr(b, "destino_operacional_confirmado", False):
+                return _documento_compatible_con_destino_confirmado(a, b)
+            if identidad_b and not identidad_a and getattr(a, "destino_operacional_confirmado", False):
+                return _documento_compatible_con_destino_confirmado(b, a)
+            return False
         # Sin segunda confirmaci?n se conserva la regla documental anterior.
     # Un destino humano no hereda ni comparte ruta con un documento que
     # no tenga su propia confirmacion operacional. Dos confirmaciones solo
