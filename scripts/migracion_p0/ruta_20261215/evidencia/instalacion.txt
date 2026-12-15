@@ -1,0 +1,17 @@
+﻿[14:48:34] Equipo CASA; base 2aa84d7 + C4E48B9B + 36B58BD4; paquetes verificados; remoto 2dfb400 / 2aa84d7 (integracion/p0-ingreso-manual-20261215); tareas: Atlas Mantenimiento almacenamiento=Ready; Atlas Mantenimiento tecnico=Disabled; Atlas PULL PC nuevo - DESHABILITADO=Ready
+[14:48:34] Ultimo ciclo PULL pull_20261215_144807_22260.log: FIN codigo 0 (2026-12-15T14:48:16)
+[14:48:40] Custodia v3889: 1787 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/<escritor>/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[14:48:41] Tareas pausadas: Atlas Mantenimiento almacenamiento, Atlas PULL PC nuevo - DESHABILITADO
+[14:48:42] Ultimo ciclo PULL pull_20261215_144807_22260.log: FIN codigo 0 (2026-12-15T14:48:16)
+[14:48:48] Custodia v3889: 1787 archivos, 0 distintos; abiertos: .atlas_custodia/diarios/<escritor>/9145.json; 9145 exacto, permanente, bloqueos CONTENIDO_NO_CUSTODIADO
+[14:48:48] COORDINACION.md con notas locales: respaldado en %LOCALAPPDATA%\Atlas\COORDINACION.local-20261215_144848.md
+[14:48:48] Notas locales de COORDINACION.md reaplicadas
+[14:48:48] Motor en 2dfb400
+[14:48:48] Motor nuevo: usuarios_atlas.py quien-soy -> SIN_SESION (puerta e identidad operativas)
+[14:48:48] Motor nuevo: materiales, tarjetas, suspension, reintento de rutas (con cesion), base INE en lotes y tarjetas de ruta de destinos confirmados presentes
+[14:48:53] Motor nuevo: custodia v3889 con 0 distintos
+[14:48:54] Desktop en A9A0342E (95d47b7)
+[14:48:55] INSTALADA: Motor 2dfb400 verificado antes de Desktop A9A0342E; tareas restituidas; Desktop permanece cerrado.
+[14:47:19] Respaldo operacional (solo lectura de la raiz de trabajo): 8 archivos verificados en %LOCALAPPDATA%\Atlas\respaldo-datos-ruta-20261215-144718\operacion
+[14:48:21] Respaldo reportes/vigentes: 474 archivos, 704753363 bytes, verificados en D:\Atlas-archivo\CASA\20261215-144719-reportes-vigentes
+[14:49:03] SIMULACION: recuperacion compatible (2aa84d7 + C4E48B9B) verificada; sin cambios
