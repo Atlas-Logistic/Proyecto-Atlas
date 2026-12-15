@@ -468,3 +468,68 @@ def test_pasada_cedida_no_consume_su_intervalo(raiz, monkeypatch, tmp_path):
     monkeypatch.setattr(rr, "reintentar_rutas_pendientes", lambda **_: {"ok": True})
     assert rr.ejecutar_en_ciclo_pull(raiz_atlas=raiz, comprobar=lambda: None, marca=marca,
                                      ahora=lambda: base + 2000)["ok"] is True
+
+def _operador_ruta(raiz):
+    from atlas_core.acciones_operacionales import CapaAccionesOperacionales
+    from atlas_core.b1_operador import OperadorB1
+    from atlas_core.revalidacion_documental import reconciliar_bandeja_decisiones
+
+    class Turno:
+        vigente = True
+
+        def adquirir(self):
+            return True
+
+        def cerrar(self):
+            pass
+
+    proveedor = Proveedor()
+    capa = CapaAccionesOperacionales(raiz, fabrica_escritor=Turno, proveedor_rutas=proveedor,
+                                     proveedor_rutas_fallback=proveedor)
+    reconciliar_bandeja_decisiones(raiz_atlas=raiz)
+    return OperadorB1(raiz, capa=capa)
+
+
+def test_accion_ruta_confirmacion_y_grupo(raiz):
+    ledger = _ledger(raiz)
+    ledger["aplicaciones"][-1]["destino_operacional"] = ledger["aplicaciones"][0]["destino_operacional"]
+    (raiz / "operacion/actual/decisiones_aplicadas.json").write_text(json.dumps(ledger), encoding="utf8")
+    op = _operador_ruta(raiz)
+    assert op.consultar("Recalcular ruta guía 492111", derivar_operacionales=True)["estado"] == "REQUIERE_OPERADOR"
+    solo = op.atender("ruta", "Recalcular ruta 492111 solo")
+    assert solo["preview"]["afectados"]["guias"] == ["492111"], solo
+    preview = op.atender("ruta", "Recalcular ruta guía 492111")
+    assert preview["preview"]["afectados"]["guias"] == ["492111", "492251"]
+    assert _filas(raiz)["492111"]["distancia_km"] == "12.5"
+    resultado = op.atender("ruta", "sí")
+    assert resultado["estado"] == "EJECUTADA", resultado
+    assert len(resultado["resultado"]["despues"]["recalculadas"]) == 2
+    assert _ledger(raiz) == ledger
+    for g in ("492111", "492251"):
+        fila = _filas(raiz)[g]
+        assert fila["distancia_km"] == "12.5"
+        assert proyectar_destino(fila, ledger)["estado_ruta"] == RUTA_CALCULADA
+        assert not any(d["documento"]["numero_guia"] == g for d in op.capa._ctx.decisiones()
+                       if d["contexto"].get("revision_ruta_destino_confirmado"))
+    assert op.atender("ruta", "Recalcular ruta 492111")["estado"] == "RECHAZADA"
+
+
+def test_accion_ruta_ambigua_y_fallo(raiz, monkeypatch):
+    op = _operador_ruta(raiz)
+    llamadas = _falso_calculo(monkeypatch, lambda *_: {"estado_ruta": "PENDIENTE", "motivo": "SIN_CONEXION"})
+    ambiguo = op.atender("ruta", "Recalcular ruta 485242")
+    assert ambiguo["accion"] == "DESTINO_DUPLICADO_CONSULTAR" and ambiguo["tablas"]
+    tarjeta = next(d for d in op.capa._ctx.decisiones() if d["documento"]["numero_guia"] == "485242"
+                   and d["contexto"].get("revision_ruta_destino_confirmado"))
+    misma = op.atender("ruta", "@revision:" + tarjeta["decision_id"] + " SANTA ISABEL 585, LAMPA")
+    assert misma["accion"] == "DESTINO_DUPLICADO_CONSULTAR"
+    assert not llamadas
+    d = next(d for d in op.capa._ctx.decisiones() if d["documento"]["numero_guia"] == "492111"
+             and d["contexto"].get("revision_ruta_destino_confirmado"))
+    orden = "@revision:" + d["decision_id"] + " "
+    for _ in range(2):
+        previa = op.atender("ruta", orden + "Recalcular ruta")
+        assert previa["estado"] == "PREVIEW_PENDIENTE", (previa, len(llamadas))
+        r = op.atender("ruta", orden + "sí")
+        assert "SIN_CONEXION" in r["mensaje"] and not r["revision_tarjeta"]["resuelta"], r
+    assert len(llamadas) == 2

@@ -107,7 +107,7 @@ TTL_PREVIEW = timedelta(minutes=30)
 TIPO_LEDGER_CORRECCION = "CORRECCION_DOCUMENTAL_OPERADOR"
 
 _ACCIONES_CIERRAN_TARJETA_DESTINO = frozenset({"DOCUMENTO_CORREGIR_NUMERO_GUIA", "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL"})
-_ACCIONES_PUBLICACION_BASE = frozenset({"DOCUMENTO_CORREGIR_NUMERO_GUIA", "DOCUMENTO_ASIGNAR_OBRA",
+_ACCIONES_PUBLICACION_BASE = frozenset({"DOCUMENTO_RECALCULAR_RUTA", "DOCUMENTO_CORREGIR_NUMERO_GUIA", "DOCUMENTO_ASIGNAR_OBRA",
                                         "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL", "DOCUMENTO_CORREGIR_PLANTA_ORIGEN"})
 
 
@@ -2514,6 +2514,85 @@ def _aplicar_documento_corregir_chofer(ctx: _Contexto, p: dict, plan: Plan, acto
     return {"despues": valores, "guias_revalidar": list(plan.datos["guias_viaje"]), "regenerar_reporte": True}
 
 
+def _plan_recalcular_ruta(ctx, p):
+    from atlas_core.catalogo_plantas import CatalogoPlantas
+    from atlas_core.destino_operacional import destino_vigente, proyectar_destino
+    from atlas_core.reintento_rutas_pendientes import _Catalogo, direccion_geocodificable
+
+    guia = p["numero_guia"]
+    fila = _fila_documento(ctx, guia, p.get("archivo", ""))
+    ledger = _leer_json(ctx.archivos["ledger_decisiones"], {})
+    vigente = destino_vigente(fila, ledger)
+    if not vigente or proyectar_destino(fila, ledger).get("estado_ruta") == "RUTA_CALCULADA":
+        raise ValueError("Se requiere un destino confirmado con ruta pendiente. Actualiza Revisión.")
+    comuna = vigente["comuna"]
+    direccion = direccion_geocodificable(vigente["direccion"], comuna)
+    # La pasada automática tolera un catálogo ilegible. Una acción humana
+    # no debe confundir esa situación con la ausencia de contradicciones.
+    ctx.catalogo_destinos().listar()
+    catalogo = _Catalogo(ctx.catalogos)
+    if any(catalogo.abstencion(d, comuna) for d in (direccion, vigente["direccion"])):
+        raise ErrorAccionOperacional("UBICACIONES_CONTRADICTORIAS", f"{direccion}, {comuna}")
+    plantas = {x.planta_id for x in CatalogoPlantas(ctx.catalogos / "plantas.json").listar()}
+    if fila.get("planta_origen_id") not in plantas:
+        raise ValueError("PLANTA_ORIGEN_DESCONOCIDA. Confirma la planta de origen y vuelve a recalcular.")
+    puntos = catalogo.confirmados.puntos_confirmados(direccion, comuna) or []
+    agrupar = len(puntos) == 1 and any(c.isdigit() for c in direccion) and not p.get("solo")
+    tarjetas = {(d["documento"]["archivo"], d["documento"]["numero_guia"]): d for d in ctx.decisiones()
+                if (d.get("contexto") or {}).get("revision_ruta_destino_confirmado")
+                and d.get("estado") == "PENDIENTE"}
+    objetivos = {}
+    for f in ctx.filas():
+        nombre = f["archivo"]
+        tarjeta = tarjetas.get((nombre, f["numero_guia"]))
+        if not tarjeta or (f != fila and not agrupar) or f.get("planta_origen_id") not in plantas:
+            continue
+        v = destino_vigente(f, ledger)
+        if (not v or v["comuna"] != comuna or direccion_geocodificable(v["direccion"], comuna) != direccion
+                or catalogo.abstencion(v["direccion"], comuna)
+                or not any(e.get("decision_destino_id") == v["decision_id"] for e in tarjeta["evidencias"])
+                or proyectar_destino(f, ledger).get("estado_ruta") == "RUTA_CALCULADA"):
+            continue
+        objetivos[nombre] = f
+    if fila["archivo"] not in objetivos:
+        raise ValueError("La tarjeta de ruta ya no está vigente. Actualiza Revisión.")
+    guias = sorted(f["numero_guia"] for f in objetivos.values())
+    return Plan(entidad={"tipo": "DOCUMENTO", "id": fila["archivo"], "numero_guia": guia,
+                         "campo": "RUTA", "guias": guias},
+                valor_actual={"direccion": vigente["direccion"], "comuna": comuna},
+                valor_propuesto={"recalcular": guias},
+                estado_base={"filas": objetivos, "decisiones": [destino_vigente(f, ledger) for f in objetivos.values()],
+                             "catalogo": _huella_archivo(ctx.archivos["destinos_maestros"]),
+                             "plantas": _huella_archivo(ctx.catalogos / "plantas.json")},
+                afectados={"guias": guias, "total_guias": len(guias), "total_decisiones": len(guias)},
+                archivos=("dataset", "bandeja"))
+
+
+def _aplicar_recalcular_ruta(ctx, p, plan, actor):
+    from atlas_core.reintento_rutas_pendientes import reintentar_rutas_destino_humano
+    from atlas_core.destino_operacional import proyectar_destino
+
+    def comprobar():
+        if not ctx.puede_escribir():
+            raise ValueError("Se perdió el turno de escritura.")
+
+    objetivos = plan.estado_base["filas"]
+    resultado = reintentar_rutas_destino_humano(
+        raiz_atlas=ctx.raiz, reloj=ctx.reloj, proveedor_rutas=ctx.proveedor_rutas,
+        proveedor_rutas_fallback=ctx.proveedor_rutas_fallback, objetivos_manuales=objetivos,
+        limite=len(objetivos), comprobar=comprobar)
+    comprobar()
+    ledger = _leer_json(ctx.archivos["ledger_decisiones"], {})
+    publicables = {f["archivo"] for f in ctx._filas_sin_bloqueo() if f["archivo"] in objetivos
+                   and proyectar_destino(f, ledger).get("estado_ruta") == "RUTA_CALCULADA"}
+    if (publicables != {x["archivo"] for x in resultado["recalculadas"]}
+            or sorted(resultado["guias_actualizadas"]) != plan.afectados["guias"]):
+        raise ValueError("No se verificó la ruta. Actualiza Revisión y reintenta.")
+    return {"despues": {k: resultado[k] for k in ("recalculadas", "fallidas")},
+            "persistencia_verificada": True, "reconciliar": True, "omitir_convergencia_mobile": True,
+            "regenerar_reporte": True}
+
+
 def _plan_documento_destino_operacional(ctx: _Contexto, p: dict) -> Plan:
     from atlas_core.destino_operacional import proyectar_destino
     from atlas_core.direccion_equivalente import comuna_oficial
@@ -4278,6 +4357,10 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                       "rut_chofer": _P("rut", True), "archivo": _P("archivo_documento", max_largo=260),
                       "referencia": _REF},
                      _plan_documento_corregir_chofer, _aplicar_documento_corregir_chofer),
+    DefinicionAccion("DOCUMENTO_RECALCULAR_RUTA", OPERACIONAL_REVERSIBLE,
+                     "Recalcula rutas pendientes sin modificar destinos humanos.",
+                     {"numero_guia": _P("guia", True), "archivo": _P("archivo_documento", max_largo=260),
+                      "solo": _P("bool")}, _plan_recalcular_ruta, _aplicar_recalcular_ruta, escritor_global=True),
     DefinicionAccion("DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL", OPERACIONAL_REVERSIBLE,
                      "Fija el destino operacional de una guia sin alterar su documento.",
                      {"numero_guia": _P("texto", True, max_largo=20), "conservar_estado": _P("bool"),
@@ -4435,7 +4518,7 @@ class DerivadosLote:
 
 # Acciones cuyo propio resultado depende de la reconciliación o del reporte
 # (fallan cerradas si no quedan): siempre completan sus derivados en el acto.
-_ACCIONES_DERIVADOS_INMEDIATOS = frozenset({"DOCUMENTO_CORREGIR_PLANTA_ORIGEN"})
+_ACCIONES_DERIVADOS_INMEDIATOS = frozenset({"DOCUMENTO_CORREGIR_PLANTA_ORIGEN", "DOCUMENTO_RECALCULAR_RUTA"})
 
 
 class CapaAccionesOperacionales:
@@ -5219,6 +5302,7 @@ class CapaAccionesOperacionales:
             clave = "decisiones" if isinstance(contenido.get("decisiones"), list) else "decisions"
             decisiones = [d for d in contenido.get(clave) or [] if isinstance(d, dict)]
             cerradas = [d for d in decisiones if d.get("tipo") in TIPOS_TARJETA_DESTINO
+                        and not (d.get("contexto") or {}).get("revision_ruta_destino_confirmado")
                         and (d.get("documento") or {}).get("archivo") == archivo]
             if cerradas:
                 contenido[clave] = [d for d in decisiones if d not in cerradas]
@@ -5594,9 +5678,9 @@ class CapaAccionesOperacionales:
                     return self.recuperar_campo_documental(token)
                 if preview["accion"] == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL":
                     return self.recuperar_destino_tras_ledger(token)
-                if preview["accion"] == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN":
+                if preview["accion"] in _ACCIONES_DERIVADOS_INMEDIATOS:
                     return {"estado": "FALLIDA", "token": token, "codigo": "PUBLICACION_INCOMPLETA",
-                            "mensaje": "La corrección de origen quedó interrumpida; requiere recuperación controlada."}
+                            "mensaje": "La publicación quedó interrumpida; requiere recuperación controlada."}
                 resultado = self.recuperar_dataset_antes_del_ledger(token)
                 if resultado.get("codigo") == "PUBLICACION_INCOMPLETA":
                     return self.recuperar_folio_obra_tras_ledger(token)
@@ -5677,7 +5761,7 @@ class CapaAccionesOperacionales:
                     "ESCRITOR_OCUPADO",
                     "otro proceso (p. ej. el PULL) tiene el escritor global; reintente con el mismo token")
             self._ctx.puede_escribir = lambda: escritor.vigente
-            if adicional or definicion.nombre == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN":
+            if adicional or definicion.nombre in _ACCIONES_DERIVADOS_INMEDIATOS:
                 plan = self._planificar(definicion, parametros)
                 if _huella(plan.estado_base) != preview["huella_base"]:
                     nuevo = self._construir_preview(definicion, parametros, plan, actor=preview["solicitado_por"],
@@ -5715,7 +5799,7 @@ class CapaAccionesOperacionales:
             # Con el escritor global perdido, restaurar el respaldo podría
             # pisar lo que otro escritor ya persistió: no se restaura.
             restaurar = self._ctx.puede_escribir is None or self._ctx.puede_escribir()
-            if not restaurar and definicion.nombre == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN":
+            if not restaurar and definicion.nombre in _ACCIONES_DERIVADOS_INMEDIATOS:
                 return {"estado": "FALLIDA", "token": token, "codigo": "PUBLICACION_INCOMPLETA",
                         "mensaje": "Se perdió el escritor durante la corrección; la lectura queda bloqueada."}
             if restaurar:
@@ -5751,7 +5835,7 @@ class CapaAccionesOperacionales:
                 confirmado=confirmado, origen=origen, instante=instante, ids_antes=ids_antes,
                 red_seguridad=red_seguridad)
         reconciliacion = self._reconciliar(guias_objetivo=set(plan.afectados.get('guias') or []) or None) if salida.get("reconciliar") else None
-        if (definicion.nombre == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN"
+        if (definicion.nombre in _ACCIONES_DERIVADOS_INMEDIATOS
                 and (reconciliacion or {}).get("motivo") == "ERROR_RECONCILIACION"):
             return {"estado": "FALLIDA", "token": token, "accion": definicion.nombre,
                     "codigo": "PUBLICACION_INCOMPLETA", "reconciliacion": reconciliacion,
@@ -5774,7 +5858,7 @@ class CapaAccionesOperacionales:
             revalidacion["reporte"] = self._regenerar_reporte() if salida.get("regenerar_reporte") else None
         finally:
             self._antes_de_publicar_reporte = None
-        if definicion.nombre == "DOCUMENTO_CORREGIR_PLANTA_ORIGEN" and (
+        if definicion.nombre in _ACCIONES_DERIVADOS_INMEDIATOS and (
                 (reconciliacion or {}).get("motivo") == "ERROR_RECONCILIACION"
                 or (revalidacion["guias"] or {}).get("motivo") == "ERROR_REVALIDACION"
                 or not (revalidacion["reporte"] or {}).get("regenerado")):

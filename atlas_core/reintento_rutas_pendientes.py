@@ -250,7 +250,7 @@ def _metricas(fila: Mapping[str, object]) -> dict:
 
 
 def _candidato(fila, ledger, archivos, catalogo: _Catalogo, plantas: set[str], huella: str,
-               instante: datetime) -> tuple[dict | None, str]:
+               instante: datetime, *, manual=False) -> tuple[dict | None, str]:
     """(datos del intento o None, motivo de no intentar)."""
     from atlas_core.destino_operacional import RUTA_CALCULADA, destino_vigente, proyectar_destino
     vigente = destino_vigente(fila, ledger, archivos_con_decision=archivos)
@@ -270,7 +270,7 @@ def _candidato(fila, ledger, archivos, catalogo: _Catalogo, plantas: set[str], h
     previo = _metricas(fila).get(CLAVE_INTENTOS)
     previo = previo if isinstance(previo, dict) and (
         previo.get("decision_id"), previo.get("direccion"), previo.get("comuna")) == identidad else None
-    if previo is not None:
+    if previo is not None and not manual:
         if _transitorio(str(previo.get("ultimo_motivo") or "")):
             ultimo = _fecha(previo.get("ultimo_intento"))
             if int(previo.get("intentos_transitorios") or 0) >= MAX_INTENTOS_TRANSITORIOS:
@@ -286,6 +286,7 @@ def reintentar_rutas_destino_humano(
     *, raiz_atlas: str | Path, proveedor_rutas=None, proveedor_rutas_fallback=None,
     reloj: Callable[[], datetime] = _ahora, limite: int = LIMITE_HUMANAS_POR_PASADA,
     comprobar: Callable[[], None] | None = None, aplicar: bool = True,
+    objetivos_manuales: dict[str, dict] | None = None,
 ) -> dict[str, object]:
     """Recalcula la ruta de cada documento con destino humano vigente y sin
     ruta publicada que admita un intento (ver el docstring del módulo).
@@ -333,9 +334,11 @@ def reintentar_rutas_destino_humano(
     for fila in filas:
         archivo = str(fila.get("archivo") or "").strip()
         guia = str(fila.get("numero_guia") or "").strip()
+        if objetivos_manuales is not None and fila != objetivos_manuales.get(archivo):
+            continue
         if conteo.get(archivo, 0) != 1:
             continue
-        datos, motivo = _candidato(fila, ledger, archivos, catalogo, plantas, huella, instante)
+        datos, motivo = _candidato(fila, ledger, archivos, catalogo, plantas, huella, instante, manual=objetivos_manuales is not None)
         if datos is None:
             if motivo in (ABSTENCION_AMBIGUO, ABSTENCION_CONTRADICTORIO, "PLANTA_ORIGEN_DESCONOCIDA",
                           "TRANSITORIO_AGOTADO"):
@@ -374,6 +377,16 @@ def reintentar_rutas_destino_humano(
         ledger = _leer_json(actual / "decisiones_aplicadas.json", {})
         archivos = archivos_con_destino_decidido(ledger) if isinstance(ledger, dict) else frozenset()
         filas = _leer_filas(dataset, completas=True)
+        if objetivos_manuales is not None:
+            if comprobar is not None:
+                comprobar()
+            from atlas_core.destino_operacional import proyectar_destino
+            for nombre, original in objetivos_manuales.items():
+                actuales = [f for f in filas if f.get("archivo") == nombre]
+                if (actuales != [original] or nombre not in calculos
+                        or destino_vigente(original, ledger) != calculos[nombre]["vigente"]
+                        or proyectar_destino(original, ledger).get("estado_ruta") == "RUTA_CALCULADA"):
+                    raise ValueError("Cambió la guía o su destino. Actualiza Revisión.")
         cambios = False
         for fila in filas:
             archivo = str(fila.get("archivo") or "").strip()
@@ -405,6 +418,7 @@ def reintentar_rutas_destino_humano(
                 transitorio = _transitorio(motivo)
                 metricas[CLAVE_INTENTOS] = {
                     "decision_id": vigente["decision_id"], "direccion": vigente["direccion"],
+                    "planta_origen_id": fila.get("planta_origen_id"),
                     "comuna": vigente["comuna"], "ultimo_intento": fecha, "ultimo_motivo": motivo,
                     "intentos": int(previo.get("intentos") or 0) + 1,
                     "intentos_transitorios": (int(previo.get("intentos_transitorios") or 0) + 1) if transitorio else 0,

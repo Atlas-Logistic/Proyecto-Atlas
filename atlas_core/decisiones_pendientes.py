@@ -3374,16 +3374,24 @@ def _revisiones_ruta_destino_confirmado(*, ruta_dataset: Path, archivos_excluido
                 ruta, fila, origen_corregido_despues=vigente["origen_corregido_despues"])):
             ruta = {"motivo": "ORIGEN_MODIFICADO_RUTA_PENDIENTE"}
         motivo = str(ruta.get("motivo") or ruta.get("motivo_ruta") or efectiva.get("motivo_ruta") or "RUTA_PENDIENTE")
+        from atlas_core.reintento_rutas_pendientes import CLAVE_INTENTOS, _metricas
+        # La evidencia identifica la decisión original. El último fallo cambia
+        # el diagnóstico visible, nunca el id de la tarjeta abierta.
+        motivo_original = motivo
+        intento = _metricas(fila).get(CLAVE_INTENTOS)
+        if (isinstance(intento, dict) and intento.get("decision_id") == vigente["decision_id"]
+                and intento.get("planta_origen_id") == fila.get("planta_origen_id")):
+            motivo = intento.get("ultimo_motivo") or motivo
         contexto = {"obra_canonica": str(fila.get("obra_destino") or ""),
                     "cliente_canonico": str(fila.get("cliente") or ""),
                     "identidad_destino_confirmada": True, "falta": "UBICACION_RUTEABLE",
-                    "revision_ruta_destino_confirmado": True, "comuna_sugerida": vigente["comuna"]}
+                    "revision_ruta_destino_confirmado": True, "ultimo_motivo_ruta": motivo, "comuna_sugerida": vigente["comuna"]}
         resultado.append(crear_decision(
             tipo="DESTINO_NO_RESUELTO", entidad="DESTINO", archivo=archivo, numero_guia=guia,
             numero_transporte=str(fila.get("numero_transporte") or ""), campo="despachar_a_crudo",
             valor_documental=vigente["direccion"], valor_normalizado="", identidad_resuelta=None,
             candidatos=(), motivos=[motivo.split("(", 1)[0].split(":", 1)[0]],
-            evidencias=[{"tipo": "RUTA_DESTINO_CONFIRMADO", "decision_destino_id": vigente["decision_id"], "motivo_ruta": motivo}],
+            evidencias=[{"tipo": "RUTA_DESTINO_CONFIRMADO", "decision_destino_id": vigente["decision_id"], "motivo_ruta": motivo_original}],
             acciones_permitidas=ACCIONES_DESTINO_NO_RESUELTO, contexto=contexto))
     return resultado
 

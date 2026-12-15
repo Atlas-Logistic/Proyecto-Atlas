@@ -584,6 +584,11 @@ MENSAJE_SIN_PREVIEW = ("No se aplicó ningún cambio: no hay una vista previa vi
                        "otra vez para preparar una nueva vista previa.")
 
 
+def _orden_ruta(texto):
+    return re.fullmatch(r"RECALCULAR (?:LA )?RUTA(?: (?:DE )?(?:LA )?(?:GUIA )?(\d{3,12}))?( SOLO)?",
+                        _limpio(texto)[1])
+
+
 def separar_contexto_revision(texto: str) -> tuple[str, str]:
     """("decision_id", instrucción) si el texto viene de una tarjeta de Revisión."""
     m = _REVISION.match(str(texto or "").strip())
@@ -1798,6 +1803,12 @@ def _describir_preview(preview: Mapping[str, object]) -> str:
     elif accion == "CHOFER_CAMBIAR_ESTADO":
         estado = "ACTIVO" if propuesto.get("activo") else "INACTIVO"
         texto = f"Dejar al chofer {entidad.get('nombre')} como {estado}."
+    elif accion == "DOCUMENTO_RECALCULAR_RUTA":
+        texto = (f"Recalcular ruta para {actual['direccion']}, {actual['comuna']}. "
+                 f"Guías pendientes: {', '.join(propuesto['recalcular'])}. "
+                 "Se conservan las confirmaciones y los kilómetros históricos.")
+        if len(propuesto["recalcular"]) > 1:
+            texto += f" Para limitarlo a esta guía escribe «Recalcular ruta {entidad['numero_guia']} solo»."
     elif accion == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL":
         texto = (f"Destino del documento {entidad.get('id')} ({_guia_legible(entidad.get('numero_guia'))}, transporte {entidad.get('numero_transporte')}): "
                  f"{(actual or {}).get('direccion') or 'sin destino'} -> "
@@ -2636,7 +2647,7 @@ class OperadorB1:
 
     def _consultar(self, texto: str, *, derivar_operacionales: bool = False) -> dict:
         from atlas_core import destinos_duplicados_b1 as duplicados
-        if duplicados.interpretar_eleccion(texto) is not None:
+        if _orden_ruta(separar_contexto_revision(texto)[1]) or duplicados.interpretar_eleccion(texto) is not None:
             # Elegir la ubicación de un destino duplicado siempre prepara una propuesta.
             return ({"estado": "REQUIERE_OPERADOR"} if derivar_operacionales else
                     {"estado": "RECHAZADA", "mensaje": "SOLO CONSULTA: las acciones operacionales están deshabilitadas."})
@@ -2754,6 +2765,9 @@ class OperadorB1:
                 registro = self._registro_obra_ofrecida(estado, conversacion_id, decision_id, texto, oferta_obra)
                 if registro is not None:
                     return registro
+                orden = _orden_ruta(texto)
+                if orden and not decision_id:
+                    return self._proponer_ruta(estado, conversacion_id, orden[1], texto, solo=bool(orden[2]))
                 eleccion_duplicado = duplicados.interpretar_eleccion(texto)
                 if eleccion_duplicado is not None and not decision_id:
                     self._olvidar_investigacion(estado, conversacion_id)
@@ -3126,6 +3140,22 @@ class OperadorB1:
                                      {"decision_id": "", "texto": f"El destino de la guía {guia} es {direccion}"},
                                      "Al confirmar te mostraré la dirección para que la confirmes por separado.")
 
+    def _proponer_ruta(self, estado, conversacion_id, guia, texto, archivo="", solo=False):
+        self._fijar_pendiente(estado, conversacion_id, None)
+        if not guia:
+            return {"estado": "ACLARACION_REQUERIDA", "mensaje": "Indica «Recalcular ruta guía 473425» con el folio correspondiente."}
+        p = {"numero_guia": guia, "solo": solo}
+        if archivo:
+            p["archivo"] = archivo
+        respuesta = self._previsualizar(estado, conversacion_id, Intencion("DOCUMENTO_RECALCULAR_RUTA", p), p, texto)
+        if respuesta.get("codigo") == "UBICACIONES_CONTRADICTORIAS":
+            from atlas_core.destinos_duplicados_b1 import responder_consulta
+            alternativas = responder_consulta(self.capa._ctx, respuesta["mensaje"])
+            if archivo:
+                alternativas["mensaje"] += " Si verificas una ubicación, indica tu elección en el chat general de B1."
+            return alternativas
+        return respuesta
+
     def _instruccion_revision(self, estado: dict, conversacion_id: str, decision_id: str, texto: str) -> dict:
         partes = separar_obra_y_direccion(texto)
         if partes is not None:
@@ -3149,6 +3179,10 @@ class OperadorB1:
         if (decision.get("tipo") == "DESTINO_NO_RESUELTO" or not _guia_revision(decision).isdigit()) and (not archivo or not transporte or len(filas) != 1 or str(filas[0].get("numero_transporte") or "").strip() != transporte or str(filas[0].get("numero_guia") or "").strip() != _guia_revision(decision)):
             self._fijar_pendiente(estado, conversacion_id, None)
             return {"estado": "ACLARACION_REQUERIDA", "mensaje": "La tarjeta no identifica un documento único y vigente. No se corrigió nada."}
+        orden = _orden_ruta(texto)
+        es_ruta = (decision.get("contexto") or {}).get("revision_ruta_destino_confirmado")
+        if orden and es_ruta and orden[1] in (None, _guia_revision(decision)):
+            return self._proponer_ruta(estado, conversacion_id, _guia_revision(decision), texto, archivo, bool(orden[2]))
         canonica = instruccion_en_revision(decision, texto)
         if canonica is None:
             self._fijar_pendiente(estado, conversacion_id, None)
@@ -3869,6 +3903,11 @@ class OperadorB1:
                 "referencia": str(texto)[:500], "creado_en": self.reloj().isoformat()})
             return {"estado": "PREVIEW_PENDIENTE", "accion": intencion.accion, "preview": publico, "tablas": tablas,
                     "mensaje": _describir_preview(preview) + " ¿Confirmas? (sí / no)"}
+        if preview.get("estado") == "SIN_CAMBIOS" and intencion.accion == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL":
+            archivo = preview["entidad"]["id"]
+            if any((d.get("contexto") or {}).get("revision_ruta_destino_confirmado")
+                   and d["documento"]["archivo"] == archivo for d in self.capa._ctx.decisiones()):
+                return self._proponer_ruta(estado, conversacion_id, parametros["numero_guia"], texto, archivo)
         if preview.get("estado") == "SIN_CAMBIOS":
             mensaje = "Eso ya está así; no hay nada que confirmar."
             if intencion.accion == "DOCUMENTO_RECUPERAR_MATERIAL":
@@ -4012,6 +4051,22 @@ class OperadorB1:
         presentacion = pendiente.get("presentacion")
         if estado_capa == "APLICADA":
             self._fijar_pendiente(estado, conversacion_id, None)
+            if pendiente["accion"] == "DOCUMENTO_RECALCULAR_RUTA":
+                datos = resultado["despues"]
+                mensajes = [f"Guía {x['numero_guia']}: ruta calculada, {x['distancia_km']} km."
+                            for x in datos["recalculadas"]]
+                for x in datos["fallidas"]:
+                    motivo = x["motivo"]
+                    consejo = ("Comprueba la conexión y vuelve a pulsar Recalcular ruta."
+                               if "CONEXION" in motivo or "TIMEOUT" in motivo else
+                               explicar_ruta_pendiente(x))
+                    if consejo.startswith("no se pudo"):
+                        consejo = "Verifica la ubicación y el servicio de rutas antes de reintentar."
+                    if motivo == "SIN_CREDENCIAL":
+                        consejo = "Pide al administrador revisar la credencial del proveedor y vuelve a intentar."
+                    mensajes.append(f"Guía {x['numero_guia']}: pendiente ({motivo}). {consejo}")
+                return {"estado": "EJECUTADA", "accion": pendiente["accion"], "resultado": resultado,
+                        "mensaje": " ".join(mensajes)}
             if presentacion:
                 if presentacion.get("tipo") == "chofer_estado_lote":
                     return self._resultado_chofer_lote(pendiente, presentacion, resultado)
@@ -4089,7 +4144,7 @@ class OperadorB1:
                                                       str(pendiente["parametros"].get("archivo") or ""))
                     mensaje = ("Destino operacional guardado y verificado, pero la ruta no se pudo calcular: "
                                + (causa or "no se pudo calcular con seguridad para esta dirección.")
-                               + " El viaje queda sin km hasta corregir la dirección.")
+                               + " Usa Recalcular ruta para volver a intentarlo con este destino.")
                 if not reporte.get("regenerado"):
                     mensaje += " No se pudo actualizar el viaje; vuelve a cargar Atlas."
                 if not pendiente["parametros"].get("conservar_estado") and not (resultado.get("reconciliacion") or {}).get("ejecutado"):
