@@ -1,0 +1,27 @@
+{
+  "release": "A9A0342E",
+  "fecha": "2026-12-15",
+  "desktop": "1.4.4",
+  "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+  "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+  "commit_kit_casa": "39f284caa74bddc876db1f8db7e7fbd4144063fe",
+  "zip": {
+    "archivo": "desktop-95d47b7-a9a0342e.zip",
+    "bytes": 8890842,
+    "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+  },
+  "contenido": [
+    {
+      "archivo": "resources/app.asar",
+      "bytes": 39660907,
+      "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+    },
+    {
+      "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+      "bytes": 3932,
+      "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+    }
+  ],
+  "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+  "oficina": "Paquete disponible para continuar la actualizacion de OFICINA. Verificar SHA-256 antes de usar. El kit de instalacion de CASA solo admite CASA."
+}
