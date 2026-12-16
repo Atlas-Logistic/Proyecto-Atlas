@@ -206,3 +206,20 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
 - Codex agotó cupo a mitad de la integración (`C:/Atlas/pruebas/p0-integracion-publicacion-20261216/motor`, rama local `integracion/p0-compuerta-publicacion-20261216`, HEAD `8ce4723` sobre `2dfb400`). **La reserva de Codex sigue ACTIVA y no se alteró.**
 - Respaldo remoto **NO VALIDADO / NO INSTALABLE**: `origin/wip/p0-integracion-publicacion-20261216-NO-VALIDADO-NO-INSTALABLE` → `af81619` (árbol) sobre `256cbe4` (índice) sobre `8ce4723`. Recuperación verificada desde clon limpio de GitHub.
 - Recuperación exacta y huellas: `docs/CUSTODIA_WIP_P0_INTEGRACION_PUBLICACION_20261216.md`. Sin continuar ni corregir la integración; sin instalar ni publicar.
+
+## Reserva LIBERADA — Claude Code OFICINA: auditoría integral de Atlas, sólo lectura (16/12/2026)
+
+- Se cierra la reserva activa del mismo nombre. Documentación publicada en `origin/docs/auditoria-integral-20261216` → `ad9c075` (sobre `2dfb400`), carpeta `docs/auditoria_integral_20261216/`. Verificado con `ls-remote`.
+- Contenido:
+  - inventario maestro por componente y estado;
+  - desarrollos publicados sin integrar (Motor 157 ramas, Desktop 36);
+  - riesgos R1–R9 y prioridades;
+  - diagnóstico de los 26 fallos de la regresión;
+  - suite completa de `2dfb400`: 244 fallidas y 8882 aprobadas, de las cuales unas 141 son de entorno (identidad 77, ruta larga, pip);
+  - contador de unas 670 lecturas de catálogo por ingreso, más custodia con 968 llamadas en 150 s;
+  - lo no comprobado (N1–N13).
+- Sin cambios de código, sin instalaciones, sin migraciones y sin datos operativos. No se tocó el trabajo de Codex ni su reserva.
+- Restos en el equipo:
+  - worktrees de sólo lectura en `C:/Atlas/pruebas/auditoria-integral-20261216/` (motor y base `2aa84d7`);
+  - carpeta temporal `C:\bt_aud` (22 KB, borrable).
+- «Diario de pendientes de Atlas»: no encontrado (ni en el repositorio, ni en Drive, ni en `G:`, ni en artifacts). El contraste queda pendiente de que Javier indique su ubicación.
