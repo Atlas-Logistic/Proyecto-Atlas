@@ -414,3 +414,5 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 07/12/2026 Claude Code: P0 cierre funcional vistas previas B1, NO INSTALADO. Motor 9a22fda (medicion_etapas: confirmaciones con turno declaran espera turno/aplicacion/informe/custodia Cloud/liberacion, solo mide) + arnes 4de0d1e modo cierre; Desktop 2d9b1ad (PREVIEW_OBSOLETO visible y Solicitar nueva vista previa en panel, ficha, tarjetas). Candidato asar 6FC0BF0A, arnes 19/19. Ver docs/P0_B1_VISTA_PREVIA_PULL.md.
 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para compuerta de publicación y cierre, sin intervenir OFICINA.
+
+16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Publicado y verificado bd99381746ede01032a08c36bc5de2d96de41ca8. Ver docs/DISTRIBUCION.md. Pendiente de integración tras OFICINA. Sin instalar ni cerrar distribución productiva.
