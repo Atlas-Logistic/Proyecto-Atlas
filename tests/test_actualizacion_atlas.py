@@ -219,9 +219,12 @@ class CompuertaDeVersion(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.cloud = CloudFalsa()
         self.casa = Equipo(Path(self._tmp.name), "casa", self.cloud)
+        recursos = Path(self._tmp.name) / "resources"
+        recursos.mkdir()
+        (recursos / "app.asar").write_bytes(asar({"index.js": b"prueba"}))
         self._parches = [patch("atlas_core.escritor_operativo._json", side_effect=self.cloud.json),
                          patch.object(ec.ClienteEstado, "_crudo", lambda c, h, **kw: self.cloud.crudo(c, h, **kw)),
-                         patch("atlas_core.distribucion.verificar", return_value=None),
+                         patch("atlas_core.distribucion.verificar", return_value=aa.empaquetar_desktop(recursos)),
                          patch.object(aa, "verificar_commit_publicado", return_value=None)]
         for p in self._parches:
             p.start()

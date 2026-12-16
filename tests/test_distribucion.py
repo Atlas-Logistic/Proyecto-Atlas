@@ -12,7 +12,7 @@ from tests.test_actualizacion_atlas import asar
 
 
 @pytest.fixture
-def remoto(monkeypatch):
+def remoto(monkeypatch, tmp_path):
     drive = {}
     fecha = "2026-12-16"
 
@@ -33,19 +33,24 @@ def remoto(monkeypatch):
                     desktop="1.4." + i, rama_motor="rel", commit_motor=i * 40,
                     rama_desktop="desktop", commit_desktop="a" * 39 + i)
 
-    m, base = paquete("2"), paquete("1")
-    m.update(version="v2", nivel_custodia_minimo=1, equipos={
-        e: dict(retorno=base, actualizar="actualizar.ps1", instrucciones="LEEME.md", equipo=e)
-        for e in ("CASA", "OFICINA")})
+    m = paquete("2")
+    m.update(version="v2", nivel_custodia_minimo=1, commit_kit_casa="a" * 40, equipos={
+        e: dict(retorno=paquete(i), actualizar="actualizar.ps1", instrucciones="LEEME.md", equipo=e,
+                commit=c * 40)
+        for e, i, c in (("CASA", "1", "a"), ("OFICINA", "3", "b"))})
     ref = dict(fecha=fecha, drive_id="manifiesto")
 
     def fijar():
         drive["manifiesto"] = json.dumps(m).encode()
         ref["sha256"] = aa._sha(drive["manifiesto"])
+        ruta = tmp_path / "certificado.json"
+        ruta.write_bytes(drive["manifiesto"])
+        monkeypatch.setitem(d.CERTIFICADOS, "v2", (ruta, ref["sha256"]))
 
     def kit(k):
         script = k["equipo"].lower() + " actualizar revertir paqueterecuperacion"
-        for rol, x in (("viejo", base), ("nuevo", m)):
+        for rol, x, variable in (("viejo", k["retorno"], "ziprechash"), ("nuevo", m, "ziphash")):
+            script += f"\n${variable}='{x['zip']['sha256']}'"
             for campo, valor in zip(("motor", "asar", "py"), [x["commit_motor"], *(y["sha256"] for y in x["contenido"])]):
                 script += f"\n${campo}{rol}='{valor}'"
         return {"actualizar.ps1": script, "LEEME.md": "revertir"}

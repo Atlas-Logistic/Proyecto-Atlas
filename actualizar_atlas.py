@@ -9,9 +9,13 @@ Cloud de la empresa y, si difiere, actualiza con respaldo y vuelta atrás
 automática (ver atlas_core/actualizacion_atlas.py). Siempre termina con
 código 0 salvo error de uso: Atlas arranca con lo que quede instalado.
 
+Validar sin publicar ni instalar:
+
+    python actualizar_atlas.py --validar-distribucion --version P0-20261216-A9A0342E
+
 Publicar una versión (bajo lease, desde un equipo con la custodia alineada):
 
-    python actualizar_atlas.py --publicar --version 2026.11.27-1 --rama <rama> --commit <sha>
+    python actualizar_atlas.py --publicar --version <version> --rama <rama> --commit <sha>
         --manifiesto-drive ID --fecha AAAA-MM-DD --sha256 SHA [--desktop-recursos "<...>\\Atlas Viajes\\resources"] --nivel-minimo 1 --raiz-atlas <raiz>
 """
 from __future__ import annotations
@@ -53,7 +57,8 @@ def _ejecutable(args, recursos: Path | None) -> Path | None:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     allow_abbrev=False)
     parser.add_argument("--motor", default=str(MOTOR), help="Motor instalado (repositorio git)")
     parser.add_argument("--desktop-recursos", default=None, help="Carpeta resources de Atlas Viajes")
     parser.add_argument("--sin-desktop", action="store_true", help="No gestionar Desktop")
@@ -63,6 +68,7 @@ def main(argv=None) -> int:
     parser.add_argument("--proceso-desktop", default="Atlas Viajes.exe")
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
     modo = parser.add_mutually_exclusive_group()
+    modo.add_argument("--validar-distribucion", action="store_true")
     modo.add_argument("--publicar", action="store_true")
     modo.add_argument("--cerrar-distribucion", action="store_true")
     parser.add_argument("--manifiesto-drive")
@@ -74,9 +80,21 @@ def main(argv=None) -> int:
     parser.add_argument("--nivel-minimo", type=int)
     args = parser.parse_args(argv)
 
-    if not (args.publicar or args.cerrar_distribucion) and (args.manifiesto_drive or args.sha256 or args.fecha):
-        parser.error("Indicar --publicar o --cerrar-distribucion para verificar distribución")
+    publicacion = (args.rama, args.commit, args.nivel_minimo, args.manifiesto_drive, args.fecha)
+    if not args.publicar and any(x is not None for x in publicacion):
+        parser.error("Los parámetros de publicación requieren --publicar")
+    if not (args.publicar or args.cerrar_distribucion) and args.sha256 is not None:
+        parser.error("--sha256 requiere publicación o cierre")
+    if args.version is not None and not (args.validar_distribucion or args.publicar or args.cerrar_distribucion):
+        parser.error("Indicar la operación de distribución")
     from atlas_core import actualizacion_atlas as aa
+    if args.validar_distribucion:
+        from atlas_core.distribucion import validar_candidato
+        if not args.version or args.sin_desktop:
+            parser.error("Validación exige --version e incluye Desktop")
+        paquete = aa.empaquetar_desktop(Path(args.desktop_recursos)) if args.desktop_recursos else None
+        print(json.dumps(validar_candidato(args.version, paquete)))
+        return 0
     from atlas_core.aislamiento_empresas import base_local
     from atlas_core.escritor_operativo import URL_CLOUD_POR_DEFECTO, lease_desde_entorno
 
@@ -94,7 +112,7 @@ def main(argv=None) -> int:
     config = _config()
     from atlas_core.raiz_publicada import operativa
     raiz = args.raiz_atlas or (operativa(config["raiz"]) if config.get("raiz") else None)
-    recursos = None if args.sin_desktop else (Path(args.desktop_recursos) if args.desktop_recursos else _recursos_por_defecto())
+    recursos = Path(args.desktop_recursos) if args.desktop_recursos and not args.sin_desktop else None
 
     if args.publicar:
         faltan = [n for n in ("version", "rama", "commit", "nivel_minimo") if getattr(args, n) is None]
@@ -115,6 +133,8 @@ def main(argv=None) -> int:
         print(json.dumps(resultado, ensure_ascii=False))
         return 0
 
+    if recursos is None and not args.sin_desktop:
+        recursos = _recursos_por_defecto()
     token = os.environ.get("ATLAS_CLOUD_MOTOR_TOKEN", "").strip()
     if not token:
         print(json.dumps({"estado": "SIN_VERIFICAR", "detalle": "sin ATLAS_CLOUD_MOTOR_TOKEN"}))

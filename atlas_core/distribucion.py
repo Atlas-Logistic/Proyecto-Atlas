@@ -12,10 +12,30 @@ import zipfile
 
 from . import actualizacion_atlas as aa
 
+# La autorización procede del certificado revisado en Git, nunca de los argumentos del publicador.
+CERTIFICADOS = {
+    "P0-20261216-A9A0342E": (
+        Path(__file__).resolve().parents[1] / "docs/p0-20261216/manifiesto.json",
+        "eec8915371570d12a750fae54f5f3b6cf8eb82e863c6c7e452084a386c63f281",
+    ),
+}
+
 
 def exigir(ok, motivo):
     if not ok:
         raise aa.ErrorActualizacion("Distribución bloqueada: " + motivo)
+
+
+def certificado(version):
+    exigir(version in CERTIFICADOS, "versión sin certificación")
+    ruta, huella = CERTIFICADOS[version]
+    datos = ruta.read_bytes()
+    exigir(aa._sha(datos) == huella, "certificado local alterado")
+    m = json.loads(datos.decode("utf-8-sig"))
+    exigir(m["version"] == version and m["nivel_custodia_minimo"] in range(1, aa.NIVEL_CUSTODIA + 1),
+           "versión o nivel de custodia del certificado")
+    exigir(m["commit_kit_casa"] == m["equipos"]["CASA"]["commit"], "kit CASA contradictorio")
+    return m, huella
 
 
 def _id(valor):
@@ -136,6 +156,9 @@ def procedimientos(equipo, kit, destino):
            and all(x in script for x in (equipo.lower(), "actualizar", "revertir", "paqueterecuperacion"))
            and "revertir" in archivos[kit["instrucciones"]], equipo + ": procedimiento incompleto")
     for rol, ficha in (("nuevo", destino), ("viejo", kit["retorno"])):
+        variable = "ziphash" if rol == "nuevo" else "ziprechash"
+        patron_zip = rf"""(?m)^\s*\${variable}\s*=\s*['"]([0-9a-f]+)['"]"""
+        exigir(re.findall(patron_zip, script) == [ficha["zip"]["sha256"]], equipo + ": ZIP incompatible en " + variable)
         hashes = {x["archivo"]: x["sha256"] for x in ficha["contenido"]}
         for campo, valor in (("motor", ficha["commit_motor"]), ("asar", hashes["resources/app.asar"]),
                              ("py", hashes["resources/app.asar.unpacked/src/consulta_python.py"])):
@@ -146,14 +169,21 @@ def procedimientos(equipo, kit, destino):
 
 
 def verificar(ref, version, rama, commit, nivel, local=None):
+    """Publicación y cierre requieren siempre la copia remota del certificado."""
+    m, huella = certificado(version)
     exigir(set(ref) == {"fecha", "drive_id", "sha256"}, "referencia de manifiesto inesperada")
     fecha = ref["fecha"]
-    exigir(re.fullmatch(r"\d{4}-\d\d-\d\d", fecha), "fecha inválida")
+    exigir(ref["sha256"] == huella and fecha == m["fecha"], "referencia distinta del certificado")
+    exigir((rama, commit, nivel) == (m["rama_motor"], m["commit_motor"], m["nivel_custodia_minimo"]),
+           "Motor o custodia distintos del certificado")
     datos = descargar(ref["drive_id"], fecha, "manifiesto.json")
-    exigir(aa._sha(datos) == ref["sha256"], "SHA-256 del manifiesto")
-    m = json.loads(datos.decode("utf-8-sig"))
-    exigir((m["version"], m["rama_motor"], m["commit_motor"], m["nivel_custodia_minimo"], m["fecha"])
-           == (version, rama, commit, nivel, fecha) and nivel >= 1, "versión o compatibilidad incorrecta")
+    exigir(aa._sha(datos) == huella, "SHA-256 del manifiesto")
+    return _verificar_contenido(m, local)
+
+
+def _verificar_contenido(m, local):
+    fecha, commit = m["fecha"], m["commit_motor"]
+    exigir(re.fullmatch(r"\d{4}-\d\d-\d\d", fecha), "fecha inválida")
     destino = paquete(m, fecha)
     if local is not None:
         exigir(destino == local, "Desktop local distinto del certificado")
@@ -165,6 +195,15 @@ def verificar(ref, version, rama, commit, nivel, local=None):
         paquete(base, base["fecha"])
         procedimientos(equipo, kit, m)
     return destino
+
+
+def validar_candidato(version, local=None):
+    """Solo lectura. El documento aún no necesita un ID de Drive."""
+    m, huella = certificado(version)
+    destino = _verificar_contenido(m, local)
+    return {"estado": "VALIDADA", "version": version, "manifiesto_sha256": huella,
+            "motor": m["commit_motor"], "paquete_sha256": aa._sha(destino),
+            "publicacion": "NO_EJECUTADA", "instalacion": "NO_EJECUTADA", "cierre": "NO_EJECUTADO"}
 
 
 def cerrar(cliente, version, sha):
@@ -180,6 +219,7 @@ def cerrar(cliente, version, sha):
     exigir(aa._sha(destino) == h and len(destino) == d["desktop"]["bytes"] and cliente.descargar(h) == destino,
            "paquete Cloud ausente o divergente")
     vigente()
-    return {"distribucion": "VERIFICADA", "version": version, "descriptor": sha, "manifiesto": d["distribucion"],
+    return {"estado": "CIERRE_VERIFICADO", "distribucion": "VERIFICADA", "version": version,
+            "descriptor": sha, "manifiesto": d["distribucion"],
             "verificada_en": aa._ahora(), "equipos": {e: {"instalacion": "SIN_ACREDITAR", "validacion": "SIN_ACREDITAR"}
                                                     for e in ("CASA", "OFICINA")}}

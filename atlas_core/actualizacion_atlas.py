@@ -190,20 +190,19 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
         raise ErrorActualizacion(f"este Motor (nivel {NIVEL_CUSTODIA}) no puede exigir nivel {nivel_minimo}")
     from .distribucion import exigir, verificar
     exigir(distribucion, "falta manifiesto remoto")
+    distribucion = dict(distribucion)
     paquete_desktop = verificar(distribucion, version, rama, commit, nivel_minimo, paquete_desktop)
+    exigir(paquete_desktop, "falta paquete Desktop verificado")
     verificar_commit_publicado(Path(motor), rama, commit)
     previo = leer_descriptor(custodia.manifiesto, custodia.cliente.descargar)
     if previo and nivel_minimo < previo["nivel_custodia_minimo"]:
         raise ErrorActualizacion(f"no se baja el nivel de custodia publicado ({previo['nivel_custodia_minimo']})")
     if previo and previo["version"] == version:
         raise ErrorActualizacion(f"la versión {version} ya está publicada")
-    objetos = {}
-    desktop = None
-    if paquete_desktop is not None:
-        with __import__("tempfile").TemporaryDirectory() as tmp:
-            _extraer_paquete(paquete_desktop, Path(tmp))  # se publica sólo lo que se puede instalar
-        desktop = {"paquete_sha256": _sha(paquete_desktop), "bytes": len(paquete_desktop)}
-        objetos[desktop["paquete_sha256"]] = paquete_desktop
+    with __import__("tempfile").TemporaryDirectory() as tmp:
+        _extraer_paquete(paquete_desktop, Path(tmp))
+    desktop = {"paquete_sha256": _sha(paquete_desktop), "bytes": len(paquete_desktop)}
+    objetos = {desktop["paquete_sha256"]: paquete_desktop}
     descriptor = validar_descriptor({
         "tipo": TIPO_DESCRIPTOR, "formato": 1, "version": version, "nivel_custodia_minimo": nivel_minimo,
         "motor": {"rama": rama, "commit": commit}, "desktop": desktop,
@@ -212,12 +211,18 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
     datos = _serializar(descriptor)
     sha = _sha(datos)
     objetos[sha] = datos
+    # Las descargas de kits pueden durar más que el turno inicial.
+    exigir(lease.renovar(), "lease perdido tras validar")
     for huella in custodia.cliente.faltantes(sorted(objetos)):
         custodia.cliente.subir(huella, objetos[huella], lease.lease_token)
+    for huella, contenido in objetos.items():
+        exigir(custodia.cliente.descargar(huella) == contenido, "objeto Cloud ausente o divergente")
+    exigir(lease.vigente and custodia in _activas, "custodia perdida antes de confirmar")
     custodia.version = custodia.cliente.confirmar(lease.lease_token, custodia.version, [[RUTA_DESCRIPTOR, sha]])
     custodia.manifiesto[RUTA_DESCRIPTOR] = sha
     _escribir_json(custodia._ruta_manifiesto, {"version": custodia.version, "archivos": custodia.manifiesto})
-    return {"publicada": version, "sha256": sha, "version_marca": custodia.version, "descriptor": descriptor}
+    return {"estado": "PUBLICADA", "publicada": version, "sha256": sha, "version_marca": custodia.version,
+            "descriptor": descriptor, "instalacion": "SIN_ACREDITAR", "cierre": "PENDIENTE"}
 
 
 # --------------------------------------------------------- actualizador
