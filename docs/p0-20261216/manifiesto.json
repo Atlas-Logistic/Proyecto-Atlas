@@ -77,9 +77,9 @@
       "retorno": {
         "fecha": "2026-12-10",
         "desktop": "1.4.4",
-        "rama_motor": "integracion/consolidacion-motor-desktop-20261210",
+        "rama_motor": "entrega/p0-20261216/retorno-oficina-motor-5e5bef1",
         "commit_motor": "5e5bef1f659bbf931422c3aff906a0d27568a2db",
-        "rama_desktop": "integracion/consolidada-rutas-20261211",
+        "rama_desktop": "entrega/p0-20261216/retorno-oficina-desktop-bc804ce",
         "commit_desktop": "bc804ce1653f2cef27f4ac6b4eb3b5dc1a3bd49c",
         "drive_id": "1KlvV72SnQM_s7DEgxVmDLaAtbzaPUIis",
         "zip": {
