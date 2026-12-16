@@ -1091,7 +1091,13 @@ def _procesar_envio_mobile_impl(
         imagen = repositorio.raiz / envio_id / registro["foto_original"]
         identificador = f"mobile/{envio_id}/{registro['foto_original']}"
         decisiones_nuevas: list[dict[str, object]] = []
-        if procesador is not None:
+        # P0 16/12/2026: una foto idéntica (mismos bytes) a la evidencia ya
+        # evaluada de una guía registrada no vuelve a pasar por OCR; el envío
+        # queda asociado a ese documento con sus datos vigentes.
+        fila_identica = _fila_de_foto_identica(dataset, registro, identificador)
+        if fila_identica is not None:
+            datos = {columna: str(fila_identica.get(columna, "")) for columna in COLUMNAS}
+        elif procesador is not None:
             datos = dict(procesador(imagen))
         else:
             # `crear_proveedor_ocr` es el nombre de módulo (envoltorio con
@@ -1161,9 +1167,12 @@ def _procesar_envio_mobile_impl(
                     # con el esquema completo encima.
                     encabezado_compatible = False
 
-        datos, resumen_ia = escalar_resultado_ia_en_memoria(
-            datos, filas, orquestador_ia=orquestador_ia, carpeta_catalogos=carpeta_catalogos,
-        )
+        if fila_identica is not None:
+            resumen_ia = {"omitido": "FOTO_IDENTICA"}
+        else:
+            datos, resumen_ia = escalar_resultado_ia_en_memoria(
+                datos, filas, orquestador_ia=orquestador_ia, carpeta_catalogos=carpeta_catalogos,
+            )
         # Bloque RESPALDO POR LOTE -- sólo se molesta en escanear
         # `historial()` cuando este envío realmente trae `lote_id`
         # (Mobile V1 histórico, sin tanda, nunca paga este costo -- ver
@@ -1180,7 +1189,10 @@ def _procesar_envio_mobile_impl(
         # la lectura nueva mejora la fila canónica sólo si la política de
         # relectura lo autoriza; si no, comportamiento de siempre.
         relectura_documento = None
-        if dataset and encabezado_compatible and not captura_ilegible:
+        if fila_identica is not None:
+            relectura_documento = {"archivo_canonico": str(fila_identica.get("archivo", "")), "promovida": False,
+                                   "motivo": "FOTO_IDENTICA", "cambios": {}}
+        elif dataset and encabezado_compatible and not captura_ilegible:
             relectura_documento = _promover_relectura_de_reenvio(
                 datos, asociacion, identificador=identificador, envio_id=envio_id,
                 imagen_sha256=str(registro.get("imagen_sha256", "")), dataset=Path(dataset),
@@ -2137,7 +2149,8 @@ def _promover_relectura_de_reenvio(
     from atlas_core.evidencia_documental import (
         RELECTURA_PROMOVIDA, RELECTURA_RECHAZADA, registrar_relectura,
     )
-    from atlas_core.procesamiento_masivo import _evaluar_relectura, _promover_relectura, _relectura_mejor
+    from atlas_core.procesamiento_masivo import _promover_relectura, evaluar_nueva_evidencia
+    from atlas_core.reproceso_evidencia import leer_aplicaciones, marcar_contradicciones
 
     if asociacion.get("documento_ya_existe") is not True or not dataset.is_file():
         return None
@@ -2153,26 +2166,62 @@ def _promover_relectura_de_reenvio(
     identidades = {
         (str(f.get("numero_guia", "")).strip(), str(f.get("numero_transporte", "")).strip()) for f in filas
     }
-    motivo = _evaluar_relectura(vigente, fila_nueva, identidades_existentes=identidades)
     # Un reenvío no es una relectura pedida: además de no perder nada, debe
-    # resolver dudas sin agregar ninguna (misma política, `_relectura_mejor`)
-    # -- una foto igual o peor nunca toca una fila ya buena.
-    if not motivo and not _relectura_mejor(vigente, fila_nueva):
-        motivo = "SIN_MEJORA"
+    # resolver dudas sin agregar ninguna (`exigir_mejora`) -- una foto igual o
+    # peor nunca toca una fila ya buena. P0 16/12/2026: misma política común
+    # que Desktop; dos valores confiables distintos van a Revisión.
+    motivo, contradicciones, conservar = evaluar_nueva_evidencia(
+        vigente, fila_nueva, identidades_existentes=identidades, aplicaciones=leer_aplicaciones(dataset),
+        exigir_mejora=True,
+    )
     cambios: dict[str, list[str]] = {}
     conservados: dict[str, str] = {}
     if not motivo:
-        cambios = _promover_relectura(dataset, archivo=archivo, fila_nueva=fila_nueva, conservados=conservados)
+        cambios = _promover_relectura(dataset, archivo=archivo, fila_nueva=fila_nueva, conservados=conservados,
+                                      conservar_vigentes=conservar)
         if carpeta_catalogos is not None:
             _regenerar_decisiones_de_documento(dataset, archivo=archivo, carpeta_catalogos=carpeta_catalogos)
+    elif contradicciones:
+        marcar_contradicciones(dataset, archivo=archivo, campos=contradicciones)
+    prefijo = _prefijo_mobile_identificador(identificador)
     registrar_relectura(
         dataset.parent.parent.parent, archivo=archivo, lote=f"mobile/{envio_id}", sha256=imagen_sha256,
         resultado=RELECTURA_RECHAZADA if motivo else RELECTURA_PROMOVIDA, motivo=motivo,
         anterior={c: str(vigente.get(c, "")) for c in ("numero_guia", "numero_transporte")},
         detalle={"origen": "MOBILE", "envio_id": envio_id, "evidencia": identificador,
-                 "cambios": cambios, "conservados": conservados},
+                 "cambios": cambios, "conservados": conservados,
+                 **({"contradicciones": contradicciones} if contradicciones else {})},
+        evidencia={"nombre": identificador,
+                   "ruta_relativa": f"operacion/mobile/envios/{prefijo[0]}/{prefijo[1]}" if prefijo else ""},
     )
-    return {"archivo_canonico": archivo, "promovida": not motivo, "motivo": motivo, "cambios": cambios}
+    return {"archivo_canonico": archivo, "promovida": not motivo, "motivo": motivo, "cambios": cambios,
+            **({"contradicciones": contradicciones, "requiere_revision": True} if contradicciones else {})}
+
+
+def _fila_de_foto_identica(
+    dataset: Path | None, registro: Mapping[str, object], identificador: str,
+) -> dict[str, str] | None:
+    """Fila canónica de la guía cuya evidencia ya evaluada tiene los mismos
+    bytes que este envío (`imagen_sha256`), o None. Nunca la del propio envío."""
+    sha = str(registro.get("imagen_sha256", "") or "").strip().lower()
+    if not dataset or not Path(dataset).is_file() or len(sha) != 64:
+        return None
+    from atlas_core.procesamiento_masivo import RELECTURA_REGLAS_VERSION
+    from atlas_core.reproceso_evidencia import huellas_evidencia_conocidas
+    canonico = huellas_evidencia_conocidas(
+        Path(dataset).parent.parent.parent, version_reglas=RELECTURA_REGLAS_VERSION, excluir_archivo=identificador,
+    ).get(sha)
+    if not canonico:
+        return None
+    filas = [f for f in _filas_dataset(Path(dataset)) if f.get("archivo") == canonico]
+    return filas[0] if len(filas) == 1 else None
+
+
+def _prefijo_mobile_identificador(identificador: str) -> tuple[str, str] | None:
+    partes = str(identificador or "").split("/")
+    if len(partes) == 3 and partes[0] == "mobile" and partes[1] and partes[2]:
+        return partes[1], partes[2]
+    return None
 
 
 def _regenerar_decisiones_de_documento(dataset: Path, *, archivo: str, carpeta_catalogos: str | Path) -> None:

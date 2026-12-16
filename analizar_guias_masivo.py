@@ -211,7 +211,8 @@ def main(argv: list[str] | None = None) -> None:
 
             with open(argumentos.salida, encoding="utf-8-sig", newline="") as _fh:
                 _filas_lote = list(csv.DictReader(_fh, delimiter=";"))
-            archivos_nuevos = set(resumen.get("archivos_procesados_ahora", []))
+            archivos_nuevos = set(resumen.get("archivos_procesados_ahora", [])) | set(
+                resumen.get("archivos_con_contradiccion", []))
             guias_nuevas = {
                 str(f.get("numero_guia", "")).strip()
                 for f in _filas_lote

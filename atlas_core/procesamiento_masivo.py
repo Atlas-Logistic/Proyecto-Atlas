@@ -4371,6 +4371,11 @@ def procesar_archivo(
     return resultado
 
 
+def _leer_filas_csv(ruta_csv: Path) -> list[dict[str, str]]:
+    with Path(ruta_csv).open("r", newline="", encoding="utf-8-sig") as archivo:
+        return list(csv.DictReader(archivo, delimiter=";"))
+
+
 def _archivos_ya_procesados(ruta_csv: Path) -> set[str]:
     if not ruta_csv.exists():
         return set()
@@ -4421,7 +4426,9 @@ _CAMPOS_INFORMACION_RELECTURA = (
 _AUSENTES_RELECTURA = {"", "No encontrado", "REVISAR", "Ilegible"}
 # Versión de las reglas de relectura: un rechazo registrado con reglas
 # anteriores se reevalúa si el mismo contenido vuelve a ingresar.
-RELECTURA_REGLAS_VERSION = 2
+# v3 (P0 16/12/2026): contraste campo a campo -- dos valores confiables
+# distintos son una contradicción que va a Revisión, nunca un reemplazo.
+RELECTURA_REGLAS_VERSION = 3
 # Campos ESTRUCTURADOS que una relectura mejor puede no haber leído y que se
 # conservan de la evidencia anterior sólo si allí eran válidos y sin motivo
 # de revisión propio (nunca texto libre: un nombre/dirección ilegible de una
@@ -4566,6 +4573,68 @@ def _evaluar_relectura(
     return ""
 
 
+def evaluar_nueva_evidencia(
+    fila_vigente: Mapping[str, str], fila_nueva: Mapping[str, str], *, identidades_existentes: set[tuple[str, str]],
+    aplicaciones: list[Mapping[str, object]] | None = None,
+    confianzas_transporte: tuple[float | None, float | None] = (None, None), exigir_mejora: bool = False,
+) -> tuple[str, dict[str, list[str]], dict[str, str]]:
+    """P0 16/12/2026 -- política ÚNICA para una foto nueva de un documento ya
+    registrado (Desktop con el mismo nombre o con otro, Mobile reenvío).
+
+    Devuelve ``(motivo_rechazo, contradicciones, conservar)``. Sobre la
+    política de relectura existente (`_evaluar_relectura`) agrega el
+    contraste campo a campo (`reproceso_evidencia.comparar_evidencias`):
+
+    - un campo fijado por una persona nunca se contrasta (lo conserva
+      `_promover_relectura`);
+    - vigente ausente/en duda y nueva confiable -> corrección concluyente;
+    - vigente confiable y nueva distinta y también confiable ->
+      ``CONTRADICCION``: nada se reemplaza y el llamador envía el documento
+      a Revisión con `contradicciones` ({campo: [vigente, nueva]});
+    - vigente confiable y nueva distinta pero dudosa -> no concluyente;
+    - texto libre equivalente -> se conserva el vigente (`conservar`).
+
+    `exigir_mejora`: la foto debe además resolver alguna duda sin agregar
+    ninguna (`_relectura_mejor`), como un reenvío Mobile."""
+    from atlas_core.reproceso_evidencia import (
+        campos_con_decision_humana, comparar_evidencias, contradiccion_de_transporte,
+    )
+    humanos = campos_con_decision_humana(list(aplicaciones or []), fila_vigente)
+    motivo = _evaluar_relectura(
+        fila_vigente, fila_nueva, identidades_existentes=identidades_existentes,
+        confianzas_transporte=confianzas_transporte,
+    )
+    if motivo == "IDENTIDAD_DISTINTA":
+        transporte = contradiccion_de_transporte(
+            fila_vigente, fila_nueva, identidades_existentes=identidades_existentes,
+            transporte_con_decision_humana="numero_transporte" in humanos,
+        )
+        # Conserva el prefijo histórico IDENTIDAD_DISTINTA en el registro.
+        return (("IDENTIDAD_DISTINTA:CONTRADICCION_TRANSPORTE", {"numero_transporte": transporte}, {})
+                if transporte else (motivo, {}, {}))
+    if motivo and not motivo.startswith("EVIDENCIA_PEOR:"):
+        return motivo, {}, {}  # identidad no aceptada o extracción fallida
+    # Misma identidad: una contradicción entre valores confiables va a
+    # Revisión aunque la foto sea peor en otros campos.
+    comparacion = comparar_evidencias(fila_vigente, fila_nueva, campos_con_decision_humana=humanos,
+                                      nueva_estrictamente_mejor=_relectura_mejor(fila_vigente, fila_nueva))
+    if comparacion.contradicciones:
+        return "CONTRADICCION:" + ",".join(sorted(comparacion.contradicciones)), comparacion.contradicciones, {}
+    if motivo:
+        return motivo, {}, {}
+    if comparacion.no_concluyentes:
+        return "EVIDENCIA_NO_CONCLUYENTE:" + ",".join(sorted(comparacion.no_concluyentes)), {}, {}
+    # Una foto que agrega dudas nunca reemplaza a la vigente (sus motivos
+    # pasarían a ser los del documento): no degrada lo ya correcto.
+    from atlas_core.reproceso_evidencia import MOTIVOS_CONTRADICCION
+    nuevos = _motivos(fila_nueva) - _motivos(fila_vigente) - MOTIVOS_CONTRADICCION
+    if nuevos:
+        return "EVIDENCIA_PEOR:MOTIVOS_NUEVOS=" + ",".join(sorted(nuevos)), {}, {}
+    if exigir_mejora and not (_relectura_mejor(fila_vigente, fila_nueva) or comparacion.corregibles):
+        return "SIN_MEJORA", {}, {}
+    return "", {}, comparacion.conservar
+
+
 def _conservar_de_evidencia_anterior(
     fila_vigente: Mapping[str, str], reemplazo: dict[str, str],
 ) -> dict[str, str]:
@@ -4588,7 +4657,7 @@ def _conservar_de_evidencia_anterior(
 
 def _promover_relectura(
     ruta_csv: Path, *, archivo: str, fila_nueva: Mapping[str, str],
-    conservados: dict[str, str] | None = None,
+    conservados: dict[str, str] | None = None, conservar_vigentes: Mapping[str, str] | None = None,
 ) -> dict[str, list[str]]:
     """Reemplaza EN SU LUGAR la fila de `archivo` por la extracción nueva
     (nunca agrega una fila). Un campo con decisión humana en el ledger
@@ -4617,6 +4686,12 @@ def _promover_relectura(
             if _hay_decision_humana_para_campo(aplicaciones, fila=vigente, campo=columna):
                 reemplazo[columna] = str(vigente.get(columna, ""))
         conservados_ahora = _conservar_de_evidencia_anterior(vigente, reemplazo)
+        # Texto libre equivalente (P0 16/12/2026): la variante OCR nueva no
+        # reemplaza un valor vigente confiable.
+        for campo, valor in dict(conservar_vigentes or {}).items():
+            if campo in reemplazo and str(vigente.get(campo, "")) == valor:
+                reemplazo[campo] = valor
+                conservados_ahora[campo] = valor
         if conservados is not None:
             conservados.update(conservados_ahora)
         cambios = {
@@ -4631,6 +4706,7 @@ def _promover_relectura(
 
 def _instalar_traza_relectura(
     directorio_trazas: Path, directorio_relectura: Path, identificador: str, *, sha_anterior: str,
+    identificador_nuevo: str | None = None, conservar_origen: bool = False,
 ) -> None:
     """La traza OCR se indexa por `archivo`: al promoverse una relectura,
     la de la evidencia anterior se conserva como copia y la nueva pasa a
@@ -4638,12 +4714,17 @@ def _instalar_traza_relectura(
     from atlas_core.trazabilidad_ocr import ruta_traza_ocr
 
     traza = ruta_traza_ocr(directorio_trazas, identificador)
-    nueva = ruta_traza_ocr(directorio_relectura, identificador)
+    nueva = ruta_traza_ocr(directorio_relectura, identificador_nuevo or identificador)
     if traza.is_file():
         copia = traza.with_name(f"{traza.stem}--anterior-{(sha_anterior or 'desconocido')[:16]}{traza.suffix}")
         if not copia.exists():
             copia.write_bytes(traza.read_bytes())
-    if nueva.is_file():
+    if nueva.is_file() and conservar_origen:
+        # Foto con otro nombre: su traza sigue indexada por su propio nombre
+        # (trazabilidad de esa evidencia) y además pasa a ser la del documento.
+        traza.parent.mkdir(parents=True, exist_ok=True)
+        traza.write_bytes(nueva.read_bytes())
+    elif nueva.is_file():
         traza.parent.mkdir(parents=True, exist_ok=True)
         os.replace(nueva, traza)
         for carpeta in (nueva.parent, nueva.parent.parent):
@@ -6728,6 +6809,47 @@ def procesar_carpeta(
             }
         en_investigacion_relectura = frozenset(archivos_en_investigacion(raiz_atlas_relectura))
 
+    # P0 16/12/2026 -- identidad documental vs evidencia fotográfica: una foto
+    # NUEVA (otro nombre) de una guía ya registrada nunca crea otra fila; se
+    # evalúa como relectura del documento canónico. Una foto ya evaluada
+    # (mismos bytes) no vuelve a pasar por OCR.
+    resumen["fotos_identicas"] = []
+    resumen["evidencias_sin_identidad"] = []
+    # Documentos enviados a Revisión por contradicción entre fotos: entran a
+    # la reconciliación focal del llamador, nunca a la IA operacional (la
+    # decide una persona).
+    resumen["archivos_con_contradiccion"] = []
+    archivos_por_guia_vigente: dict[str, list[str]] = {}
+    for _archivo_vigente, _fila_vigente in filas_vigentes_por_archivo.items():
+        _guia_vigente = str(_fila_vigente.get("numero_guia", "")).strip()
+        if _guia_vigente not in _AUSENTES_RELECTURA:
+            archivos_por_guia_vigente.setdefault(_guia_vigente, []).append(_archivo_vigente)
+    _huellas_cache: list[dict[str, str]] = []
+
+    def huella_ya_evaluada(sha: str) -> str:
+        if not _huellas_cache:
+            from atlas_core.reproceso_evidencia import huellas_evidencia_conocidas
+            _huellas_cache.append(huellas_evidencia_conocidas(
+                raiz_atlas_relectura, version_reglas=RELECTURA_REGLAS_VERSION, excluir_lote=raiz.name,
+            ))
+        return _huellas_cache[0].get(sha, "")
+
+    def documento_para_nueva_evidencia(fila_nueva: Mapping[str, str], identificador: str) -> tuple[str, str]:
+        """(archivo canónico, "") si la foto es evidencia de UNA guía ya
+        registrada; ("", motivo) si lo es pero no puede asignarse sin
+        ambigüedad (nunca se crea fila); ("", "") si es un documento nuevo.
+        La guía leída manda; el nombre ``<guía>.jpg`` elegido en Desktop es
+        un indicio que nunca contradice lo leído."""
+        guia = str(fila_nueva.get("numero_guia", "")).strip()
+        por_lectura = archivos_por_guia_vigente.get(guia, []) if guia not in _AUSENTES_RELECTURA else []
+        nombre = Path(identificador.split("::")[0]).stem
+        por_nombre = archivos_por_guia_vigente.get(nombre, []) if re.fullmatch(r"\d{3,12}", nombre) else []
+        if len(por_lectura) > 1 or (not por_lectura and len(por_nombre) > 1):
+            return "", "GUIA_REGISTRADA_EN_VARIAS_FILAS"
+        if por_lectura and por_nombre and por_lectura != por_nombre:
+            return "", "GUIA_LEIDA_DISTINTA_DEL_NOMBRE"
+        return (por_lectura or por_nombre or [""])[0], ""
+
     def detectar_relectura(ruta: Path, identificador: str) -> dict[str, object] | None:
         """Foto con el `archivo` de un documento ya ingresado y OTRO
         contenido -> candidata a relectura. Mismo contenido que la vigente,
@@ -6753,9 +6875,11 @@ def procesar_carpeta(
         fila_nueva: Mapping[str, str], cambios: Mapping[str, list[str]] | None = None,
         conservados: Mapping[str, str] | None = None,
         confianzas_transporte: tuple[float | None, float | None] = (None, None),
+        contradicciones: Mapping[str, list[str]] | None = None,
     ) -> None:
         resultado = RELECTURA_RECHAZADA if motivo else RELECTURA_PROMOVIDA
         detalle = {
+            **({"contradicciones": dict(contradicciones)} if contradicciones else {}),
             "numero_guia": str(fila_nueva.get("numero_guia", "")),
             "numero_transporte": str(fila_nueva.get("numero_transporte", "")),
             "cambios": dict(cambios or {}),
@@ -6767,12 +6891,19 @@ def procesar_carpeta(
         registrar_relectura(
             raiz_atlas_relectura, archivo=identificador, lote=raiz.name, sha256=str(relectura["sha256"]),
             resultado=resultado, motivo=motivo, anterior=relectura["anterior"], detalle=detalle,
+            evidencia=relectura.get("evidencia"),
         )
-        resumen["relecturas"].append({"archivo": identificador, "resultado": resultado, "motivo": motivo, **detalle})
+        resumen["relecturas"].append({"archivo": identificador, "resultado": resultado, "motivo": motivo, **detalle,
+                                      **({"evidencia_foto": dict(relectura["evidencia"])} if relectura.get("evidencia") else {})})
+        if contradicciones:
+            print(f"    CONTRADICCIÓN ENTRE FOTOS ({', '.join(sorted(contradicciones))}): el documento pasa a Revisión.")
         if motivo:
             print(f"    RELECTURA RECHAZADA ({motivo}): se conserva la extracción vigente.")
         else:
             print(f"    RELECTURA PROMOVIDA: {len(detalle['cambios'])} campo(s) actualizados desde la nueva evidencia.")
+
+    from atlas_core.reproceso_evidencia import leer_aplicaciones, marcar_contradicciones
+    aplicaciones_ledger = leer_aplicaciones(ruta_csv) if raiz_atlas_relectura is not None else []
 
     lector_compartido = lector_ocr
     proveedor_compartido = proveedor
@@ -6870,6 +7001,73 @@ def procesar_carpeta(
             **argumentos_archivo,
         )
 
+    def _procesar_evidencia_de_documento_registrado(
+        *, identificador: str, ruta: Path, fila: dict[str, str], canonico: str, sha: str,
+    ) -> None:
+        """Foto con otro nombre de una guía ya registrada (Desktop sobre un
+        documento nacido en Desktop o en Mobile): misma política que la
+        relectura con el mismo nombre, sobre la fila canónica, nunca una fila
+        nueva. La foto queda en su lote y en el registro de relecturas."""
+        from atlas_core.reproceso_evidencia import ruta_relativa_evidencia
+        from atlas_core.trazabilidad_ocr import ruta_traza_ocr
+        vigente = filas_vigentes_por_archivo[canonico]
+        anterior = resolver_ruta_evidencia(raiz_atlas_relectura, canonico, excluir_lote=raiz)
+        relectura_x = {
+            "sha256": sha,
+            "anterior": {"lote": anterior.ruta.parent.name if anterior.ruta is not None else "",
+                         "sha256": sha256_binario(anterior.ruta.read_bytes()) if anterior.ruta is not None else ""},
+            "evidencia": {"nombre": identificador, "lote": raiz.name,
+                          "ruta_relativa": ruta_relativa_evidencia(raiz_atlas_relectura, ruta)},
+        }
+        if canonico in en_investigacion_relectura:
+            cerrar_relectura(canonico, relectura_x, motivo="DOCUMENTO_EN_INVESTIGACION", fila_nueva=vigente)
+            resumen["omitidos"] += 1
+            return
+        confianzas = (
+            _confianza_ocr_de_valor(ruta_traza_ocr(directorio_trazas_ocr, canonico),
+                                    str(vigente.get("numero_transporte", "")).strip()),
+            _confianza_ocr_de_valor(ruta_traza_ocr(directorio_trazas_ocr, identificador),
+                                    str(fila.get("numero_transporte", "")).strip()),
+        )
+        motivo, contradicciones, conservar = evaluar_nueva_evidencia(
+            vigente, fila, identidades_existentes=identidades_existentes, aplicaciones=aplicaciones_ledger,
+            confianzas_transporte=confianzas, exigir_mejora=True,
+        )
+        cambios: dict[str, list[str]] = {}
+        conservados: dict[str, str] = {}
+        if not motivo:
+            cambios = _promover_relectura(ruta_csv, archivo=canonico, fila_nueva=fila, conservados=conservados,
+                                          conservar_vigentes=conservar)
+            _instalar_traza_relectura(directorio_trazas_ocr, directorio_trazas_ocr, canonico,
+                                      sha_anterior=str(relectura_x["anterior"]["sha256"]),
+                                      identificador_nuevo=identificador, conservar_origen=True)
+            if carpeta_catalogos is not None:
+                # Las tarjetas del documento se recalculan desde su fila
+                # promovida (las de la extracción reemplazada se descartan al
+                # publicar, `descartar_decisiones_de_relecturas_promovidas`).
+                from atlas_core.decisiones_pendientes import detectar_decisiones_documento
+                promovida = next((f for f in _leer_filas_csv(ruta_csv) if f.get("archivo") == canonico), None)
+                if promovida is not None:
+                    decisiones_pendientes.extend(detectar_decisiones_documento(
+                        archivo=canonico, datos=_datos_sinteticos_desde_fila(promovida),
+                        carpeta_catalogos=Path(carpeta_catalogos),
+                    ))
+            resumen["procesados"] += 1
+            archivos_procesados_ahora.add(canonico)
+        else:
+            if contradicciones:
+                marcar_contradicciones(ruta_csv, archivo=canonico, campos=contradicciones)
+                resumen["archivos_con_contradiccion"].append(canonico)
+            # Contrato previo: una foto de un documento ya registrado que no
+            # se aprovecha cuenta como reingesta omitida (nunca fila nueva).
+            resumen["reingestas_omitidas"] += 1
+        cerrar_relectura(canonico, relectura_x, motivo=motivo, fila_nueva=fila, cambios=cambios,
+                         conservados=conservados, confianzas_transporte=confianzas, contradicciones=contradicciones)
+        if not motivo or contradicciones:
+            actualizada = next((f for f in _leer_filas_csv(ruta_csv) if f.get("archivo") == canonico), None)
+            if actualizada is not None:
+                filas_vigentes_por_archivo[canonico] = actualizada
+
     try:
         for indice, (ruta, identificador) in enumerate(entradas_ocr, start=1):
             print(f"[{indice}/{len(entradas_ocr)}] {identificador}")
@@ -6885,6 +7083,20 @@ def procesar_carpeta(
                         fila_nueva=filas_vigentes_por_archivo[identificador],
                     )
                     resumen["omitidos"] += 1
+                    continue
+            sha_entrada = ""
+            if (
+                relectura is None and raiz_atlas_relectura is not None and identificador not in paginas_pdf
+                and identificador not in errores_entrada and separar_identificador_pagina_pdf(identificador)[1] is None
+                and ruta.is_file()
+            ):
+                sha_entrada = sha256_binario(ruta.read_bytes())
+                canonico_identico = huella_ya_evaluada(sha_entrada)
+                if canonico_identico:
+                    resumen["omitidos"] += 1
+                    resumen["fotos_identicas"].append(
+                        {"archivo": identificador, "archivo_canonico": canonico_identico, "sha256": sha_entrada})
+                    print(f"    FOTO IDÉNTICA a la evidencia ya evaluada de {canonico_identico}: no se reprocesa.")
                     continue
 
             inicio_intento = time.perf_counter()
@@ -6928,9 +7140,9 @@ def procesar_carpeta(
                         _confianza_ocr_de_valor(ruta_traza_ocr(directorio_traza_documento, identificador),
                                                 str(fila.get("numero_transporte", "")).strip()),
                     )
-                    motivo_rechazo = _evaluar_relectura(
+                    motivo_rechazo, contradicciones, conservar = evaluar_nueva_evidencia(
                         vigente_relectura, fila,
-                        identidades_existentes=identidades_existentes,
+                        identidades_existentes=identidades_existentes, aplicaciones=aplicaciones_ledger,
                         confianzas_transporte=confianzas_transporte,
                     )
                     cambios_relectura: dict[str, list[str]] = {}
@@ -6938,16 +7150,22 @@ def procesar_carpeta(
                     if not motivo_rechazo:
                         cambios_relectura = _promover_relectura(
                             ruta_csv, archivo=identificador, fila_nueva=fila, conservados=conservados_relectura,
+                            conservar_vigentes=conservar,
                         )
                         _instalar_traza_relectura(
                             directorio_trazas_ocr, directorio_traza_documento, identificador,
                             sha_anterior=str(relectura["anterior"]["sha256"]),
                         )
+                    elif contradicciones:
+                        marcar_contradicciones(ruta_csv, archivo=identificador, campos=contradicciones)
                     cerrar_relectura(
                         identificador, relectura, motivo=motivo_rechazo, fila_nueva=fila, cambios=cambios_relectura,
                         conservados=conservados_relectura, confianzas_transporte=confianzas_transporte,
+                        contradicciones=contradicciones,
                     )
                     if motivo_rechazo:
+                        if contradicciones:
+                            resumen["archivos_con_contradiccion"].append(identificador)
                         resumen["omitidos"] += 1
                         continue
                     decisiones_pendientes.extend(decisiones_documento)
@@ -6956,6 +7174,23 @@ def procesar_carpeta(
                     resumen[{
                         "BARRAS": "barras", "ROLLOS": "rollos", "MIXTO": "mixtos",
                     }.get(fila["tipo_carga"], "no_determinados")] += 1
+                    continue
+                canonico, motivo_identidad = (
+                    documento_para_nueva_evidencia(fila, identificador)
+                    if sha_entrada else ("", "")
+                )
+                if motivo_identidad:
+                    resumen["omitidos"] += 1
+                    resumen["evidencias_sin_identidad"].append({
+                        "archivo": identificador, "motivo": motivo_identidad, "sha256": sha_entrada,
+                        "numero_guia": str(fila.get("numero_guia", "")),
+                    })
+                    print(f"    FOTO NO ASIGNADA ({motivo_identidad}): se conserva en el lote, sin fila nueva.")
+                    continue
+                if canonico:
+                    _procesar_evidencia_de_documento_registrado(
+                        identificador=identificador, ruta=ruta, fila=fila, canonico=canonico, sha=sha_entrada,
+                    )
                     continue
                 clasificacion_reingesta = clasificar_reingesta_documental(
                     numero_guia=fila.get("numero_guia", ""),

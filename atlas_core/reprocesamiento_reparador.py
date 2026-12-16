@@ -1116,6 +1116,17 @@ _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO: dict[str, tuple[str, ...]] = {
         MotivoRevisionDocumento.MATERIAL_POSIBLEMENTE_CONTAMINADO.value,
     ),
 }
+# P0 16/12/2026: corregir un campo por esta vía (B1, decisión humana) también
+# cierra la contradicción entre fotografías de ese campo.
+def _agregar_motivos_contradiccion() -> None:
+    from atlas_core.reproceso_evidencia import _PREFIJO_CAMPO, motivo_contradiccion
+    for campo in _PREFIJO_CAMPO:
+        if campo in _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO:
+            _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO[campo] = (
+                *_MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO[campo], motivo_contradiccion(campo))
+
+
+_agregar_motivos_contradiccion()
 
 
 def tipo_carga_tras_material(tipo_actual: object, material_anterior: object, material_nuevo: object, *,

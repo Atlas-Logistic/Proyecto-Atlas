@@ -317,12 +317,30 @@ def ingresar(raiz, archivos, comprobar):
     existentes = []
     if dataset.is_file():
         with dataset.open(encoding='utf-8-sig',newline='') as f: vigentes=list(csv.DictReader(f,delimiter=';'))
-        numeros={r.get('numero_guia','').strip():r for r in vigentes}
+        # P0 16/12/2026 (caso 493749): el nombre <guía>.jpg ya no basta para
+        # omitir una foto -- sólo se omite si sus BYTES ya fueron evaluados
+        # para un documento registrado. Una foto distinta de una guía ya
+        # registrada se procesa como nueva evidencia de ese documento
+        # (relectura en procesamiento_masivo), nunca como una guía nueva.
+        from atlas_core.procesamiento_masivo import RELECTURA_REGLAS_VERSION
+        from atlas_core.reproceso_evidencia import huellas_evidencia_conocidas
+        huellas = huellas_evidencia_conocidas(raiz, version_reglas=RELECTURA_REGLAS_VERSION)
+        por_archivo = {r.get('archivo','').strip(): r for r in vigentes}
+        por_guia = {}
+        for r in vigentes: por_guia.setdefault(r.get('numero_guia','').strip(), []).append(r)
         nuevos=[]
         for p in originales:
-            if re.fullmatch(r'\d{3,12}',p.stem) and p.stem in numeros:
-                r=numeros[p.stem]
-                existentes.append({'archivo':p.name,'numero_guia':p.stem,'numero_transporte':r.get('numero_transporte',''),'encontrado':True,'ya_existia':True})
+            sha = hashlib.sha256(p.read_bytes()).hexdigest()
+            canonico = huellas.get(sha, '')
+            if not canonico and re.fullmatch(r'\d{3,12}',p.stem) and len(por_guia.get(p.stem, [])) == 1:
+                from atlas_core.evidencia_documental import resolver_ruta_evidencia
+                vigente = resolver_ruta_evidencia(raiz, por_guia[p.stem][0].get('archivo',''))
+                if vigente.ruta is not None and hashlib.sha256(vigente.ruta.read_bytes()).hexdigest() == sha:
+                    canonico = por_guia[p.stem][0].get('archivo','')
+            r = por_archivo.get(canonico)
+            if r is not None:
+                existentes.append({'archivo':p.name,'numero_guia':r.get('numero_guia','').strip(),'numero_transporte':r.get('numero_transporte',''),
+                                   'encontrado':True,'ya_existia':True,'foto_identica':True,'archivo_canonico':canonico})
             else: nuevos.append(p)
         originales=nuevos
     if not originales:
@@ -369,7 +387,25 @@ def ingresar(raiz, archivos, comprobar):
         filas = list(csv.DictReader(f,delimiter=';'))
     errores = [f.get('error','Error de procesamiento') for f in filas if any(f.get('archivo','') == p.name or f.get('archivo','').startswith(p.name+'::') for p in originales) and f.get('estado_procesamiento') == 'ERROR']
     if errores: raise RuntimeError('Guía guardada para revisión técnica, sin éxito de procesamiento: '+'; '.join(errores))
-    return {'ok':True,'cantidad':len(originales),'resumen':resumen+existentes,'existentes':existentes,'carpetaReportes':str(vigente),'lote':marca}
+    return {'ok':True,'cantidad':len(originales),'resumen':resumen+existentes,'existentes':existentes,'carpetaReportes':str(vigente),'lote':marca,
+            'reprocesos':_reprocesos_del_lote(raiz, marca)}
+
+
+def _reprocesos_del_lote(raiz, marca):
+    """Fotos de este lote evaluadas como nueva evidencia de una guía ya
+    registrada (relecturas): resultado, campos corregidos y contradicciones
+    enviadas a Revisión. Sólo lee el registro de relecturas."""
+    from atlas_core.evidencia_documental import leer_registro_relecturas
+    salida = []
+    for archivo, documento in leer_registro_relecturas(raiz)['documentos'].items():
+        for entrada in documento.get('historial') or []:
+            if entrada.get('lote') != marca: continue
+            salida.append({'archivo': str((entrada.get('evidencia_foto') or {}).get('nombre') or archivo),
+                           'documento': archivo, 'numero_guia': entrada.get('numero_guia',''),
+                           'resultado': entrada.get('resultado'), 'motivo': entrada.get('motivo',''),
+                           'campos_corregidos': sorted((entrada.get('cambios') or {}).keys()),
+                           'contradicciones': entrada.get('contradicciones') or {}})
+    return salida
 
 def _vista_previa(solicitud):
     """P0 07/12: vista previa B1 SIN turno ni lease (vista_previa_b1). Sólo

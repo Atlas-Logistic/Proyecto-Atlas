@@ -34,7 +34,7 @@ def _recibir(repo: RepositorioEnviosMobile, *, lote_id: str = "") -> str:
     }
     if lote_id:
         metadata["lote_id"] = lote_id
-    repo.recibir(envio_id=envio_id, imagen=b"foto", mime="image/jpeg", metadata=metadata)
+    repo.recibir(envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg", metadata=metadata)
     return envio_id
 
 

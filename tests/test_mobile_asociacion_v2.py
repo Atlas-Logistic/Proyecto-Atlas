@@ -56,7 +56,7 @@ def _recibir(tmp_path: Path, chofer_id: str = "c1") -> tuple[RepositorioEnviosMo
     repo = RepositorioEnviosMobile(tmp_path)
     envio_id = str(uuid.uuid4())
     repo.recibir(
-        envio_id=envio_id, imagen=b"foto", mime="image/jpeg",
+        envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg",
         metadata={"chofer_id": chofer_id, "tipo_novedad": "", "guia_firmada_correo": False, "planta_origen_informada": "AZA_COLINA"},
     )
     return repo, envio_id
@@ -404,7 +404,7 @@ def test_revalidar_no_toca_envios_todavia_sin_procesar() -> None:
         repo = RepositorioEnviosMobile(Path(tmp))
         envio_id = str(uuid.uuid4())
         repo.recibir(
-            envio_id=envio_id, imagen=b"foto", mime="image/jpeg",
+            envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg",
             metadata={"tipo_novedad": "", "guia_firmada_correo": False, "planta_origen_informada": "AZA_COLINA"},
         )
         dataset = Path(tmp) / "operacion/actual/analisis_completo_guias.csv"

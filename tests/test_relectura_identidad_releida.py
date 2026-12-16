@@ -119,7 +119,7 @@ def test_captura_mejor_corrige_identidad_completa_campos_y_no_duplica(atlas):
     viajes, _ = agrupar_viajes(filas)
     assert len(viajes) == len(viajes_antes)
     ultima = _registro(raiz)["historial"][-1]
-    assert ultima["resultado"] == "PROMOVIDA" and ultima["reglas"] == 2
+    assert ultima["resultado"] == "PROMOVIDA" and ultima["reglas"] == 3  # P0 16-12: reglas v3
     assert ultima["conservados_de_evidencia_anterior"] == {"peso_kg": "24471"}
     assert ultima["confianza_transporte"] == {"anterior": 0.903, "nueva": 0.9996}
     assert ultima["cambios"]["numero_transporte"] == [MALO, BUENO]
@@ -139,7 +139,19 @@ def test_conflicto_o_evidencia_peor_mantiene_la_extraccion_y_su_revision(atlas, 
     raiz, dataset = atlas
     antes = _leer(dataset)
     _arrastrar(raiz, "20261001_150314", contenido)
-    assert _leer(dataset) == antes  # nada cambia: sigue en Revisión con su extracción
+    despues = _leer(dataset)
+    if motivo == "IDENTIDAD_DISTINTA":
+        # P0 16-12: dos transportes confiables distintos para la misma guía
+        # son una contradicción no resoluble -> Revisión con motivo propio; la
+        # extracción vigente no cambia.
+        assert "TRANSPORTE_EVIDENCIA_CONTRADICTORIA" in despues[1]["motivos_revision_documento"]
+        assert despues[1]["indicador_revision"] == "REVISAR"
+        assert despues[1]["estado_documental"] == "REQUIERE_REVISION"
+        for fila in (despues[1], antes[1]):
+            for columna in ("motivos_revision_documento", "indicador_revision", "estado_documental",
+                            "estado_operacional"):
+                fila.pop(columna)
+    assert despues == antes  # la extracción vigente no cambia: sigue en Revisión
     ultima = _registro(raiz)["historial"][-1]
     assert ultima["resultado"] == "RECHAZADA" and ultima["motivo"].startswith(motivo)
 

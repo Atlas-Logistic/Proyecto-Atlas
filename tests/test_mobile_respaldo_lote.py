@@ -67,7 +67,7 @@ def _recibir(repo: RepositorioEnviosMobile, *, lote_id: str = "", chofer_id: str
     }
     if lote_id:
         metadata["lote_id"] = lote_id
-    repo.recibir(envio_id=envio_id, imagen=b"foto", mime="image/jpeg", metadata=metadata)
+    repo.recibir(envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg", metadata=metadata)
     return envio_id
 
 
@@ -305,9 +305,9 @@ def test_h_idempotencia_reintento_lote_y_revalidacion(tmp_path: Path) -> None:
         "chofer_id": "c1", "tipo_novedad": "", "guia_firmada_correo": False,
         "planta_origen_informada": "AZA_COLINA", "lote_id": lote,
     }
-    registro_1, nuevo_1 = repo.recibir(envio_id=envio_id, imagen=b"foto", mime="image/jpeg", metadata=metadata)
+    registro_1, nuevo_1 = repo.recibir(envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg", metadata=metadata)
     # Reintento de red: MISMO envio_id -- nunca crea un segundo documento.
-    registro_2, nuevo_2 = repo.recibir(envio_id=envio_id, imagen=b"foto", mime="image/jpeg", metadata=metadata)
+    registro_2, nuevo_2 = repo.recibir(envio_id=envio_id, imagen=f"foto-{envio_id}".encode(), mime="image/jpeg", metadata=metadata)
     assert nuevo_1 is True
     assert nuevo_2 is False
     assert registro_1["envio_id"] == registro_2["envio_id"]

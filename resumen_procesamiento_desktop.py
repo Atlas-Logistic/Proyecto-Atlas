@@ -129,7 +129,17 @@ def comando_resumen(argumentos: argparse.Namespace) -> None:
         return {
             "resultado": entrada.get("resultado"), "motivo": entrada.get("motivo", ""),
             "campos_cambiados": sorted((entrada.get("cambios") or {}).keys()),
+            **({"contradicciones": entrada["contradicciones"]} if entrada.get("contradicciones") else {}),
         }
+
+    def relectura_por_nombre(nombre: str) -> tuple[str, dict[str, object]] | None:
+        """P0 16/12/2026: foto de este lote con OTRO nombre evaluada como
+        nueva evidencia de una guía ya registrada (sin fila propia)."""
+        for documento, datos in relecturas.items():
+            for entrada in reversed((datos or {}).get("historial") or []):
+                if entrada.get("lote") == lote and (entrada.get("evidencia_foto") or {}).get("nombre") == nombre:
+                    return documento, relectura_de(documento) or {}
+        return None
 
     def viaje_de(archivo: str) -> dict[str, str] | None:
         return next(
@@ -181,6 +191,13 @@ def comando_resumen(argumentos: argparse.Namespace) -> None:
                 if relectura is not None:
                     resultado["relectura"] = relectura
                 resultados.append(resultado)
+            continue
+        por_nombre = relectura_por_nombre(nombre)
+        if por_nombre is not None and por_nombre[0] in por_archivo:
+            documento, relectura = por_nombre
+            resultado = resultado_fila(documento, por_archivo[documento])
+            resultado.update(archivo=nombre, evidencia_de=documento, relectura=relectura)
+            resultados.append(resultado)
             continue
         asociadas = [
             e for e in evidencias_adicionales

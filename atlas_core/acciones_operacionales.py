@@ -1999,6 +1999,25 @@ def _plan_documento_campo(ctx: _Contexto, p: dict) -> Plan:
             advertencia_rut = (f"DISCREPANCIA: el RUT indicado no coincide con el catálogo de {tipo} "
                                 f"({coincidencias[0]['rut']}). Se corrige solo el documento; el catálogo no cambia.")
     actual = str(fila.get(campo, "")).strip()
+    from atlas_core.reproceso_evidencia import tiene_contradiccion
+    if actual == valor and tiene_contradiccion(fila, campo):
+        # P0 16/12/2026: dos fotos de la guía dan valores confiables
+        # distintos; la persona confirma el vigente. Nada cambia en el
+        # documento salvo el motivo de contradicción, y la confirmación queda
+        # en el ledger (una foto posterior nunca la revierte).
+        return Plan(
+            entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": fila.get("numero_guia", ""),
+                     "numero_transporte": fila.get("numero_transporte", ""), "campo": campo},
+            valor_actual={campo: actual}, valor_propuesto={campo: valor}, estado_base={"fila": fila},
+            afectados={"guias": [fila.get("numero_guia", "")], "numero_transporte": fila.get("numero_transporte", "")},
+            consecuencias=["Se confirma el valor vigente frente a la otra fotografía que lo contradecía; "
+                           "el valor no cambia.",
+                           "El valor queda protegido en el ledger: un reproceso/OCR no lo revierte."],
+            revalidaciones=["MANTENIMIENTO_FOCAL_GUIA", "REGENERAR_REPORTE_VIAJES"],
+            archivos=("dataset", "ledger_decisiones"),
+            datos={"archivo": archivo, "guia": str(fila.get("numero_guia", "")),
+                   "transporte": str(fila.get("numero_transporte", "")), "confirmar_contradiccion": True},
+        )
     if actual == valor:
         sin_cambios = True
         if campo == "fecha":
@@ -2309,9 +2328,61 @@ def _plan_documento_transporte(ctx: _Contexto, p: dict, fila: dict[str, str], *,
     )
 
 
+def _retirar_contradicciones(ctx: _Contexto, archivo: str, campos: Iterable[str]) -> list[str]:
+    from atlas_core.reproceso_evidencia import retirar_contradiccion
+    from atlas_core.revalidacion_documental import _escribir_filas_completas, _leer_filas
+    dataset = ctx.actual / "analisis_completo_guias.csv"
+    with bloqueo_sesion(ctx.actual, "revalidacion_dataset"):
+        filas = _leer_filas(dataset)
+        propias = [f for f in filas if str(f.get("archivo", "")) == archivo]
+        retirados = [c for c in campos if len(propias) == 1 and retirar_contradiccion(propias[0], c)]
+        if retirados:
+            _escribir_filas_completas(dataset, filas)
+    return retirados
+
+
+def _confirmar_valores_ante_contradiccion(
+    ctx: _Contexto, p: dict, plan: Plan, actor: str, valores: Mapping[str, str], *, accion: str,
+) -> None:
+    """P0 16/12/2026: una persona confirma los valores VIGENTES de campos que
+    otra fotografía contradecía. Retira sólo esos motivos de contradicción
+    (valores intactos, verificados bajo el lock del dataset) y deja la
+    confirmación humana en el ledger, que ninguna foto posterior revierte."""
+    from atlas_core.reproceso_evidencia import retirar_contradiccion
+    from atlas_core.revalidacion_documental import _escribir_filas_completas, _leer_filas
+    archivo = str(plan.datos["archivo"])
+    dataset = ctx.actual / "analisis_completo_guias.csv"
+    with bloqueo_sesion(ctx.actual, "revalidacion_dataset"):
+        filas = _leer_filas(dataset)
+        propias = [f for f in filas if str(f.get("archivo", "")) == archivo]
+        if len(propias) != 1 or any(str(propias[0].get(c, "")).strip() != v for c, v in valores.items()):
+            raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el documento cambió desde la vista previa")
+        retirados = [c for c in valores if retirar_contradiccion(propias[0], c)]
+        if retirados:
+            _escribir_filas_completas(dataset, filas)
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        for campo, valor in valores.items():
+            ledger.setdefault("aplicaciones", []).append({
+                "decision_id": f"ACCION_OPERACIONAL:{ctx.token}" + (f":{campo}" if len(valores) > 1 else ""),
+                "tipo": TIPO_LEDGER_CORRECCION, "accion": accion, "actor": actor,
+                "confirmado_por": ctx.confirmado_por, "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+                "documento": {"archivo": archivo, "numero_guia": plan.datos["guia"],
+                              "numero_transporte": plan.datos["transporte"]},
+                "campo": campo, "valor_documental": valor, "valor_corregido": valor,
+                "motivo": "CONFIRMA_VALOR_ANTE_EVIDENCIA_CONTRADICTORIA",
+                "referencia": str(p.get("referencia", "")),
+            })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+
+
 def _aplicar_documento_campo(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
     from atlas_core.reprocesamiento_reparador import CAMPOS_DOCUMENTALES_CONTROLADOS, reparar_documento_focal_con_valores_conocidos
     campo, valor, archivo = str(p["campo"]).lower(), str(p["valor"]), str(plan.datos["archivo"])
+    if plan.datos.get("confirmar_contradiccion"):
+        _confirmar_valores_ante_contradiccion(ctx, p, plan, actor, {campo: valor}, accion="CORREGIR_CAMPO")
+        return {"despues": {campo: valor}, "reconciliar": True,
+                "guias_revalidar": [plan.datos["guia"]], "regenerar_reporte": True}
     if plan.datos.get("confirmar_fecha_existente"):
         with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
             ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
@@ -2457,12 +2528,17 @@ def _plan_documento_corregir_chofer(ctx: _Contexto, p: dict) -> Plan:
                      if str(otra.get("numero_transporte", "")).strip() == transporte} - {""})
     actual = {campo: str(fila.get(campo, "")).strip() for campo in ("chofer", "rut_chofer")}
     propuesto = {"chofer": nombre, "rut_chofer": rut}
+    # P0 16/12/2026: confirmar la identidad vigente cierra la contradicción
+    # entre fotografías del chofer (no cambia ningún valor).
+    from atlas_core.reproceso_evidencia import tiene_contradiccion
+    confirmar_contradiccion = actual == propuesto and any(
+        tiene_contradiccion(fila, campo) for campo in ("chofer", "rut_chofer"))
     return Plan(
         entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia,
                  "numero_transporte": transporte, "campo": "IDENTIDAD_CHOFER"},
         valor_actual=actual, valor_propuesto=propuesto,
         estado_base={"fila": fila, "chofer_id": clave, "chofer": ctx.choferes()[clave]},
-        sin_cambios=actual == propuesto,
+        sin_cambios=actual == propuesto and not confirmar_contradiccion,
         afectados={"guias": viaje, "guia_corregida": guia, "numero_transporte": transporte},
         consecuencias=[
             "La identidad se toma exclusivamente del catálogo activo y coincide por nombre y RUT.",
@@ -2473,7 +2549,7 @@ def _plan_documento_corregir_chofer(ctx: _Contexto, p: dict) -> Plan:
         revalidaciones=["MANTENIMIENTO_FOCAL_GUIAS_DEL_VIAJE"],
         archivos=("dataset", "ledger_decisiones"),
         datos={"archivo": archivo, "guia": guia, "transporte": transporte, "guias_viaje": viaje,
-               "chofer_id": clave},
+               "chofer_id": clave, "confirmar_contradiccion": confirmar_contradiccion},
     )
 
 
@@ -2481,6 +2557,9 @@ def _aplicar_documento_corregir_chofer(ctx: _Contexto, p: dict, plan: Plan, acto
     from atlas_core.reprocesamiento_reparador import reparar_documento_focal_con_valores_conocidos
 
     valores = {"chofer": str(plan.valor_propuesto["chofer"]), "rut_chofer": str(plan.valor_propuesto["rut_chofer"])}
+    if plan.datos.get("confirmar_contradiccion"):
+        _confirmar_valores_ante_contradiccion(ctx, p, plan, actor, valores, accion="CORREGIR_IDENTIDAD_CHOFER")
+        return {"despues": valores, "guias_revalidar": list(plan.datos["guias_viaje"]), "regenerar_reporte": True}
     resultado = reparar_documento_focal_con_valores_conocidos(
         raiz_atlas=ctx.raiz, archivo=str(plan.datos["archivo"]), valores=valores, dry_run=False,
         reconciliar=False, tipos_ledger_superables=frozenset({TIPO_LEDGER_CORRECCION}),
@@ -2507,6 +2586,9 @@ def _aplicar_documento_corregir_chofer(ctx: _Contexto, p: dict, plan: Plan, acto
                 "valor_corregido": cambios[campo]["despues"], "referencia": str(p.get("referencia", "")),
             })
         escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    # P0 16/12/2026: la identidad confirmada (nombre + RUT) cierra la
+    # contradicción entre fotografías de ambos campos, cambien o no.
+    _retirar_contradicciones(ctx, str(plan.datos["archivo"]), ("chofer", "rut_chofer"))
     # P0 04/12/2026 (transporte 0000373363): sin regenerar el reporte, el viaje
     # que lee Desktop seguía con el RUT y los motivos anteriores
     # (CONFLICTO_RUT_CHOFER, documento en revisión) aunque el dataset ya tenía

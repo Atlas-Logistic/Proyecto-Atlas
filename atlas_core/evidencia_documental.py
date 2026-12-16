@@ -118,21 +118,31 @@ def registrar_relectura(
     motivo: str = "", anterior: Mapping[str, str] | None = None,
     detalle: Mapping[str, object] | None = None,
     reloj=lambda: datetime.now(timezone.utc),
+    evidencia: Mapping[str, str] | None = None,
 ) -> dict:
     """Anexa una relectura al historial de `archivo`. Sólo `resultado ==
-    RELECTURA_PROMOVIDA` cambia la evidencia vigente; nunca borra nada."""
+    RELECTURA_PROMOVIDA` cambia la evidencia vigente; nunca borra nada.
+
+    `evidencia` (P0 16/12/2026): dónde quedó la foto evaluada cuando no es
+    ``entradas/<lote>/<archivo>`` -- una foto con otro nombre o un envío
+    Mobile: ``{"ruta_relativa": "operacion/...", "nombre": ...}``. Se anota
+    en la entrada y, si se promueve, en la evidencia vigente."""
     raiz = Path(raiz_atlas)
     instante = reloj().astimezone(timezone.utc).isoformat()
+    evidencia = {k: str(v) for k, v in dict(evidencia or {}).items() if str(v or "")}
     with bloqueo_sesion(raiz / "operacion", "relecturas_documentales"):
         registro = leer_registro_relecturas(raiz)
         documento = registro["documentos"].setdefault(archivo, {"vigente": None, "historial": []})
         entrada = {
             "lote": lote, "sha256": sha256, "resultado": resultado, "motivo": motivo,
             "anterior": dict(anterior or {}), "registrado_en_utc": instante, **dict(detalle or {}),
+            **({"evidencia_foto": evidencia} if evidencia else {}),
         }
         documento.setdefault("historial", []).append(entrada)
         if resultado == RELECTURA_PROMOVIDA:
-            documento["vigente"] = {"lote": lote, "sha256": sha256, "desde_utc": instante}
+            documento["vigente"] = {"lote": lote, "sha256": sha256, "desde_utc": instante,
+                                    **({"ruta_relativa": evidencia["ruta_relativa"]}
+                                       if evidencia.get("ruta_relativa") else {})}
         escribir_json_atomico(ruta_registro_relecturas(raiz), registro)
     return entrada
 
@@ -157,6 +167,16 @@ def _evidencia_vigente_registrada(raiz: Path, archivo: str) -> Path | None:
     lote, sha = str(vigente.get("lote", "")), str(vigente.get("sha256", ""))
     if not lote or not sha:
         return None
+    relativa = str(vigente.get("ruta_relativa", "") or "")
+    if relativa:
+        # Foto promovida con otro nombre o desde Mobile (P0 16/12/2026):
+        # nunca fuera de <raiz>/operacion y siempre con la misma huella.
+        candidato = raiz / Path(*relativa.split("/"))
+        try:
+            candidato.resolve().relative_to((raiz / "operacion").resolve())
+        except ValueError:
+            return None
+        return candidato if candidato.is_file() and _sha256_archivo(candidato) == sha else None
     carpeta_lote = raiz / "operacion" / "entradas" / lote
     candidato = carpeta_lote / archivo
     try:
@@ -193,15 +213,22 @@ def resolver_ruta_evidencia(
     if pagina_pdf is not None:
         return _resolver_pagina_pdf(raiz, archivo, referencia_pdf, pagina_pdf)
 
+    lote_excluido = Path(excluir_lote).resolve() if excluir_lote is not None else None
     mobile = _prefijo_mobile(archivo)
     if mobile is not None:
+        # Documento nacido en Mobile cuya foto vigente promovió una relectura
+        # (Desktop u otro envío, P0 16/12/2026): esa foto es la evidencia.
+        vigente = _evidencia_vigente_registrada(raiz, archivo)
+        if vigente is not None and vigente.parent.resolve() != lote_excluido:
+            ubicacion = (UBICACION_ACTIVA_MOBILE if "mobile" in vigente.resolve().relative_to(raiz.resolve()).parts[:2]
+                         else UBICACION_ACTIVA_DESKTOP)
+            return RutaEvidencia(archivo, vigente, ubicacion)
         envio_id, foto = mobile
         ruta = raiz / "operacion" / "mobile" / "envios" / envio_id / foto
         if ruta.is_file():
             return RutaEvidencia(archivo, ruta, UBICACION_ACTIVA_MOBILE)
         return RutaEvidencia(archivo, None, UBICACION_NO_ENCONTRADA)
 
-    lote_excluido = Path(excluir_lote).resolve() if excluir_lote is not None else None
     vigente = _evidencia_vigente_registrada(raiz, archivo)
     if vigente is not None and vigente.parent.resolve() != lote_excluido:
         return RutaEvidencia(archivo, vigente, UBICACION_ACTIVA_DESKTOP)
