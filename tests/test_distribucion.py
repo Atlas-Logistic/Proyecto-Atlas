@@ -1,5 +1,6 @@
 ﻿import io
 import json
+import warnings
 from pathlib import Path
 from types import SimpleNamespace
 import zipfile
@@ -76,6 +77,48 @@ def test_bloquea(remoto, fallo):
     remoto.fijar()
     with pytest.raises((aa.ErrorActualizacion, KeyError)):
         remoto.verificar()
+
+
+def _zip_sintetico(remoto, nombres, extras=()):
+    with zipfile.ZipFile(io.BytesIO(remoto.drive["2"])) as original:
+        archivos = [(nombre, original.read(x["archivo"]))
+                    for nombre, x in zip(nombres, remoto.m["contenido"], strict=True)]
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for nombre, datos in [*archivos, *extras]:
+            # ZipInfo(nombre) convertiría las barras en Windows antes de escribir.
+            info = zipfile.ZipInfo()
+            info.filename = nombre
+            z.writestr(info, datos)
+    remoto.drive["2"] = buf.getvalue()
+    remoto.m["zip"].update(bytes=len(buf.getvalue()), sha256=aa._sha(buf.getvalue()))
+    remoto.fijar()
+
+
+@pytest.mark.parametrize("raiz, interior", [("\\", "\\"), ("/", "/"), ("\\", "/")])
+def test_rutas_recuperacion_drive_20261216(remoto, raiz, interior):
+    esperado = remoto.verificar()
+    # Destino con directorio explícito vacío y retornos POSIX sin modificar.
+    directorio = f"resources{raiz}app.asar.unpacked{interior}"
+    nombres = [f"resources{raiz}app.asar", f"{directorio}src{interior}consulta_python.py"]
+    _zip_sintetico(remoto, nombres, [(directorio, b"")])
+    assert remoto.verificar() == esperado
+
+
+@pytest.mark.parametrize("extras", [
+    [("/resources/", b"")], [("\\resources\\", b"")], [("C:\\resources\\", b"")],
+    [("\\\\host\\share\\", b"")], [("resources/../", b"")], [("resources\\..\\src/", b"")],
+    [("resources/./", b"")], [("resources//", b"")], [("resources/", b"datos")],
+    [("resources/app.asar/", b"")], [("resources/app.asar", b"otro")],
+    [(r"resources\app.asar", b"otro")], [("resources/", b""), ("resources\\", b"")],
+    [("resources/", b""), ("resources/", b"")],
+])
+def test_zip_rechaza_entradas_inseguras_o_duplicadas(remoto, extras):
+    with warnings.catch_warnings():
+        warnings.filterwarnings("ignore", "Duplicate name:", UserWarning)
+        _zip_sintetico(remoto, [x["archivo"] for x in remoto.m["contenido"]], extras)
+    with pytest.raises(aa.ErrorActualizacion, match="ZIP"):
+        d.paquete(remoto.m, remoto.ref["fecha"])
 
 
 def test_cierre_desde_otro_equipo_sin_origen(remoto, tmp_path, monkeypatch):

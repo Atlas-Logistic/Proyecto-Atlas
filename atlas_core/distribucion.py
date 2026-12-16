@@ -3,7 +3,7 @@ import hashlib
 import io
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tempfile
@@ -58,6 +58,26 @@ def codigo(repo, rama, sha):
     exigir(r.returncode == 0 and r.stdout.decode().split() == [sha, ref], "SHA remoto distinto: " + repo + "/" + rama)
 
 
+def _miembros_zip(zip_, rutas):
+    # Comparación exacta, sin resolver segmentos ni descartar barras repetidas.
+    directorios = {p.as_posix() for ruta in rutas for p in PurePosixPath(ruta).parents if p.parts}
+    vistos = set()
+    archivos = {}
+    for info in zip_.infolist():
+        # filename puede venir normalizado por el sistema o truncado en un NUL.
+        nombre = info.orig_filename.replace("\\", "/")
+        ruta = nombre.removesuffix("/")
+        exigir(ruta not in vistos, "ruta ZIP duplicada")
+        vistos.add(ruta)
+        if nombre.endswith("/"):
+            exigir(ruta in directorios and info.file_size == 0, "directorio ZIP inesperado")
+        else:
+            exigir(ruta in rutas, "archivo ZIP inesperado")
+            archivos[ruta] = info
+    exigir(archivos.keys() == rutas, "ZIP incompleto")
+    return archivos
+
+
 def paquete(ficha, fecha):
     codigo("Proyecto-Atlas", ficha["rama_motor"], ficha["commit_motor"])
     codigo("Atlas-Viajes-Desktop", ficha["rama_desktop"], ficha["commit_desktop"])
@@ -69,12 +89,12 @@ def paquete(ficha, fecha):
     rutas = {"resources/app.asar", "resources/app.asar.unpacked/src/consulta_python.py"}
     exigir(len(ficha["contenido"]) == 2 and {x["archivo"] for x in ficha["contenido"]} == rutas, "contenido incompleto")
     with zipfile.ZipFile(io.BytesIO(datos)) as zip_, tempfile.TemporaryDirectory() as tmp:
-        nombres = [p for p in zip_.namelist() if not p.endswith("/")]
-        exigir(len(nombres) == 2 and set(nombres) == rutas, "ZIP inesperado")
+        miembros = _miembros_zip(zip_, rutas)
         for x in ficha["contenido"]:
             nombre = x["archivo"]
-            exigir(zip_.getinfo(nombre).file_size <= 256 * 1024**2, "miembro demasiado grande")
-            contenido = zip_.read(nombre)
+            info = miembros[nombre]
+            exigir(info.file_size <= 256 * 1024**2, "miembro demasiado grande")
+            contenido = zip_.read(info)
             comprobar(contenido, x)
             ruta = Path(tmp) / nombre
             ruta.parent.mkdir(parents=True, exist_ok=True)
