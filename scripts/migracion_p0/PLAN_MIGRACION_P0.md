@@ -57,7 +57,7 @@ Ambos equipos se tratan igual. El orden importa solo para el protocolo 3.
    - Comprobar dos ciclos PULL con código 0 y abrir Atlas.
 3. **Migrar OFICINA** al encenderla, igual que CASA con `-Equipo OFICINA`. Mientras OFICINA siga en el Motor anterior, puede trabajar, porque el protocolo mínimo sigue en 2. Pero ese Motor no aplica las protecciones del P0 y su escritura va directa a G:.
 4. **Activar el protocolo 3**, solo con ambos equipos migrados: `protocolo_d1.ps1 -Nivel 3` (simulación) y luego `-Aplicar`. Se ejecuta desde el repositorio Cloud con wrangler y la D1 `atlas-mobile-recepcion-prueba`. Es el mismo mecanismo con que se activó el protocolo 2 el 29/10.
-5. **Publicar la primera versión** desde CASA, para que la actualización automática tenga referencia: `python actualizar_atlas.py --publicar --version <fecha> --rama fix/p0-integral-20261127 --commit <P0> --desktop-recursos "%LOCALAPPDATA%\Programs\Atlas Viajes\resources" --nivel-minimo 1 --raiz-atlas "G:\Mi unidad\Atlas"`.
+5. **Validar la distribución** según la [compuerta obligatoria](../../docs/DISTRIBUCION.md). Solo en una ventana autorizada, publicar desde CASA con la versión registrada y el manifiesto certificado en Drive. Verificar el cierre por separado. El ejemplo histórico sin certificado queda bloqueado.
 
 ## Reversión segura
 

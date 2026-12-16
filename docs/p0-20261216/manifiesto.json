@@ -1,0 +1,105 @@
+{
+  "release": "A9A0342E",
+  "fecha": "2026-12-15",
+  "desktop": "1.4.4",
+  "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+  "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+  "commit_kit_casa": "d768dcb8747c4965f1138b17b7b2daa6b0594416",
+  "zip": {
+    "archivo": "desktop-95d47b7-a9a0342e.zip",
+    "bytes": 8890842,
+    "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+  },
+  "contenido": [
+    {
+      "archivo": "resources/app.asar",
+      "bytes": 39660907,
+      "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+    },
+    {
+      "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+      "bytes": 3932,
+      "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+    }
+  ],
+  "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+  "version": "P0-20261216-A9A0342E",
+  "nivel_custodia_minimo": 1,
+  "rama_motor": "integracion/p0-ruta-20261215",
+  "rama_desktop": "integracion/p0-ruta-20261215",
+  "equipos": {
+    "CASA": {
+      "rama": "entrega/p0-20261216/kit-casa-respaldo",
+      "commit": "d768dcb8747c4965f1138b17b7b2daa6b0594416",
+      "actualizar": "scripts/migracion_p0/ruta_20261215/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/ruta_20261215/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json",
+        "scripts/migracion_p0/ruta_20261215/respaldar.ps1"
+      ],
+      "retorno": {
+        "fecha": "2026-12-11",
+        "desktop": "1.4.4",
+        "rama_motor": "integracion/p0-ingreso-manual-20261215",
+        "commit_motor": "2aa84d7e5b298b2a65069157af157d8f965db73f",
+        "rama_desktop": "integracion/consolidada-rutas-20261211",
+        "commit_desktop": "08f5c92d82df6fcc597128a8f586913efb9d2630",
+        "drive_id": "1oXdUYfhLVeJzLJL21ntvXMPghlQGJbG2",
+        "zip": {
+          "archivo": "desktop-08f5c92-c4e48b9b.zip",
+          "bytes": 8890283,
+          "sha256": "81f4d1ca82acd94bc18e1fc312e9208a87d5013bf50e509deb5889be229c4e84"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39657531,
+            "sha256": "c4e48b9b0113cbce735503a838ef83fbb656de8a3450edaefb21560b12c932fa"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ]
+      }
+    },
+    "OFICINA": {
+      "rama": "kit/oficina-p0-integral-20261215",
+      "commit": "f15f7cd62010f82205ab568b0a8c2a51d9d320e4",
+      "actualizar": "scripts/migracion_p0/oficina_integral_20261216/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/oficina_integral_20261216/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json"
+      ],
+      "retorno": {
+        "fecha": "2026-12-10",
+        "desktop": "1.4.4",
+        "rama_motor": "entrega/p0-20261216/retorno-oficina-motor-5e5bef1",
+        "commit_motor": "5e5bef1f659bbf931422c3aff906a0d27568a2db",
+        "rama_desktop": "entrega/p0-20261216/retorno-oficina-desktop-bc804ce",
+        "commit_desktop": "bc804ce1653f2cef27f4ac6b4eb3b5dc1a3bd49c",
+        "drive_id": "1KlvV72SnQM_s7DEgxVmDLaAtbzaPUIis",
+        "zip": {
+          "archivo": "desktop-bc804ce-2a74d1fb.zip",
+          "bytes": 8872959,
+          "sha256": "3634bf48d56968b503db5684704071aa8f3afb5ed21dd8260b89359afb56829f"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39650538,
+            "sha256": "2a74d1fb555d9648ddade442dd701acd6fa76f9adf6c956806690268aff4852e"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ]
+      }
+    }
+  }
+}

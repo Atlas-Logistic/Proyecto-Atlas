@@ -6,7 +6,7 @@ diario de recuperación) que fija:
 
 - el Motor: rama y commit, que debe estar publicado en ``origin`` (mismo
   criterio que ``scripts/actualizar_equipo_relevo.ps1``);
-- Desktop (opcional): un paquete zip con ``app.asar`` y
+- Desktop (obligatorio al publicar, opcional en descriptores históricos): un paquete zip con ``app.asar`` y
   ``app.asar.unpacked``, subido a R2 y verificado por SHA-256;
 - ``nivel_custodia_minimo``: un Motor con ``NIVEL_CUSTODIA`` menor no alinea
   ni escribe (``MotorIncompatible``) hasta actualizarse.
@@ -179,42 +179,54 @@ def verificar_commit_publicado(motor: Path, rama: str, commit: str) -> None:
 
 # -------------------------------------------------------- publicación
 def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path,
-                     paquete_desktop: bytes | None, nivel_minimo: int) -> dict:
-    """Bajo lease vigente y custodia alineada: sube el paquete Desktop y
-    confirma el descriptor en la marca. No baja el nivel ya publicado."""
-    custodia = lease.custodia
+                     paquete_desktop: bytes | None, nivel_minimo: int, distribucion: dict | None = None,
+                     adquirir_lease: bool = False) -> dict:
+    """Certifica siempre. El CLI solicita el turno solo después de validar.
+    El llamador mantiene y cierra el contexto del lease en ambos casos.
+    """
     from atlas_core.estado_confirmado import _activas, _escribir_json
+    if type(nivel_minimo) is not int or not 1 <= nivel_minimo <= NIVEL_CUSTODIA:
+        raise ErrorActualizacion(f"este Motor (nivel {NIVEL_CUSTODIA}) no puede exigir nivel {nivel_minimo}")
+    from .distribucion import exigir, verificar
+    exigir(distribucion, "falta manifiesto remoto")
+    distribucion = dict(distribucion)
+    paquete_desktop = verificar(distribucion, version, rama, commit, nivel_minimo, paquete_desktop)
+    exigir(paquete_desktop, "falta paquete Desktop verificado")
+    verificar_commit_publicado(Path(motor), rama, commit)
+    with __import__("tempfile").TemporaryDirectory() as tmp:
+        _extraer_paquete(paquete_desktop, Path(tmp))
+    if adquirir_lease and not lease.adquirir():
+        return {"publicada": None, "motivo": lease.motivo or "ESCRITOR_OCUPADO"}
+    custodia = lease.custodia
     if custodia is None or custodia not in _activas or not lease.vigente:
         raise ErrorActualizacion("publicar una versión exige lease vigente y custodia alineada")
-    if nivel_minimo > NIVEL_CUSTODIA:
-        raise ErrorActualizacion(f"este Motor (nivel {NIVEL_CUSTODIA}) no puede exigir nivel {nivel_minimo}")
-    verificar_commit_publicado(Path(motor), rama, commit)
     previo = leer_descriptor(custodia.manifiesto, custodia.cliente.descargar)
     if previo and nivel_minimo < previo["nivel_custodia_minimo"]:
         raise ErrorActualizacion(f"no se baja el nivel de custodia publicado ({previo['nivel_custodia_minimo']})")
     if previo and previo["version"] == version:
         raise ErrorActualizacion(f"la versión {version} ya está publicada")
-    objetos = {}
-    desktop = None
-    if paquete_desktop is not None:
-        with __import__("tempfile").TemporaryDirectory() as tmp:
-            _extraer_paquete(paquete_desktop, Path(tmp))  # se publica sólo lo que se puede instalar
-        desktop = {"paquete_sha256": _sha(paquete_desktop), "bytes": len(paquete_desktop)}
-        objetos[desktop["paquete_sha256"]] = paquete_desktop
+    desktop = {"paquete_sha256": _sha(paquete_desktop), "bytes": len(paquete_desktop)}
+    objetos = {desktop["paquete_sha256"]: paquete_desktop}
     descriptor = validar_descriptor({
         "tipo": TIPO_DESCRIPTOR, "formato": 1, "version": version, "nivel_custodia_minimo": nivel_minimo,
         "motor": {"rama": rama, "commit": commit}, "desktop": desktop,
-        "publicado_por": lease.escritor_id, "publicado_en": _ahora(),
+        "distribucion": distribucion, "publicado_por": lease.escritor_id, "publicado_en": _ahora(),
     })
     datos = _serializar(descriptor)
     sha = _sha(datos)
     objetos[sha] = datos
+    # Un llamador directo puede haber tomado el turno antes de validar.
+    exigir(lease.renovar(), "lease perdido tras validar")
     for huella in custodia.cliente.faltantes(sorted(objetos)):
         custodia.cliente.subir(huella, objetos[huella], lease.lease_token)
+    for huella, contenido in objetos.items():
+        exigir(custodia.cliente.descargar(huella) == contenido, "objeto Cloud ausente o divergente")
+    exigir(lease.renovar() and lease.vigente and custodia in _activas, "custodia perdida antes de confirmar")
     custodia.version = custodia.cliente.confirmar(lease.lease_token, custodia.version, [[RUTA_DESCRIPTOR, sha]])
     custodia.manifiesto[RUTA_DESCRIPTOR] = sha
     _escribir_json(custodia._ruta_manifiesto, {"version": custodia.version, "archivos": custodia.manifiesto})
-    return {"publicada": version, "sha256": sha, "version_marca": custodia.version, "descriptor": descriptor}
+    return {"estado": "PUBLICADA", "publicada": version, "sha256": sha, "version_marca": custodia.version,
+            "descriptor": descriptor, "instalacion": "SIN_ACREDITAR", "cierre": "PENDIENTE"}
 
 
 # --------------------------------------------------------- actualizador
