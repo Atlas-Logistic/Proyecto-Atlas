@@ -414,3 +414,15 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 07/12/2026 Claude Code: P0 cierre funcional vistas previas B1, NO INSTALADO. Motor 9a22fda (medicion_etapas: confirmaciones con turno declaran espera turno/aplicacion/informe/custodia Cloud/liberacion, solo mide) + arnes 4de0d1e modo cierre; Desktop 2d9b1ad (PREVIEW_OBSOLETO visible y Solicitar nueva vista previa en panel, ficha, tarjetas). Candidato asar 6FC0BF0A, arnes 19/19. Ver docs/P0_B1_VISTA_PREVIA_PULL.md.
 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-integracion-publicacion-20261216 para integrar compuerta de distribución desde 101a029 sobre 2dfb400 sin activar publicación.
+
+## Reserva LIBERADA — Codex CASA, integración P0 del publicador (16/12/2026)
+
+Se libera exclusivamente la reserva de `8ce4723` en
+`C:/Atlas/pruebas/p0-integracion-publicacion-20261216`, mencionada en la
+custodia de `742a1b7`. Recuperación exacta del índice y árbol verificada.
+Integración en `origin/integracion/p0-compuerta-publicacion-20261216`,
+commit `6085fd07e80cd0e4a526fc3d4e97196332997742` verificado con ls-remote,
+sobre `2dfb400`, sin `ac70767`. Pasaron 108 pruebas y 5 subpruebas.
+[Evidencia y límites](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/6085fd07e80cd0e4a526fc3d4e97196332997742/docs/DISTRIBUCION.md).
+Sin instalación, publicación de producto ni cierre operativo. Se conserva
+la rama WIP de custodia. La verificación operativa de Code sigue aparte.
