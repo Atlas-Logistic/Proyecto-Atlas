@@ -183,8 +183,14 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
 - Mantenimiento `C:\Atlas\mantenimiento-oficina-0b33c67`: OFICINA con `disco_archivo: null`, tarea a las 03:40 con `StartWhenAvailable`, sin rutas G: ni discos externos; aún sin primera ejecución programada.
 - Se marcaron como liberadas las reservas de Claude Code del 10/12 que seguían como ACTIVA (credenciales recordadas, ya cerrada; instalación acumulativa, sustituida). Sin CASA, sin recompilar Desktop. Reserva liberada.
 
-## Reserva ACTIVA — Claude Code OFICINA: P0 reprocesamiento de guías existentes con nuevas fotografías (16/12/2026)
+## Reserva LIBERADA — Claude Code OFICINA: P0 reprocesamiento de guías existentes con nuevas fotografías (16/12/2026)
 
 - Rama Motor `feat/p0-reproceso-evidencia-fotografica-20261216` desde `2dfb400`; worktree `C:/Atlas/pruebas/p0-reproceso-evidencia-20261216/motor`. Independiente de la reserva de Codex `p0-compuerta-distribucion-20261216` (no se tocan sus archivos ni su worktree).
 - Alcance: identidad documental frente a evidencia fotográfica en ingreso Desktop (`desktop_operacion.ingresar`, `procesamiento_masivo`) y Mobile (`mobile.py`), registro de relecturas/evidencia vigente, cierre B1 de contradicciones; pruebas sintéticas Desktop/Mobile cruzadas. Caso guía 493749.
 - Prohibido: instalar, tocar OFICINA/CASA operativas, PULL, Cloud, Desktop instalado, datos reales (sólo lectura para el caso 493749).
+- **Cierre (16/12/2026)**: commit Motor `ac70767` en `origin/feat/p0-reproceso-evidencia-fotografica-20261216` (verificado con `git ls-remote`), sobre `2dfb400`. Sólo Motor, sin migración. **No instalado**: queda para la compuerta de distribución de Codex.
+  - Diseño, política por campo, trazabilidad, distribución y reversión: `docs/P0_REPROCESO_EVIDENCIA_FOTOGRAFICA_20261216.md` (en la rama).
+  - Pruebas: 24 nuevas (`tests/test_reproceso_evidencia_fotografica_p0.py`) + relectura previa = 43/43. Regresión dirigida de 85 archivos: rama 26 fallos / 1544 aprobados = base `2dfb400` 26 / 1544, mismos fallos preexistentes.
+  - Caso 493749: sólo existe la foto Mobile; la foto Desktop nunca se copió (Desktop la rechazó antes). En una copia aislada, el reingreso de la foto Mobile se reconoce como idéntica, sin OCR ni lote. Tras instalar, reingresar la foto Desktop real para validar la corrección.
+  - Compatible con Desktop instalado `A9A0342E`: respuestas aditivas y motivos `*_EVIDENCIA_CONTRADICTORIA` con texto genérico. Reversión: `2dfb400`; antes, cerrar con B1 esos motivos si existen.
+  - Worktree conservado para la distribución: `C:/Atlas/pruebas/p0-reproceso-evidencia-20261216/motor`. El worktree de base `.../base-2dfb400` sólo sirvió de comparación.
