@@ -6,7 +6,8 @@ param(
  [string]$LocalAppData=$env:LOCALAPPDATA, [string]$DesktopDir='',
  [switch]$SinTareas, [string]$FiltroTareas='', [switch]$SinCloud,
  [ValidateSet('','despues_motor','compuerta_motor','despues_asar','recuperacion','fallar_recuperacion')][string]$PruebaFalla='',
- [int]$MinutosSinProgreso=15, [int]$MinutosMaximos=90
+ [int]$MinutosSinProgreso=15, [int]$MinutosMaximos=90,
+ [string]$RaizRespaldoReportes=''
 )
 $ErrorActionPreference='Stop'
 if (-not $DesktopDir) { $DesktopDir=Join-Path $LocalAppData 'Programs\Atlas Viajes' }
@@ -282,6 +283,7 @@ Anotar "Equipo $Equipo; base $MB + C4E48B9B + 36B58BD4; paquetes verificados; re
 [void](Preflight-9145)
 if (-not $Aplicar) { Anotar 'SIMULACION: precondiciones verificadas; no se modifico nada'; exit 0 }
 if ($Confirmo -ne $Confirmacion) { throw 'Confirmacion incorrecta' }
+if (-not $RaizRespaldoReportes) { throw 'Falta -RaizRespaldoReportes para actualizar' }
 
 # --- Preparacion (sin tocar Motor ni Desktop) --------------------------------------------------------------
 $raizBackup=Join-Path $LocalAppData ('Atlas\respaldo-p0-ruta-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
@@ -311,6 +313,15 @@ try {
  Sin-Pendientes
  Identidad-Activa
  $e.preflight=Preflight-9145
+ # Con PULL quieto, exigir una copia nueva antes de mover Motor o Desktop.
+ $copia = & (Join-Path $propio 'respaldar.ps1') -Equipo $Equipo -LocalAppData $LocalAppData -DesktopDir $DesktopDir -RaizRespaldoReportes $RaizRespaldoReportes -PruebaSintetica:$Sintetico
+ if ($copia -isnot [hashtable] -or -not $copia.verificacion -or -not $copia.sha256) { throw 'Falta comprobante de respaldo' }
+ Exigir-Huella $copia.verificacion $copia.sha256
+ $e.respaldo_datos=$copia
+ Anotar "Respaldo verificado: $($copia.verificacion)"
+ if (@(Desktop-Abierto).Count -or @(Procesos-Motor).Count) { throw 'Actividad durante el respaldo' }
+ Sin-Pendientes
+ Identidad-Activa
 } catch {
  # Nada se modifico: se restituyen las tareas y se deja constancia.
  $e.estado='ABORTADA_SIN_CAMBIOS'; $e.motivo="$_"; Escribir-Json $Estado $e

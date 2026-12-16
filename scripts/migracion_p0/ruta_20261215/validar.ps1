@@ -35,6 +35,9 @@ New-Item -ItemType Directory -Force "$local\Atlas", "$res\app.asar.unpacked\src"
 git clone --quiet --shared --no-checkout $orig $motor 2>$null | Out-Null; if ($LASTEXITCODE) { throw 'clone' }
 git -C $motor checkout --quiet -B equipo/base-sintetica $H.viejo 2>$null | Out-Null; if ($LASTEXITCODE) { throw 'checkout' }
 Set-Content "$trabajo\SOLO_DATOS_SINTETICOS" 'test'
+Set-Content "$trabajo\catalogos_privados\destinos_maestros.json" '{}'
+New-Item -ItemType Directory "$publicada\reportes\vigentes","$world\respaldo" | Out-Null
+Set-Content "$publicada\reportes\vigentes\ejemplo.txt" 'prueba'
 $identidad='{"version":1,"empresa_id":"mbt","exigir_identidad":true,"usuarios":[{"usuario":"sintetico.admin","nombre":"Sintetico","rol":"administrador_empresa","activo":true,"password_hash":"pbkdf2_sha256$1$AAAA$AAAA"}]}'
 foreach($r in $trabajo,$publicada) { [IO.File]::WriteAllText("$r\catalogos_privados\desktop_usuarios.json",$identidad) }
 [IO.File]::WriteAllText("$trabajo\operacion\actual\estado_operacion.json",'{"sintetico":true}')
@@ -66,7 +69,7 @@ $accion=New-ScheduledTaskAction -Execute 'cmd.exe' -Argument '/c exit 0'
 Register-ScheduledTask -TaskPath $taskPath -TaskName $tActiva -Action $accion | Out-Null
 Register-ScheduledTask -TaskPath $taskPath -TaskName $tInactiva -Action $accion | Out-Null
 Disable-ScheduledTask -TaskPath $taskPath -TaskName $tInactiva | Out-Null
-$P=@('-Paquete',$Paquete,'-PaqueteRecuperacion',$PaqueteRecuperacion)
+$P=@('-Paquete',$Paquete,'-PaqueteRecuperacion',$PaqueteRecuperacion,'-RaizRespaldoReportes',"$world\respaldo")
 try {
  Check 'simulacion verifica base, paquetes, remoto y sin pendientes' ((Run $P) -eq 0)
  Check 'simulacion no cambia nada' (((Cabeza) -eq $H.viejo) -and ((HA) -eq $H.asarViejo) -and -not (Test-Path $estado))
@@ -77,6 +80,12 @@ try {
  Remove-Item (Join-Path $cache 'pendiente.json')
  Check 'confirmacion incorrecta: se detiene' ((Run ($P + @('-Aplicar','-Confirmo','INCORRECTA'))) -ne 0)
  Check 'confirmacion incorrecta: PULL intacto y sin cambios' (((EstadoT $tActiva) -ne 'Disabled') -and ((Cabeza) -eq $H.viejo) -and -not (Test-Path $estado))
+ $sinRaiz=@('-Paquete',$Paquete,'-PaqueteRecuperacion',$PaqueteRecuperacion,'-Aplicar','-Confirmo','ACTUALIZAR-P0-RUTA')
+ Check 'sin destino de respaldo: bloqueado' (((Run $sinRaiz) -ne 0) -and (Salida 'Falta -RaizRespaldoReportes') -and -not (Test-Path $estado))
+ $rc=Run ($sinRaiz + @('-RaizRespaldoReportes',"$publicada\reportes"))
+ $e=Get-Content $estado -Raw | ConvertFrom-Json
+ Check 'respaldo solapado: aborta sin cambios' (($rc -ne 0) -and (Salida 'Respaldo dentro') -and ($e.estado -eq 'ABORTADA_SIN_CAMBIOS') -and ((Cabeza) -eq $H.viejo) -and ((HA) -eq $H.asarViejo))
+ Check 'respaldo fallido: tareas restituidas' (((EstadoT $tActiva) -ne 'Disabled') -and ((EstadoT $tInactiva) -eq 'Disabled'))
 
  # Espera con avance: un PULL largo que sigue escribiendo su log NO se interpreta como bloqueo.
  $avance=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -Command `"1..20 | ForEach-Object { Add-Content -LiteralPath '$logsPull\pull_prueba_avance.log' -Value `$_; Start-Sleep -Seconds 5 }`""
@@ -92,6 +101,10 @@ try {
  Check 'estado INSTALADA con respaldos C4E48B9B/36B58BD4 y recuperacion C4E48B9B' (($e.estado -eq 'INSTALADA') -and ((Get-FileHash $e.asar_original).Hash -eq $H.asarViejo) -and ((Get-FileHash $e.python_original).Hash -eq $H.pyViejo) -and ((Get-FileHash $e.asar_recuperacion).Hash -eq $H.asarBueno))
  $texto=$script:ultimaSalida -join "`n"
  $iCompuerta=$texto.IndexOf('quien-soy -> SIN_SESION'); $iDesktop=$texto.IndexOf('Desktop en A9A0342E')
+ $recibo=$e.respaldo_datos
+ $copia=Get-Content -LiteralPath $recibo.verificacion -Raw -Encoding UTF8 | ConvertFrom-Json
+ Check 'respaldo verificado antes de Motor' (($texto.IndexOf('Respaldo verificado:') -ge 0) -and ($texto.IndexOf('Motor en 2dfb400') -gt $texto.IndexOf('Respaldo verificado:')) -and ((Get-FileHash -LiteralPath $recibo.verificacion).Hash -eq $recibo.sha256))
+ Check 'reporte recuperable' ((Get-FileHash (Join-Path $copia.reportes.destino 'ejemplo.txt')).Hash -eq (Get-FileHash "$publicada\reportes\vigentes\ejemplo.txt").Hash)
  Check 'Motor verificado (identidad real del Motor nuevo) antes de sustituir Desktop' (($iCompuerta -ge 0) -and ($iDesktop -gt $iCompuerta))
  Check 'rama de respaldo creada' ([bool](git -C $motor branch --list 'respaldo/antes-p0-ruta-*'))
  Check 'tareas: activas restituidas, deshabilitada sigue deshabilitada' (((EstadoT $tActiva) -ne 'Disabled') -and ((EstadoT $tAvance) -ne 'Disabled') -and ((EstadoT $tInactiva) -eq 'Disabled'))

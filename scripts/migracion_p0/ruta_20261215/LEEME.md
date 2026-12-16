@@ -17,20 +17,25 @@ Si aparecen ubicaciones distintas, revisa las tablas de destinos duplicados. La 
 
 ## Instalación y retorno
 
-En una copia separada de kit/p0-ruta-20261215, desde esta carpeta, con Desktop cerrado normalmente, sin operaciones y tras un ciclo PULL correcto, ejecutar en PowerShell.
+Esta entrega deriva directamente del kit CASA `39f284caa74bddc876db1f8db7e7fbd4144063fe`. Usar una copia separada de `entrega/p0-20261216/kit-casa-respaldo` completa, con el auxiliar y manifiesto de oficina_acumulada. Las evidencias de instalación anteriores corresponden al kit original.
+
+Desde esta carpeta, con Desktop cerrado normalmente, sin operaciones y tras un ciclo PULL correcto, elegir una carpeta privada existente con espacio suficiente en un disco local o extraíble, preferiblemente independiente. Usar una ruta completa, fuera de las raíces de datos, Motor, Desktop y el kit, sin enlaces ni sincronización con servicios externos. Indicar los dos ZIP certificados por su ruta local.
 
 ~~~powershell
 $p = @{
   Equipo = 'CASA'
-  Paquete = 'C:\Atlas\distribucion-20261215\desktop-95d47b7-a9a0342e.zip'
-  PaqueteRecuperacion = 'C:\Atlas\distribucion-20261211\desktop-08f5c92-c4e48b9b.zip'
+  Paquete = Read-Host 'Ruta de desktop-95d47b7-a9a0342e.zip'
+  PaqueteRecuperacion = Read-Host 'Ruta de desktop-08f5c92-c4e48b9b.zip'
+  RaizRespaldoReportes = Read-Host 'Carpeta de respaldo de reportes'
 }
 .\actualizar.ps1 @p
-.\respaldar.ps1 -Equipo CASA
+if (-not $?) { throw 'Revisar la simulación antes de continuar' }
 .\actualizar.ps1 @p -Aplicar -Confirmo ACTUALIZAR-P0-RUTA
 ~~~
 
-Detenerse ante cualquier error. Conservar el estado actualizacion_ruta_20261215.json, los directorios respaldo-datos-ruta-* y respaldo-p0-ruta-* en %LOCALAPPDATA%\Atlas, la rama respaldo/antes-p0-ruta-* y los reportes de D:\Atlas-archivo\CASA. El instalador comprueba el fin del PULL, el escritor, custodia sin diferencias, identidad y la excepción permanente exacta del diario 9145.
+La simulación no copia datos. Al aplicar, el instalador comprueba el fin del PULL, el escritor, custodia sin diferencias, identidad y la excepción permanente exacta del diario 9145. Con las tareas pausadas ejecuta obligatoriamente respaldar.ps1 antes de cambiar Motor o Desktop. Si el origen reportes/vigentes no es accesible, el destino es inválido o falla una copia o su verificación, detenerse y revisar el error. Un intento nuevo crea un respaldo separado.
+
+Conservar en %LOCALAPPDATA%\Atlas el estado actualizacion_ruta_20261215.json y los directorios respaldo-datos-ruta-* y respaldo-p0-ruta-*. Conservar también la rama respaldo/antes-p0-ruta-* y la carpeta *-reportes-vigentes creada en el disco elegido. El campo respaldo_datos del estado identifica verificacion.json y su SHA-256. Comprobar esa huella antes de usarlo. Verificar destinos_maestros.json con catalogo_sha256 y ambos MANIFIESTO_SHA256.txt con operacion_sha256 y reportes.sha256. Cada línea indica la huella y la ruta relativa a la carpeta del manifiesto. Recuperar en una carpeta separada y comparar antes de decidir qué datos conservar.
 
 Para volver a la versión anterior, cerrar Desktop, esperar el fin de operaciones y ejecutar la simulación y el retorno del código. No restaurar el dataset sobre cambios legítimos posteriores.
 
