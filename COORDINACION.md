@@ -256,3 +256,5 @@ la rama WIP de custodia. La verificación operativa de Code sigue aparte.
 16/12/2026 Codex CASA — Reserva ACTIVA solo docs/CERTIFICACION_OPERATIVA_P0_CASA_20261216.md en docs/certificacion-operativa-p0-casa-20261216, C:/Atlas/pruebas/cert-p0-casa-20261216, base 6085fd0. Diagnóstico de solo lectura, sin turno ni cambios operativos. Independiente de Code.
 
 16/12/2026 Codex CASA — Reserva LIBERADA exclusivamente para el diagnóstico documental f1cf85a. Informe docs/CERTIFICACION_OPERATIVA_P0_CASA_20261216.md en origin/docs/certificacion-operativa-p0-casa-20261216, d095b109033d4cc7b2812c460e8a07c4e440129e verificado. Activación bloqueada por manifiesto certificado ausente en Drive y falta de garantía de exclusión de publicadores antiguos. Sin turno, publicación de producto ni cambios operativos. Reservas ajenas intactas.
+
+16/12/2026 Codex CASA. Reserva activa P0 publicador certificado, rama feat/p0-promocion-motor-20261216 sobre 6085fd0 en C:/Atlas/pruebas/p0-promocion-motor-20261216/motor. Solo publicador, pruebas y documentación. Sin instalaciones ni producción.
