@@ -241,7 +241,10 @@ def publicador(monkeypatch, tmp_path):
 
     cloud = CloudFalsa()
     casa = Equipo(tmp_path, "casa", cloud)
+    from tests.apoyo_promocion import transporte
     monkeypatch.setattr(cli, "_config", lambda: {})
+    monkeypatch.setattr("atlas_core.promocion_version.configuracion", lambda lease: ("https://firma.test", "demo", "f"))
+    monkeypatch.setattr("atlas_core.promocion_version._post", transporte(cloud))
     monkeypatch.setattr(escritor_operativo, "_json", cloud.json)
     monkeypatch.setattr(ec.ClienteEstado, "_crudo", lambda c, h, **kw: cloud.crudo(c, h, **kw))
     monkeypatch.setattr(escritor_operativo, "lease_desde_entorno", lambda **kw: casa.lease())

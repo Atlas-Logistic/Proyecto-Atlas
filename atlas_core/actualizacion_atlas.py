@@ -195,11 +195,14 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
     verificar_commit_publicado(Path(motor), rama, commit)
     with __import__("tempfile").TemporaryDirectory() as tmp:
         _extraer_paquete(paquete_desktop, Path(tmp))
+    from .promocion_version import configuracion, promover
+    config = configuracion(lease)
     if adquirir_lease and not lease.adquirir():
         return {"publicada": None, "motivo": lease.motivo or "ESCRITOR_OCUPADO"}
     custodia = lease.custodia
     if custodia is None or custodia not in _activas or not lease.vigente:
         raise ErrorActualizacion("publicar una versión exige lease vigente y custodia alineada")
+    base = custodia.version
     previo = leer_descriptor(custodia.manifiesto, custodia.cliente.descargar)
     if previo and nivel_minimo < previo["nivel_custodia_minimo"]:
         raise ErrorActualizacion(f"no se baja el nivel de custodia publicado ({previo['nivel_custodia_minimo']})")
@@ -213,6 +216,7 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
         "distribucion": distribucion, "publicado_por": lease.escritor_id, "publicado_en": _ahora(),
     })
     datos = _serializar(descriptor)
+    exigir(len(datos) <= 16384, "descriptor mayor de 16 KiB")
     sha = _sha(datos)
     objetos[sha] = datos
     # Un llamador directo puede haber tomado el turno antes de validar.
@@ -222,7 +226,7 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
     for huella, contenido in objetos.items():
         exigir(custodia.cliente.descargar(huella) == contenido, "objeto Cloud ausente o divergente")
     exigir(lease.renovar() and lease.vigente and custodia in _activas, "custodia perdida antes de confirmar")
-    custodia.version = custodia.cliente.confirmar(lease.lease_token, custodia.version, [[RUTA_DESCRIPTOR, sha]])
+    custodia.version = promover(lease, config, datos, base)
     custodia.manifiesto[RUTA_DESCRIPTOR] = sha
     _escribir_json(custodia._ruta_manifiesto, {"version": custodia.version, "archivos": custodia.manifiesto})
     return {"estado": "PUBLICADA", "publicada": version, "sha256": sha, "version_marca": custodia.version,

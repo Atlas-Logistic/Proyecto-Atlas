@@ -48,6 +48,11 @@ que intentan publicar versiones ficticias sin certificado quedan bloqueados.
 
 ## Operación tras integrar
 
+La publicación requiere la [autoridad externa y el Worker con promoción
+certificada](PROMOCION_CERTIFICADA_P0.md). La validación de lectura y el
+cierre siguen independientes. El publicador carece de una vía alternativa
+por la confirmación general de estado.
+
 Usar acceso GitHub de lectura, ATLAS_DRIVE_TOKEN OAuth de lectura de la cuenta propietaria del canal y ATLAS_CLOUD_MOTOR_TOKEN. Mantener secretos fuera de archivos y registros. No usar G: como prueba de recuperación. El cliente de Drive consulta la API en cada verificación. Una denegación, ausencia o divergencia bloquea el paso. Corregir la causa y repetir.
 
 ```powershell
@@ -55,9 +60,10 @@ python actualizar_atlas.py --publicar --version $version --rama $rama --commit $
 ```
 
 El publicador renueva el turno, sube los objetos faltantes, descarga y compara
-paquete y descriptor, y vuelve a renovar antes de confirmar la marca. Una
-falla previa a la confirmación puede dejar objetos sin referenciar. Si se
-pierde la respuesta de confirmación, verificar la marca antes de reintentar.
+paquete y descriptor, solicita la firma y vuelve a renovar antes de
+promover. Una falla previa a la promoción puede dejar objetos sin
+referenciar. Ante PROMOCION_INCIERTA, conciliar la marca y el descriptor
+sin reenviar la autorización.
 Solo `PUBLICADA` con código cero permite pasar al cierre independiente.
 
 Usar la carpeta resources del candidato. Si se indica una copia local debe coincidir con el paquete reconstruido desde Drive. La publicación cambia el descriptor de actualización automática. Ejecutarla solo en la ventana autorizada. Usar el sha256 del descriptor devuelto en el siguiente paso desde un equipo independiente.

@@ -222,7 +222,10 @@ class CompuertaDeVersion(unittest.TestCase):
         recursos = Path(self._tmp.name) / "resources"
         recursos.mkdir()
         (recursos / "app.asar").write_bytes(asar({"index.js": b"prueba"}))
+        from tests.apoyo_promocion import transporte
         self._parches = [patch("atlas_core.escritor_operativo._json", side_effect=self.cloud.json),
+                         patch("atlas_core.promocion_version.configuracion", return_value=("https://firma.test", "demo", "f")),
+                         patch("atlas_core.promocion_version._post", side_effect=transporte(self.cloud)),
                          patch.object(ec.ClienteEstado, "_crudo", lambda c, h, **kw: self.cloud.crudo(c, h, **kw)),
                          patch("atlas_core.distribucion.verificar", return_value=aa.empaquetar_desktop(recursos)),
                          patch.object(aa, "verificar_commit_publicado", return_value=None)]

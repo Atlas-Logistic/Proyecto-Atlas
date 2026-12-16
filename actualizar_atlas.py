@@ -161,6 +161,10 @@ if __name__ == "__main__":
             raise
         # Un fallo de red puede dejar una confirmación indeterminada. No imprimir secretos.
         from atlas_core.actualizacion_atlas import ErrorActualizacion
+        from atlas_core.promocion_version import PromocionIncierta
+        if isinstance(error, PromocionIncierta):
+            print(json.dumps({"estado": "PROMOCION_INCIERTA", "detalle": str(error)}), file=sys.stderr)
+            raise SystemExit(1) from None
         detalle = str(error) if isinstance(error, ErrorActualizacion) and str(error).startswith(
             "Distribución bloqueada:") else type(error).__name__
         print(json.dumps({"estado": "ERROR", "detalle": detalle}), file=sys.stderr)
