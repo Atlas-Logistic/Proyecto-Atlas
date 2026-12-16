@@ -79,7 +79,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-023 | Aislamiento y estabilización del entorno de pruebas | ✓ | ✓ | — | — | ◐ | PARCIAL (arnés publicado; quedan pruebas que dependen de datos reales, ver P-017) | P1 |
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
-| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (diagnosticado) | P1 |
+| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (guía recuperada por Mobile; defecto abierto) | P0 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -470,6 +470,36 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - Lectura del código citado de `2dfb400` y de Desktop `95d47b7`.
 - **Relación.** Agrava P-002 (las tarjetas de Revisión no cubren este caso) y P-003 (datos ausentes desde el origen). Es distinto de P-016, que trata de la validación del reprocesamiento fotográfico.
 - **Prioridad propuesta:** P1. Hoy afecta a una guía y existe un camino de recuperación, la foto nueva con el mismo nombre. Pero cualquier fecha truncada deja la guía fuera del informe, sin tarjeta y sin vía B1. Pasaría a P0 si se repite o si la foto nueva no la recupera.
+- **Actualización 16/12/2026, tarde (Claude Code, CASA, a pedido de Javier).** Prioridad elevada a **P0 por decisión de Javier**. El pendiente sigue abierto: la guía se recuperó, pero el defecto de Atlas no está corregido.
+  - **Encargo.** Recuperar 493836 sólo con la foto ya almacenada (Javier confirmó la fecha: 16/12/2026), con vista previa antes de tocar datos. **No se ejecutó ninguna escritura operacional.**
+  - **Impedimentos comprobados para recuperar la fila ERROR con la foto almacenada** (réplica aislada en `C:/Atlas/pruebas/r493836-20261216`, con escritor simulado, sin red y sin credenciales):
+    1. **El OCR no puede leer la fecha de esa foto.** Las cuatro relecturas focales leen `1-12-2026` con confianza de 0,91 a 0,93: se pierde el «6». La guardia hace bien en no aceptarla.
+    2. **Con la fecha confirmada por una persona, el OCR sigue sin servir.** Se probó inyectando la fecha sólo en la réplica. RapidOCR normal, que es el del PULL, tampoco lee bien la imagen de 720 × 1280: no obtiene transporte, chofer, patentes ni horas, lee el cliente `CONETRIAATA` y marca `DOCUMENTO_DEGRADADO`.
+    3. **La edición integral de ficha B1 rechaza los 15 cambios por «numero_guia: vacío»**, incluido el propio folio. Una fila sin folio no se puede editar por B1.
+    4. **`DOCUMENTO_RECUPERAR_NUMERO_GUIA` está fuera de alcance**, aunque es la única acción que da folio a una fila sin número a partir del archivo:
+       - Ni B1 ni Desktop la invocan. Sólo se llega a ella por `acciones_operacionales_cli`, que exige una sesión de identidad (`CORREGIR`).
+       - En el canal `script` de `desktop_operacion`, RapidOCR queda bloqueado y el OCR es EasyOCR. Pero `C:\Atlas\pruebas\modelos-easyocr`, que es el `EASYOCR_MODULE_PATH` configurado, **está vacío desde el 11/12 a las 12:23**. El mantenimiento de almacenamiento no registra esa limpieza, así que la causa no está identificada. En `~/.EasyOCR/model` sólo hay un `temp.zip` parcial del 11/12 a las 09:26.
+       - En la réplica, con RapidOCR, la acción leyó `493836` correctamente. Ver el punto siguiente.
+    5. **No existe ninguna acción gobernada para retirar o marcar como superada una fila de documento**: `EVIDENCIA_ELIMINAR` está prohibida. Tampoco hay una que cambie `estado_procesamiento` de ERROR a OK.
+    6. **Reingresar la misma foto no sirve.** A las 18:07 se reingresó por Desktop la misma foto (lote `20261216_180701_293454da`, mismo SHA-256 `db85db01…`). Se omitió sin duplicar y el dataset no cambió, pero dejó una segunda copia idéntica en `operacion/entradas`. La evidencia sigue resolviendo al lote original `20261216_161953_ad010b64`.
+  - **Recuperación operativa efectiva (no la hizo Claude Code).**
+    - A las 18:16 entró el envío Mobile `5008894b-48e8-4b51-834f-5871c2dc95dd`, desde la cuenta `chofer-prueba-javier`, con **otra captura** del mismo documento: 2160 × 3840, 694 KB, SHA-256 `44f31eab…`.
+    - El envío trae el mismo encuadre que la foto de Desktop, con la misma hoja encima, pero en resolución completa.
+    - Mobile lo procesó OK: guía 493836, **transporte 0000376565** (la lectura humana preliminar «0000376585» era errónea), 16-12-2026, CARLOS SIMON 15489424-1, VP8521/JD8659, CONSTRUMART SA CONCEPCION, B HORMIGON 22MM 12M A630-420HS (N), 28.315 kg, 07:39–10:52 y AZA COLINA.
+    - Destino `AV. O'HIGGINS 361`, Talcahuano. Ruta calculada: 521,47 km.
+  - **Verificación (solo lectura, 18:22–18:30).**
+    - Viaje `0000376565` **CONFIRMADO** y una única vez en `viajes.csv` del informe vigente `reporte_mobile_20261216_211737_125671`.
+    - Dataset (`a6f8bf71…`) y estado vigente idénticos en `C:\AtlasTrabajo\Atlas` y en G:.
+    - PULL de las 18:22 con código 0.
+    - Custodia **v4220, 1.842 archivos, 0 distintos**. El único diario abierto sigue siendo el 9145.
+    - La exportación MBT de Desktop `95d47b7` no usa `documentos_sin_transporte.csv` ni `estado_procesamiento`.
+    - OFICINA no se pudo verificar desde CASA: se alinea desde la custodia al abrir.
+  - **Residuo pendiente.** La fila `493836.jpeg` (ERROR, sin identidad) sigue en el dataset y en `documentos_sin_transporte.csv`. No es un viaje duplicado, pero describe el mismo documento físico que la fila Mobile. Hoy no hay una vía gobernada para retirarla; la corrección de P-026 debe incluirla.
+  - **Alcance que se suma a la corrección.**
+    - Exponer una recuperación gobernada de filas ERROR desde su original conservado, con valores confirmados por una persona y ledger, sin depender de una foto nueva.
+    - Una acción para marcar como superada una fila de documento cuando otra fila del mismo documento ya está vigente.
+    - Restituir o vigilar los modelos EasyOCR del canal `script`.
+  - **Sin comprobar.** Quién tomó y envió la captura Mobile con la cuenta de prueba. Se le preguntó a Javier.
 
 ## Validaciones positivas registradas
 
@@ -507,3 +537,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | P-007 corregido a CERRADO por confirmación de Javier: contraseña e inicio de sesión de MBT configurados y activados; se agregan las versiones que lo sostienen | Claude Code (OFICINA), a pedido de Javier |
 | 16/12/2026 | P-023 desarrollado y publicado (arnés de pruebas aislado, línea base reproducible); P-017 actualizado con esa línea base; P-025 (sincronización incompleta de `reportes/vigentes`) y V-002 (transición OFICINA → CASA) agregados con el diagnóstico de CASA | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | P-026 agregado: fallo de ingreso Desktop de la guía 493836 por la guardia de fecha de emisión del OCR manual, diagnosticado en sólo lectura (foto conservada, fila ERROR sin tarjeta, sin vía B1, sin relación con el diario 9145) | Claude Code (CASA), a pedido de Javier |
+| 16/12/2026 | P-026 elevado a P0 por decisión de Javier y mantenido abierto. Se agregan los impedimentos para recuperar la fila ERROR con la foto almacenada (réplica aislada), la recuperación efectiva por el envío Mobile `5008894b` (viaje 0000376565 confirmado, custodia v4220 con 0 distintos) y la fila ERROR residual | Claude Code (CASA), a pedido de Javier |
