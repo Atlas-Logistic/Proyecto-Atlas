@@ -418,3 +418,5 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Publicado y verificado bd99381746ede01032a08c36bc5de2d96de41ca8. Ver docs/DISTRIBUCION.md. Pendiente de integración tras OFICINA. Sin instalar ni cerrar distribución productiva.
 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/verificacion-drive-20261216 para verificación de solo lectura de Drive y GitHub.
+
+16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/verificacion-drive-20261216. Evidencia 98332a4820a0fe2c3bb92a7000cd6c1f3db20b42 en docs/RECUPERACION_DRIVE_20261216.md. Tres ZIP recuperados, cuatro cotejos correctos. Pendientes formato del manifiesto y rutas del ZIP. Sin integración ni instalación.
