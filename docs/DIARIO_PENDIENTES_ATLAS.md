@@ -500,6 +500,24 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - Una acción para marcar como superada una fila de documento cuando otra fila del mismo documento ya está vigente.
     - Restituir o vigilar los modelos EasyOCR del canal `script`.
   - **Sin comprobar.** Quién tomó y envió la captura Mobile con la cuenta de prueba. Se le preguntó a Javier.
+- **Cierre del 16/12/2026 (Javier y Claude Code, CASA).**
+  - **Origen del envío Mobile, confirmado por Javier.** Él mismo envió la guía desde la cuenta `chofer-prueba-javier`, porque la imagen se veía mejor en el teléfono que en la computadora. Con esto queda resuelto el punto «Sin comprobar» anterior.
+  - **Decisión de Javier.** La fila ERROR `493836.jpeg` queda **intacta** hasta que se corrija el defecto. La guía está recuperada operativamente, pero **P-026 sigue abierto como P0**.
+  - **Diferencia de resolución entre las dos imágenes** (es parte del diagnóstico).
+
+    | Imagen | Resolución | Tamaño | SHA-256 | Resultado del OCR |
+    |---|---|---|---|---|
+    | Desktop: `operacion/entradas/20261216_161953_ad010b64/493836.jpeg` | 720 × 1280 | 79.584 bytes | `db85db01…2d524` | Fecha leída como `1-12-2026`; documento degradado |
+    | Mobile: `operacion/mobile/envios/5008894b…/original.jpg` | 2160 × 3840 | 694.022 bytes | `44f31eab…4786` | Procesada OK, con todos los campos |
+
+    - La Mobile tiene **3 veces más píxeles por lado (9 veces en total)** y es unas 8,7 veces más pesada.
+    - Muestran el mismo documento con el mismo fondo, pero el encuadre no es idéntico. No se comprobó si la imagen de Desktop deriva de la misma captura, por ejemplo reducida al pasar por una aplicación de mensajería o al descargarla en el PC.
+  - **Lo que ya se sabe de la recepción en Desktop** (código, sin ejecutar):
+    - El Motor copia los bytes del archivo elegido sin transformarlos (`desktop_operacion.py:337`, `shutil.copyfileobj`). El SHA-256 del manifiesto coincide con el de la copia en ambas raíces.
+    - En Desktop `95d47b7`, `src/imagenes_drag_drop.js` no contiene redimensionado ni recompresión. Es uno de los archivos locales reservados y pendientes de validación.
+    - **No se revisó el ASAR instalado**, que puede llevar cambios fuera de git, ni el archivo de origen que Javier eligió en el PC.
+  - **Tarea para cuando se aborde P-026.** Verificar si alguna parte de la recepción de imágenes en Desktop degrada la foto: el selector de archivos, el arrastre, el ASAR instalado o el origen del archivo en el PC. Para eso hay que comparar la resolución y el SHA-256 del archivo de origen con los de la copia en `operacion/entradas`. Si la degradación ocurre antes de Desktop, conviene que Desktop avise cuando reciba una imagen de baja resolución.
+  - **Respaldo.** Los scripts de la réplica están en `docs/p026_ingreso_493836_20261216/`. Las fotos, el dataset y los resultados se quedan en `C:\Atlas\pruebas\r493836-20261216`. Hoy no se iniciaron desarrollos ni instalaciones.
 
 ## Validaciones positivas registradas
 
@@ -538,3 +556,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | P-023 desarrollado y publicado (arnés de pruebas aislado, línea base reproducible); P-017 actualizado con esa línea base; P-025 (sincronización incompleta de `reportes/vigentes`) y V-002 (transición OFICINA → CASA) agregados con el diagnóstico de CASA | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | P-026 agregado: fallo de ingreso Desktop de la guía 493836 por la guardia de fecha de emisión del OCR manual, diagnosticado en sólo lectura (foto conservada, fila ERROR sin tarjeta, sin vía B1, sin relación con el diario 9145) | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | P-026 elevado a P0 por decisión de Javier y mantenido abierto. Se agregan los impedimentos para recuperar la fila ERROR con la foto almacenada (réplica aislada), la recuperación efectiva por el envío Mobile `5008894b` (viaje 0000376565 confirmado, custodia v4220 con 0 distintos) y la fila ERROR residual | Claude Code (CASA), a pedido de Javier |
+| 16/12/2026 | Cierre del día en P-026: Javier confirma que envió la captura desde `chofer-prueba-javier`; la fila ERROR queda intacta por su decisión; se agregan la diferencia de resolución (720 × 1280 frente a 2160 × 3840) y la verificación pendiente de una posible degradación en la recepción de Desktop; respaldo de los scripts de la réplica. P-026 sigue abierto en P0 | Claude Code (CASA), a pedido de Javier |
