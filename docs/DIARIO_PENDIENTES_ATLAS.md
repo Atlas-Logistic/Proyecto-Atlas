@@ -76,10 +76,11 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-020 | Defecto de decisión de origen Mobile M2 | ✗ | — | — | — | — | DEFECTO | P1 |
 | P-021 | Defecto de doble confirmación de destino | ✗ | — | — | — | — | DEFECTO | P2 |
 | P-022 | Defecto de contradicción entre ruta y comuna | ✗ | — | — | — | — | DEFECTO | P2 |
-| P-023 | Aislamiento y estabilización del entorno de pruebas | ✗ | — | — | — | — | ABIERTO | P1 |
+| P-023 | Aislamiento y estabilización del entorno de pruebas | ✓ | ✓ | — | — | ◐ | PARCIAL (arnés publicado; quedan pruebas que dependen de datos reales, ver P-017) | P1 |
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
+| P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 
-En P-014 y P-019 a P-024 las columnas describen la **corrección**: no hay ninguna desarrollada todavía.
+En P-014 y P-019 a P-025 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
 ## Registros
 
@@ -90,6 +91,7 @@ En P-014 y P-019 a P-024 las columnas describen la **corrección**: no hay ningu
   - **Los datos ya se sincronizan y está validado.** La custodia remota (diario Cloud, lease y alineación) mantiene la misma operación en ambos equipos. Verificación de OFICINA del 16/12: v4040, 1.804 archivos, 0 distintos.
   - **El código no se actualiza solo.** El actualizador oficial y la versión obligatoria (`2bf6960`, `8957eeb`, `1de28c9`) están publicados pero no integrados en `2dfb400`. Hoy la distribución es manual: kits `kit/*` con retorno verificado.
   - **Riesgo asociado:** el diario de custodia 9145 está abierto de forma permanente, y el cierre de diarios superados (`db791c8`) no está integrado.
+  - **16/12:** la transición OFICINA → CASA quedó validada (V-002), con un hueco: los informes publicados en un equipo no llegan a la raíz de trabajo del otro (P-025).
 - **Evidencia:** inventario §1, §3.5, §3.6 y riesgos R4 y R7.
 - **Prioridad propuesta:** P1 (actualizador integrado y cierre del diario 9145).
 
@@ -299,7 +301,8 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Evidencia:**
   - [diagnóstico de los 26](auditoria_integral_20261216/DIAGNOSTICO_26_FALLOS_REGRESION.md);
   - [suite completa](auditoria_integral_20261216/evidencia/suite_completa_2dfb400.md).
-- **Prioridad propuesta:** P1. Depende de P-023.
+- **Línea base aislada (16/12, P-023):** 54 fallidas y 1 error de recolección, todos reproducidos salvo uno intermitente; 50 no ambientales y 5 por datos reales bloqueados. De los 244 de la auditoría ya no fallan 193 sólo con aislar el entorno (clases A 123, Z 54, B 11, F 5; no comprobados uno por uno). Una segunda corrida completa independiente da el mismo conjunto exacto. Lista caso por caso en [`linea_base_2dfb400.md`](p023_entorno_pruebas_20261216/linea_base_2dfb400.md).
+- **Prioridad propuesta:** P1. Ya no depende de P-023: puede empezar sobre esa línea base.
 
 ### P-018 · Formalización del protocolo de custodia remota de desarrollos inconclusos
 
@@ -355,11 +358,22 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 ### P-023 · Aislamiento y estabilización del entorno de pruebas
 
 - **Alta:** 16/12/2026 (auditoría).
-- **Estado real:** abierto.
+- **Problema de partida:**
   - **Subprocesos:** `conftest` retira `ATLAS_DATA_DIR`, de modo que los subprocesos de las pruebas detectan `G:\Mi unidad\Atlas` y la compuerta de identidad los detiene con código 77. Son 124 fallos en la suite.
   - **Rutas largas:** `LongPathsEnabled=0` (11 fallos más unos 28 de lotes B1 que probablemente tienen la misma causa).
   - **Instalaciones reales:** algunas pruebas lanzan `pip install paddlepaddle` de verdad.
-- **Evidencia:** inventario R5 y la suite completa.
+- **Estado real (16/12, Claude Code en CASA):** arnés desarrollado y publicado en la rama `test/p023-aislamiento-entorno-pruebas-20261216` (sobre `2dfb400` + documentos de la auditoría). Sólo toca pruebas y scripts de pruebas: no cambia código de producto, no se instala.
+  - **Qué hace:** guardia por ganchos de auditoría de Python en pytest y en cada proceso hijo (también con `python -I`, mediante un venv de pruebas `--without-pip`). Bloquea, haciendo fallar la operación y registrándola: lectura, escritura, listado o copia en Drive, `AtlasTrabajo`, perfiles reales de Atlas y Desktop; red salvo bucle local; `pip`/`venv`/`ensurepip`. Retira credenciales, fuerza `basetemp` corto y una raíz de sesión vacía para la puerta de identidad. Un hijo sin guardia termina con código 70.
+  - **Resultado, suite completa:** **54 fallidas y 1 error de recolección frente a 9.079 aprobadas, en 20 min** (antes: 244 fallidas en 43 min). Una segunda corrida completa independiente da el mismo conjunto exacto de 55. Además se repitieron uno por uno: 54 se reproducen y 1 es intermitente (`test_trazabilidad_ocr::test_traza_no_cambia_campos_finales_extraidos`). Ningún fallo queda clasificado como de identidad, ruta larga, dependencia ni permiso.
+  - **Regresión de 85 archivos:** de 26 fallos a los 10 no ambientales ya diagnosticados (C 7, D 2, E 1).
+  - **Lo que P-023 deja visible (no lo oculta):** 5 casos `BLOQUEO_P023_ARCHIVO`, pruebas que leen o copian datos operativos reales de G: por diseño (`test_consultas_atlas_e2e` al recolectar, y cuatro «regresión real» de origen y R2). Su decisión es de P-017.
+  - **Hallazgos:**
+    - la suite consultaba el geocodificador público `nominatim.openstreetmap.org` (249 intentos por corrida) y `github.com`;
+    - en Windows, `shutil.copy2` copia sin emitir `open`: en dos corridas, antes de corregir la guardia, dos pruebas copiaron en sólo lectura el `analisis_completo_guias.csv` real a su temporal (borrado después). Sin escritura en G:;
+    - el `conftest` anterior restauraba el entorno real al cerrar, y un finalizador leía el perfil real de Desktop;
+    - dos sesiones pytest concurrentes se interferían (poda de la carpeta de la otra y puntero compartido): corregido antes de la línea base final.
+- **Pendiente:** P-017 (decidir las pruebas de datos reales y resolver los 50 no ambientales); fusionar la rama; usar el venv de pruebas como compuerta habitual.
+- **Evidencia:** [`p023_entorno_pruebas_20261216/README.md`](p023_entorno_pruebas_20261216/README.md), con la línea base clasificada, el resumen de bloqueos y la regresión de 85.
 - **Prioridad propuesta:** P1, porque sin esto la suite no sirve como compuerta.
 
 ### P-024 · Consolidación segura de ramas y worktrees históricos
@@ -375,11 +389,46 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Evidencia:** [ramas no integradas](auditoria_integral_20261216/evidencia/ramas_motor_no_integradas.md) e inventario §5.
 - **Prioridad propuesta:** P3, siempre después de confirmar qué está integrado (lista de §4 del inventario).
 
+### P-025 · Sincronización incompleta de `reportes/vigentes` entre equipos
+
+- **Alta:** 16/12/2026, verificación de CASA en sólo lectura tras la jornada en OFICINA (Claude Code, 15:00–15:15, a pedido de Javier).
+- **Estado real:** diagnosticado; sin corregir.
+- **Síntoma.**
+  - OFICINA publicó hoy tres informes: `reporte_desktop_reconciliado_v26_20261216_102655_678440`, `…_132842_568651` y `…_150047_567898`.
+  - Los tres están en `G:\Mi unidad\Atlas\reportes\vigentes`, pero **ninguno** está en `C:\AtlasTrabajo\Atlas\reportes\vigentes` de CASA.
+  - Aun así, el `operacion/actual/estado_operacion.json` de CASA nombra como vigente a `…_150047_567898`. Ese archivo está custodiado y es idéntico en ambas raíces (SHA-256 `3F24F936…`).
+- **Causa (código de `2dfb400`, sin ejecutarlo).**
+  - `EstadoConfirmado._traer_publicados` (`atlas_core/estado_confirmado.py:1105`) sólo recorre el **primer nivel** de `PUBLICABLES_NO_CUSTODIADOS = ("reportes", "respaldos", "backups")` y salta las entradas que ya existen.
+  - Como `reportes/vigentes` ya existe en la raíz de trabajo, nunca baja las carpetas nuevas que contiene.
+  - Los respaldos sí llegan porque son entradas de primer nivel: los tres `respaldos/reconciliacion_estado_derivado_v26_20261216_*` están en CASA.
+  - No es nuevo: los informes de OFICINA del 27/11 y del 30/11 tampoco están en la raíz de trabajo de CASA.
+- **Alcance.**
+  - **Desktop: sin efecto.** Lee la raíz publicada (G:) y abrió con el informe de hoy (carga automática a las 15:10).
+  - **Motor en CASA**, cuyos procesos se redirigen a la raíz de trabajo:
+    - la ficha B1 avisa «No pude leer el reporte vigente: solo se muestran datos de la extracción» (`ficha_consulta_b1.py:461-474`);
+    - las consultas de viajes de una revisión responden «No se pudo leer la bandeja de revisiones o el reporte de viajes.» (`consulta_revisiones_b1.py:52-57`); el conteo de revisiones sí funciona;
+    - `aprobaciones_incidencias._viajes_vigentes` no encuentra viajes (`:226-227`);
+    - `mobile._viajes_del_reporte_vigente` devuelve `[]` y reintenta en la pasada siguiente (`:2903-2918`);
+    - `publicacion_reportes.snapshot_explicito` rechaza la copia (`:289`).
+  - **Sin pérdida de datos.** El dataset y la custodia están íntegros (v4122, 1.824 archivos, 0 distintos en ambas raíces) y el informe se deriva del dataset.
+  - **Se normaliza sola** con la primera acción en CASA que regenere el informe: corrección B1, ingreso manual o envío Mobile con cambios. El envío `900cd604` (14:51, foto de la guía 493827 ya ingresada) no lo regeneró porque no cambió datos (`reconciliacion_reporte.reporte_regenerado = false`).
+- **Sin comprobar.** Si el caso simétrico ocurre en OFICINA con los informes publicados por CASA.
+- **Corrección propuesta (no implementada).** Que la alineación traiga el informe vigente nombrado por `estado_operacion.json`, o que `_traer_publicados` descienda en `reportes/vigentes` respetando el registro de bajas de la retención. Se debe probar con dos raíces simuladas. Es una corrección de Motor y requiere reserva.
+- **Evidencia (16/12, sólo lectura).**
+  - `Test-Path` de la carpeta vigente en ambas raíces: `False` en `C:\AtlasTrabajo\Atlas` y `True` en G:.
+  - Listado de `reportes/vigentes` de ambas raíces.
+  - `Get-FileHash` de los dos `estado_operacion.json`.
+  - Lectura del código citado.
+  - Verificación de custodia con `python -m atlas_core.estado_confirmado --verificar`.
+- **Relación.** Lo detectó la validación V-002. Es distinto del caso del 02/12 corregido en `a14b094`, en el que G: apuntaba a un informe ausente: hoy G: está sano y lo que falta es la raíz de trabajo.
+- **Prioridad propuesta:** P1. No bloquea Desktop, pero degrada B1 tras cada cambio de equipo hasta la primera regeneración local.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
 |---|---|---|---|---|---|
 | V-001 | 16/12/2026 | Alta exitosa y sencilla de una cuenta Mobile para un chofer desde Desktop (ficha del chofer › Cuenta Mobile), sin intervención técnica | Reporte de Javier | Coincide con la corrección C-1: el Worker de producción responde en las rutas administrativas (`/api/admin/sesion` → 401 `SESION_INVALIDA` sin credenciales, en lugar de 404 o 503 `IDENTIDAD_ADMIN_NO_CONFIGURADA`), y Desktop `95d47b7` incluye la gestión de cuentas (`src/cuentas_mobile_desktop`) | El primer inicio de sesión del chofer en Mobile y su primer envío |
+| V-002 | 16/12/2026 | Transición OFICINA → CASA sin intervención técnica: tras la jornada en OFICINA, CASA alineó sola los datos y Javier abrió Desktop y trabajó con normalidad | Verificación en sólo lectura de Claude Code en CASA (15:00–15:15), a pedido de Javier | Motor `2dfb400` y Desktop `95d47b7` (ASAR `A9A0342E`) instalados. Escritor `pc-b7804417` (época 12750), sin prioridad de otro equipo. Custodia v4122, 1.824 archivos y 0 distintos en `C:\AtlasTrabajo\Atlas` y en G:; único diario abierto el 9145 (permanente, `8874c525…`). Todos los ciclos PULL del día con código 0 (hasta las 06:58 y desde las 14:50; 15:10 y 15:12 con Desktop abierto, sin ceder). El trabajo de OFICINA está en el dataset y en el informe vigente de G:: ingreso manual de 493775 y 493776 (07:26) y 493827 (08:58), y envíos Mobile `030f10f2`, `4085d64b` y `29179d42`. El envío `900cd604` (14:51, foto de 493827) se asoció solo a 0000376880. Sesión MBT `admin.mbt` (administrador de empresa) a las 15:09:55 y carga automática de Desktop a las 15:10. Tareas programadas con resultado 0 | **Anomalía P-025:** el informe vigente falta en la raíz de trabajo de CASA, y B1 queda degradado hasta la primera regeneración local. La lectura de guías Mobile al abrir tardó unos 13 s (3 s el 15/12); no se investigó |
 
 ## Correcciones a la auditoría integral
 
@@ -408,3 +457,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 |---|---|---|
 | 16/12/2026 | Creación del diario con P-001 a P-024, V-001 y C-1, contrastado con la auditoría integral (`ad9c075`) | Claude Code (OFICINA), a pedido de Javier |
 | 16/12/2026 | P-007 corregido a CERRADO por confirmación de Javier: contraseña e inicio de sesión de MBT configurados y activados; se agregan las versiones que lo sostienen | Claude Code (OFICINA), a pedido de Javier |
+| 16/12/2026 | P-023 desarrollado y publicado (arnés de pruebas aislado, línea base reproducible); P-017 actualizado con esa línea base; P-025 (sincronización incompleta de `reportes/vigentes`) y V-002 (transición OFICINA → CASA) agregados con el diagnóstico de CASA | Claude Code (CASA), a pedido de Javier |
