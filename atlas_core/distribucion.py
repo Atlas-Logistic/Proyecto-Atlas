@@ -1,0 +1,185 @@
+"""Certificación de versiones a partir de GitHub, Drive privado y custodia Cloud."""
+import hashlib
+import io
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import subprocess
+import tempfile
+import urllib.request
+import zipfile
+
+from . import actualizacion_atlas as aa
+
+
+def exigir(ok, motivo):
+    if not ok:
+        raise aa.ErrorActualizacion("Distribución bloqueada: " + motivo)
+
+
+def _id(valor):
+    exigir(re.fullmatch(r"[A-Za-z0-9_-]{10,160}", valor), "ID Drive inválido")
+    return valor
+
+
+def _drive(ident, consulta):
+    token = os.environ.get("ATLAS_DRIVE_TOKEN", "").strip()
+    exigir(token, "falta acceso de lectura a Drive")
+    req = urllib.request.Request("https://www.googleapis.com/drive/v3/files/" + ident + "?" + consulta,
+                                 headers={"Authorization": "Bearer " + token, "Cache-Control": "no-cache"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        datos = r.read(128 * 1024**2 + 1)
+    exigir(len(datos) <= 128 * 1024**2, "objeto demasiado grande")
+    return datos
+
+
+def descargar(ident, fecha, nombre):
+    actual = _id(ident)
+    for esperado in (nombre, fecha, "desktop", "distribucion", "Atlas_plataforma"):
+        meta = json.loads(_drive(actual, "fields=name,parents,trashed"))
+        exigir(not meta["trashed"] and meta["name"] == esperado and len(meta["parents"]) == 1,
+               "fuera del canal oficial de Drive: " + esperado)
+        actual = _id(meta["parents"][0])
+    exigir(actual == json.loads(_drive("root", "fields=id"))["id"], "raíz de Drive incorrecta")
+    return _drive(ident, "alt=media")
+
+
+def comprobar(datos, ficha):
+    exigir(datos and len(datos) == ficha["bytes"] and hashlib.sha256(datos).hexdigest() == ficha["sha256"],
+           "tamaño o SHA-256 incorrecto: " + ficha["archivo"])
+
+
+def codigo(repo, rama, sha):
+    exigir(re.fullmatch("[0-9a-f]{40}", sha) and re.fullmatch(r"[a-zA-Z0-9_./-]+", rama), "referencia Git inválida")
+    url = "https://github.com/Atlas-Logistic/" + repo + ".git"
+    ref = "refs/heads/" + rama
+    r = subprocess.run(["git", "ls-remote", "--exit-code", url, ref], capture_output=True, timeout=60)
+    exigir(r.returncode == 0 and r.stdout.decode().split() == [sha, ref], "SHA remoto distinto: " + repo + "/" + rama)
+
+
+def _miembros_zip(zip_, rutas):
+    # Comparación exacta, sin resolver segmentos ni descartar barras repetidas.
+    directorios = {p.as_posix() for ruta in rutas for p in PurePosixPath(ruta).parents if p.parts}
+    vistos = set()
+    archivos = {}
+    for info in zip_.infolist():
+        # filename puede venir normalizado por el sistema o truncado en un NUL.
+        nombre = info.orig_filename.replace("\\", "/")
+        ruta = nombre.removesuffix("/")
+        exigir(ruta not in vistos, "ruta ZIP duplicada")
+        vistos.add(ruta)
+        if nombre.endswith("/"):
+            exigir(ruta in directorios and info.file_size == 0, "directorio ZIP inesperado")
+        else:
+            exigir(ruta in rutas, "archivo ZIP inesperado")
+            archivos[ruta] = info
+    exigir(archivos.keys() == rutas, "ZIP incompleto")
+    return archivos
+
+
+def paquete(ficha, fecha):
+    codigo("Proyecto-Atlas", ficha["rama_motor"], ficha["commit_motor"])
+    codigo("Atlas-Viajes-Desktop", ficha["rama_desktop"], ficha["commit_desktop"])
+    exigir(re.fullmatch(r"\d+\.\d+\.\d+([-.][\w.-]+)?", ficha["desktop"]), "versión Desktop")
+    z = ficha["zip"]
+    exigir(re.fullmatch(r"[\w.-]+\.zip", z["archivo"]), "nombre de paquete")
+    datos = descargar(ficha["drive_id"], fecha, z["archivo"])
+    comprobar(datos, z)
+    rutas = {"resources/app.asar", "resources/app.asar.unpacked/src/consulta_python.py"}
+    exigir(len(ficha["contenido"]) == 2 and {x["archivo"] for x in ficha["contenido"]} == rutas, "contenido incompleto")
+    with zipfile.ZipFile(io.BytesIO(datos)) as zip_, tempfile.TemporaryDirectory() as tmp:
+        miembros = _miembros_zip(zip_, rutas)
+        for x in ficha["contenido"]:
+            nombre = x["archivo"]
+            info = miembros[nombre]
+            exigir(info.file_size <= 256 * 1024**2, "miembro demasiado grande")
+            contenido = zip_.read(info)
+            comprobar(contenido, x)
+            ruta = Path(tmp) / nombre
+            ruta.parent.mkdir(parents=True, exist_ok=True)
+            ruta.write_bytes(contenido)
+        return aa.empaquetar_desktop(Path(tmp) / "resources")
+
+
+def recuperar_kit(kit):
+    rama, sha = kit["rama"], kit["commit"]
+    codigo("Proyecto-Atlas", rama, sha)
+    with tempfile.TemporaryDirectory() as tmp:
+        def git(*args):
+            return subprocess.run(["git", "-C", tmp, *args], capture_output=True, timeout=120, check=True).stdout
+
+        git("init", "--bare", "--quiet")
+        git("fetch", "--depth=1", "--no-tags", "https://github.com/Atlas-Logistic/Proyecto-Atlas.git",
+            "refs/heads/" + rama)
+        exigir(git("rev-parse", "FETCH_HEAD").decode().strip() == sha, "kit cambió durante descarga")
+        archivos = {}
+        for ruta in [kit["actualizar"], kit["instrucciones"], *kit["dependencias"]]:
+            exigir(re.fullmatch(r"scripts/migracion_p0/[\w./-]+", ruta) and ".." not in ruta.split("/"),
+                   "dependencia fuera del kit")
+            exigir(git("ls-tree", sha, "--", ruta).startswith(b"100644 blob "), "dependencia no recuperable")
+            archivos[ruta] = git("show", sha + ":" + ruta).decode("utf-8-sig").lower()
+            exigir(archivos[ruta].strip(), "archivo vacío")
+        return archivos
+
+
+def procedimientos(equipo, kit, destino):
+    archivos = recuperar_kit(kit)
+    script = archivos[kit["actualizar"]]
+    for ruta, texto in archivos.items():
+        if ruta.endswith(".ps1"):
+            codigo_ps = "\n".join(l for l in texto.splitlines() if not l.lstrip().startswith("#"))
+            codigo_ps = codigo_ps.replace(r"c:\program files\git\cmd\git.exe", "git")
+            exigir(not re.search(r"(?i)(?:\b[a-z]:[\\/]|\\\\[^\\]+\\|file://)", codigo_ps),
+                   equipo + ": referencia absoluta en " + ruta)
+    exigir(kit["actualizar"].endswith(".ps1") and kit["instrucciones"].endswith(".md")
+           and all(x in script for x in (equipo.lower(), "actualizar", "revertir", "paqueterecuperacion"))
+           and "revertir" in archivos[kit["instrucciones"]], equipo + ": procedimiento incompleto")
+    for rol, ficha in (("nuevo", destino), ("viejo", kit["retorno"])):
+        hashes = {x["archivo"]: x["sha256"] for x in ficha["contenido"]}
+        for campo, valor in (("motor", ficha["commit_motor"]), ("asar", hashes["resources/app.asar"]),
+                             ("py", hashes["resources/app.asar.unpacked/src/consulta_python.py"])):
+            patron = rf"""(?m)^\s*\${campo}{rol}\s*=\s*['"]([0-9a-f]+)['"]"""
+            exigir(re.findall(patron, script) == [valor], equipo + ": kit incompatible en " + campo + rol)
+    for nombre in re.findall(r"""[\w.-]+\.ps1(?=['"])""", script):
+        exigir(any(r.lower().endswith("/" + nombre) for r in archivos), "auxiliar ausente: " + nombre)
+
+
+def verificar(ref, version, rama, commit, nivel, local=None):
+    exigir(set(ref) == {"fecha", "drive_id", "sha256"}, "referencia de manifiesto inesperada")
+    fecha = ref["fecha"]
+    exigir(re.fullmatch(r"\d{4}-\d\d-\d\d", fecha), "fecha inválida")
+    datos = descargar(ref["drive_id"], fecha, "manifiesto.json")
+    exigir(aa._sha(datos) == ref["sha256"], "SHA-256 del manifiesto")
+    m = json.loads(datos.decode("utf-8-sig"))
+    exigir((m["version"], m["rama_motor"], m["commit_motor"], m["nivel_custodia_minimo"], m["fecha"])
+           == (version, rama, commit, nivel, fecha) and nivel >= 1, "versión o compatibilidad incorrecta")
+    destino = paquete(m, fecha)
+    if local is not None:
+        exigir(destino == local, "Desktop local distinto del certificado")
+    for equipo in ("CASA", "OFICINA"):
+        kit = m["equipos"][equipo]
+        base = kit["retorno"]
+        exigir((base["commit_motor"], base["commit_desktop"]) != (commit, m["commit_desktop"]), "sin reversión")
+        exigir(re.fullmatch(r"\d{4}-\d\d-\d\d", base["fecha"]), "fecha de retorno inválida")
+        paquete(base, base["fecha"])
+        procedimientos(equipo, kit, m)
+    return destino
+
+
+def cerrar(cliente, version, sha):
+    def vigente():
+        archivos = {r: h for r, h, _ in cliente.manifiesto()["archivos"]}
+        exigir(archivos.get(aa.RUTA_DESCRIPTOR) == sha, "descriptor no vigente")
+        return archivos
+
+    d = aa.leer_descriptor(vigente(), cliente.descargar)
+    exigir(d and d["version"] == version and d.get("distribucion") and d["desktop"], "publicación incompleta")
+    destino = verificar(d["distribucion"], version, d["motor"]["rama"], d["motor"]["commit"], d["nivel_custodia_minimo"])
+    h = d["desktop"]["paquete_sha256"]
+    exigir(aa._sha(destino) == h and len(destino) == d["desktop"]["bytes"] and cliente.descargar(h) == destino,
+           "paquete Cloud ausente o divergente")
+    vigente()
+    return {"distribucion": "VERIFICADA", "version": version, "descriptor": sha, "manifiesto": d["distribucion"],
+            "verificada_en": aa._ahora(), "equipos": {e: {"instalacion": "SIN_ACREDITAR", "validacion": "SIN_ACREDITAR"}
+                                                    for e in ("CASA", "OFICINA")}}
