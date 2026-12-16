@@ -229,3 +229,14 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
 - Se crea `docs/DIARIO_PENDIENTES_ATLAS.md` (registros P-001 a P-024) en la rama `docs/auditoria-integral-20261216`, contrastado con la auditoría `ad9c075`.
 - Worktree: `C:/Atlas/pruebas/auditoria-integral-20261216/motor`.
 - Sin correcciones de código, sin borrar ramas ni worktrees y sin tocar producción ni el trabajo de Codex.
+
+## Reserva LIBERADA — Claude Code OFICINA: Diario de pendientes de Atlas (16/12/2026)
+
+- Se cierra la reserva del mismo nombre. Publicado en `origin/docs/auditoria-integral-20261216` → `2b0785a`, verificado con `ls-remote`.
+- `docs/DIARIO_PENDIENTES_ATLAS.md` contiene:
+  - P-001 a P-024, con su estado por etapa, evidencia y prioridad propuesta;
+  - V-001: alta de una cuenta Mobile desde Desktop el 16/12, sin confirmar todavía el primer inicio de sesión ni el primer envío del chofer;
+  - corrección C-1: el Worker de producción ya tiene identidad administrativa (`/api/admin/sesion` responde 401), pero su versión y la aplicación de las migraciones 0013–0017 siguen sin trazar;
+  - P-007 cerrado por confirmación de Javier.
+- Adenda §9 en el inventario de la auditoría.
+- Sin correcciones de código, sin borrar ramas ni worktrees y sin tocar producción. La única interacción con Cloud fueron 3 GET públicos sin credenciales.
