@@ -19,4 +19,4 @@ Hallazgos principales:
    - 2 los introdujo `2dfb400`;
    - **1 es un defecto funcional probable**: Mobile pierde la tarjeta de origen desde `d0f8bf2`, el 05/10.
 3. Hay funciones **publicadas y no integradas**, entre ellas el reproceso con nuevas fotos, plantas por empresa, comunas B1, el cierre de diarios superados, el actualizador oficial y los perfiles documentales. La **consolidación Cloud del 07/12 no está desplegada**, y la cuenta Mobile gestionada desde Desktop queda instalada sin backend.
-4. El «Diario de pendientes de Atlas» **no se localizó**. Ver N1.
+4. El «Diario de pendientes de Atlas» no existía como archivo. Se incorporó el 16/12 en [`../DIARIO_PENDIENTES_ATLAS.md`](../DIARIO_PENDIENTES_ATLAS.md), con la corrección C-1 (Cloud administrativo en producción). Ver N1.

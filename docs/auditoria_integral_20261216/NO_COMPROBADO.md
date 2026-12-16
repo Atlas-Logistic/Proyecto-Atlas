@@ -4,7 +4,7 @@ Se registra por separado para que nadie lo lea como verificado.
 
 | # | Asunto | Por qué no se comprobó | Cómo cerrarlo |
 |---|---|---|---|
-| N1 | **Diario de pendientes de Atlas** | No se localizó un documento con ese nombre en el repositorio (todas las ramas, `git grep`), en Drive (conector: título y texto; `G:\Mi unidad`, 4 niveles) ni en los artefactos de claude.ai. Puede ser un Google Doc no indexado por el conector o un archivo con otro nombre. | Entregar el enlace o la ruta. El contraste se hizo con `pendientes_tecnicos.json`, `decisiones_pendientes.json`, `COORDINACION.md` y la memoria de Claude Code. |
+| N1 | **Diario de pendientes de Atlas** — RESUELTO el 16/12: se llevaba en conversaciones con Javier y ahora está en `docs/DIARIO_PENDIENTES_ATLAS.md` | Antes: no se localizó un documento con ese nombre en el repositorio (todas las ramas, `git grep`), en Drive (conector: título y texto; `G:\Mi unidad`, 4 niveles) ni en los artefactos de claude.ai. Puede ser un Google Doc no indexado por el conector o un archivo con otro nombre. | Entregar el enlace o la ruta. El contraste se hizo con `pendientes_tecnicos.json`, `decisiones_pendientes.json`, `COORDINACION.md` y la memoria de Claude Code. |
 | N2 | Estado de Cloud **después del 07/12** (Worker, PWA, D1) | Hace falta wrangler con autorización; no se consultó Cloud | `wrangler deployments status` y `d1 migrations list`, en sólo lectura y con autorización |
 | N3 | Estado actual de CASA | Sin acceso a CASA. Sólo hay evidencia de kits hasta el 15/12 14:50 | Comprobación posterior en CASA |
 | N4 | Si la cifra «~670» vista en pantalla es la de las lecturas de catálogo | El Desktop instalado no tiene código que la muestre | Captura de pantalla o texto exacto |

@@ -189,7 +189,7 @@ Desktop: 36 ramas con código no equivalente a `95d47b7`. Las relevantes son las
 
 ## 8. Contraste con el Diario de pendientes y la documentación histórica
 
-- **Diario de pendientes de Atlas: no localizado.** No se encontró un documento con ese nombre:
+- **Diario de pendientes de Atlas: no localizado como archivo (ver la adenda §9: ya incorporado).** No se encontró un documento con ese nombre:
   - en el repositorio ni en sus ramas (`git grep`);
   - en Drive, con búsquedas del conector por título y por texto, ni en `G:\Mi unidad` hasta 4 niveles;
   - en los artefactos de claude.ai.
@@ -204,3 +204,14 @@ Desktop: 36 ramas con código no equivalente a `95d47b7`. Las relevantes son las
 - Discrepancias:
   - `COORDINACION.md` atribuye los 26 fallos a «preexistentes» sin clasificar. Esta auditoría encuentra que **1 es un defecto funcional probable** (clase E) y **2 los introdujo `2dfb400`** (clase D).
   - La memoria «Caché catálogos (A)» se presenta como cerrada, pero la caché sólo cubre la validación: la relectura sigue (G1).
+
+## 9. Adenda del 16/12/2026: contraste con el Diario de pendientes
+
+- El «Diario de pendientes de Atlas» se llevaba en conversaciones con Javier. Ya está escrito, con identificadores permanentes P-001 a P-024 contrastados con esta auditoría, en [`../DIARIO_PENDIENTES_ATLAS.md`](../DIARIO_PENDIENTES_ATLAS.md). Esto completa el contraste que §8 dejaba pendiente.
+- **Corrección C-1.** La consolidación Cloud ya responde en producción en lo administrativo: `/api/admin/sesion` devuelve 401 y no 404 ni 503. Con eso:
+  - la fila de §3.5 «Consolidación Cloud del 07/12» pasa de «no desplegada» a «desplegada al menos en identidad administrativa y cuentas Mobile; versión exacta sin trazar»;
+  - la fila «Cuenta Mobile del chofer gestionada desde su ficha» queda **validada en el alta** (V-001, reporte de Javier del 16/12);
+  - el riesgo R3 se reduce a «versión del Worker y migraciones 0013–0017 sin trazar».
+
+  Detalle en el diario.
+- **P-007.** La contraseña y el inicio de sesión de MBT están cerrados, por confirmación de Javier del 16/12.
