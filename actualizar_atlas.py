@@ -12,7 +12,7 @@ código 0 salvo error de uso: Atlas arranca con lo que quede instalado.
 Publicar una versión (bajo lease, desde un equipo con la custodia alineada):
 
     python actualizar_atlas.py --publicar --version 2026.11.27-1 --rama <rama> --commit <sha>
-        [--desktop-recursos "<...>\\Atlas Viajes\\resources"] --nivel-minimo 1 --raiz-atlas <raiz>
+        --manifiesto-drive ID --fecha AAAA-MM-DD --sha256 SHA [--desktop-recursos "<...>\\Atlas Viajes\\resources"] --nivel-minimo 1 --raiz-atlas <raiz>
 """
 from __future__ import annotations
 
@@ -62,17 +62,35 @@ def main(argv=None) -> int:
     parser.add_argument("--raiz-atlas", default=None, help="Raíz operacional (turno local y lease)")
     parser.add_argument("--proceso-desktop", default="Atlas Viajes.exe")
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
-    parser.add_argument("--publicar", action="store_true")
+    modo = parser.add_mutually_exclusive_group()
+    modo.add_argument("--publicar", action="store_true")
+    modo.add_argument("--cerrar-distribucion", action="store_true")
+    parser.add_argument("--manifiesto-drive")
+    parser.add_argument("--fecha")
+    parser.add_argument("--sha256")
     parser.add_argument("--version")
     parser.add_argument("--rama")
     parser.add_argument("--commit")
     parser.add_argument("--nivel-minimo", type=int)
     args = parser.parse_args(argv)
 
+    if not (args.publicar or args.cerrar_distribucion) and (args.manifiesto_drive or args.sha256 or args.fecha):
+        parser.error("Indicar --publicar o --cerrar-distribucion para verificar distribución")
     from atlas_core import actualizacion_atlas as aa
     from atlas_core.aislamiento_empresas import base_local
     from atlas_core.escritor_operativo import URL_CLOUD_POR_DEFECTO, lease_desde_entorno
 
+    if args.cerrar_distribucion:
+        from atlas_core.distribucion import cerrar
+        from atlas_core.estado_confirmado import ClienteEstado
+        token = os.environ.get("ATLAS_CLOUD_MOTOR_TOKEN", "").strip()
+        if not (token and args.version and args.sha256):
+            parser.error("Cierre exige token Cloud, --version y --sha256 del descriptor")
+        cliente = ClienteEstado(os.environ.get("ATLAS_CLOUD_MOBILE_URL", "").strip() or URL_CLOUD_POR_DEFECTO, token, 30.0)
+        print(json.dumps(cerrar(cliente, args.version, args.sha256)))
+        return 0
+    if args.publicar and (args.sin_desktop or not (args.manifiesto_drive and args.fecha and args.sha256)):
+        parser.error("Publicación exige Desktop, --manifiesto-drive, --fecha y --sha256 del manifiesto")
     config = _config()
     from atlas_core.raiz_publicada import operativa
     raiz = args.raiz_atlas or (operativa(config["raiz"]) if config.get("raiz") else None)
@@ -91,7 +109,9 @@ def main(argv=None) -> int:
                 print(json.dumps({"publicada": None, "motivo": lease.motivo or "ESCRITOR_OCUPADO"}))
                 return 1
             resultado = aa.publicar_version(lease, version=args.version, rama=args.rama, commit=args.commit,
-                                            motor=Path(args.motor), paquete_desktop=paquete, nivel_minimo=args.nivel_minimo)
+                                            motor=Path(args.motor), paquete_desktop=paquete, nivel_minimo=args.nivel_minimo,
+                                            distribucion={"drive_id": args.manifiesto_drive, "fecha": args.fecha,
+                                                          "sha256": args.sha256})
         print(json.dumps(resultado, ensure_ascii=False))
         return 0
 

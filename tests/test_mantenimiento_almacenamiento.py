@@ -198,8 +198,8 @@ def test_plan_clasifica_y_protege(mundo):
     assert accion(plan, lib / "clon-sucio") == ma.CONSERVAR
     assert accion(plan, lib / "sim") == ma.ELIMINAR and por_ruta(plan)[(lib / "sim").resolve()]["clase"] == "COPIA_PRIVADA_PRUEBA"
     assert accion(plan, lib / "pt") == ma.ELIMINAR
-    assert accion(plan, lib / "paquete") == ma.ELIMINAR  # su asar existe en la distribución
-    assert accion(plan, lib / "candidato") == ma.ARCHIVAR
+    assert accion(plan, lib / "paquete") == ma.CONSERVAR  # su asar existe en la distribución
+    assert accion(plan, lib / "candidato") == ma.CONSERVAR
     assert accion(plan, lib / "evidencia") == ma.ARCHIVAR
     assert accion(plan, lib) == ma.ARCHIVAR  # archivos sueltos (notas.md)
     assert accion(plan, m["pruebas"] / "activa-20261201") == ma.CONSERVAR
@@ -218,11 +218,11 @@ def test_plan_clasifica_y_protege(mundo):
     assert accion(plan, m["b"] / "pip" / "cache") == ma.ELIMINAR
     res = m["res"]
     assert [accion(plan, res / f"app.asar.antes-{i}") for i in range(5)] == [
-        ma.CONSERVAR, ma.CONSERVAR, ma.CONSERVAR, ma.ELIMINAR, ma.ARCHIVAR]
+        ma.CONSERVAR] * 5
     assert accion(plan, res / "app.asar") is None
     local = m["local"]
     assert accion(plan, local / "respaldo-kit3") == ma.CONSERVAR  # recuperación de la instalación vigente
-    assert accion(plan, local / "respaldo-kit4") == ma.ELIMINAR  # superado; asar en distribución
+    assert accion(plan, local / "respaldo-kit4") == ma.CONSERVAR  # superado; asar en distribución
     acc = m["trabajo"] / "respaldos" / "acciones_operacionales"
     assert accion(plan, acc / "20261001_100000_aaaa") == ma.ARCHIVAR
     assert accion(plan, acc / "20261002_100000_bbbb") == ma.CONSERVAR  # referenciado
@@ -268,14 +268,15 @@ def test_aplicar_retira_archiva_verifica_y_conserva_lo_protegido(mundo, tmp_path
     assert "limpio" not in lista and "conextra" not in lista and not (lib / "limpio").exists()
     for queda in ("sinpush", "sucio", "otro-wt", "clon-sucio"):
         assert (lib / queda).exists(), queda
-    for va in ("sim", "pt", "paquete", "clon", "candidato", "evidencia", "notas.md"):
+    for va in ("sim", "pt", "clon", "evidencia", "notas.md"):
         assert not (lib / va).exists(), va
     assert (m["pruebas"] / "activa-20261201" / "mbt").exists()
     assert (m["res"] / "app.asar").exists() and (m["res"] / "app.asar.antes-0").exists()
-    assert not (m["res"] / "app.asar.antes-3").exists() and not (m["res"] / "app.asar.antes-4").exists()
-    assert (m["local"] / "respaldo-kit3").exists() and not (m["local"] / "respaldo-kit4").exists()
-    zips = list((m["disco"] / "Atlas-archivo" / "CASA").rglob("*.zip"))
-    assert len(zips) == 6  # conextra, candidato, evidencia, sueltos, asar viejo, respaldo operacional
+    assert (m["res"] / "app.asar.antes-3").exists() and (m["res"] / "app.asar.antes-4").exists()
+    assert (m["local"] / "respaldo-kit3").exists() and (m["local"] / "respaldo-kit4").exists()
+    zips = list(ma.largo(m["disco"] / "Atlas-archivo" / "CASA").rglob("*.zip"))
+    assert len(zips) == 4  # conextra, evidencia, sueltos, respaldo operacional
+    assert all((lib / d / "resources" / "app.asar").exists() for d in ("paquete", "candidato"))
     for z in zips:
         man = json.loads(z.with_suffix(".json").read_text(encoding="utf-8"))
         assert man["zip_sha256"] == hashlib.sha256(z.read_bytes()).hexdigest()
@@ -511,7 +512,7 @@ def test_periodico_aplica_solo_lo_automatico_y_protege_lo_demas(mundo):
     for p, h in protegidos.items():
         assert huella_arbol(p) == h, p
     assert (m["res"] / "app.asar").read_bytes() == b"VIGENTE"
-    for va in ("limpio", "sim", "pt", "paquete", "clon", "candidato", "evidencia", "conextra"):
+    for va in ("limpio", "sim", "pt", "clon", "evidencia", "conextra"):
         assert not (lib / va).exists(), va
     for queda in ("sinpush", "sucio", "otro-wt", "clon-sucio"):
         assert (lib / queda).exists(), queda
@@ -534,7 +535,7 @@ def test_periodico_sin_disco_no_depende_del_archivo(mundo):
     assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")]
     for queda in ("candidato", "evidencia", "conextra", "notas.md"):  # requieren archivo: esperan
         assert (lib / queda).exists(), queda
-    for va in ("limpio", "sim", "pt", "paquete", "clon"):
+    for va in ("limpio", "sim", "pt", "clon"):
         assert not (lib / va).exists(), va
     assert r["en_espera"]["elementos"] > 0
 
@@ -561,13 +562,13 @@ def test_interrupcion_y_reanudacion(mundo, monkeypatch, punto):
         assert r["reanudado"]["completados"]
     assert not lapidas(m["b"]), lapidas(m["b"])
     assert not ma.Diario(c).pendientes()
-    for va in ("limpio", "sim", "pt", "paquete", "clon", "candidato", "evidencia", "conextra"):
+    for va in ("limpio", "sim", "pt", "clon", "evidencia", "conextra"):
         assert not (lib / va).exists(), va
     _, lista = ma.git(m["repo"], "worktree", "list", "--porcelain")
     assert "limpio" not in lista
     for p, h in protegidos.items():
         assert huella_arbol(p) == h, p
-    zips = list((m["disco"] / "Atlas-archivo" / "CASA").rglob("*.zip"))
+    zips = list(ma.largo(m["disco"] / "Atlas-archivo" / "CASA").rglob("*.zip"))
     assert not list((m["disco"] / "Atlas-archivo").rglob("*.parcial"))
     origenes = [json.loads(z.with_suffix(".json").read_text(encoding="utf-8"))["origen"] for z in zips]
     assert len(origenes) == len(set(origenes)), origenes  # un archivo por origen: nada se archivó dos veces
@@ -721,3 +722,15 @@ def test_lo_que_por_nombre_es_de_codex_no_se_toca(mundo):
     assert not [o for o in r["omitidos"] if o["motivo"].startswith("error")], r["omitidos"]
     assert (lib / "respaldo-codex" / "codex-sin-commit.patch").exists() and (lib / "codex-avance.patch").exists()
     assert (lib / "limpio" / "codex_huellas.txt").exists() and not (lib / "notas.md").exists()
+
+
+def test_artefacto_anidado_bloquea_retiro_y_reanudacion(tmp_path):
+    carpeta = tmp_path / "temporal"
+    archivo = escribir(carpeta / "profundo" / "desktop.zip", b"unico")
+    pl = ma.Plan({})
+    assert pl.agregar(carpeta, "TEMPORAL", ma.ELIMINAR, "prueba")["accion"] == ma.CONSERVAR
+    lapida = ma.lapida_de(carpeta, "prueba")
+    carpeta.rename(lapida)
+    with pytest.raises(ma.Omitido):
+        ma.terminar_retiro(lapida, None, [])
+    assert (lapida / archivo.relative_to(carpeta)).read_bytes() == b"unico"

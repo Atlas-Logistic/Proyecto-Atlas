@@ -131,6 +131,9 @@ La siguiente ejecución (aplicar o periódico) empieza completando el diario: bo
 
 ## Cierre de un trabajo técnico
 
+**Regla P0 que prevalece sobre las clasificaciones históricas de este documento.** Liberar una reserva o ejecutar `cerrar-trabajo` no certifica distribución. El plan, el retiro y la reanudación conservan paquetes, ASAR, manifiestos y puentes incluso si hay una copia instalada o sincronizada. La limpieza desatendida carece de credenciales para comprobar las versiones y mantiene esta protección después del cierre. Ver [publicación y cierre](DISTRIBUCION.md).
+
+
 `cerrar-trabajo --carpeta C:\Atlas\pruebas\<x> --agente <agente>` planifica la limpieza de **una** carpeta al terminar el trabajo, sin esperar los 7 días. Exige:
 - la reserva **LIBERADA** en `COORDINACION.md`, y que sea del mismo agente (otro agente puede reutilizar su entorno sintético);
 - ningún proceso usando la carpeta;

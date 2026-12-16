@@ -96,27 +96,36 @@ def corto(texto: str) -> str:
     return texto[4:] if texto.startswith("\\\\?\\") else texto
 
 
+def artefacto(nombre: str) -> bool:
+    nombre = nombre.lower().split(SUFIJO_RETIRO.lower())[0]
+    return (nombre.endswith((".asar", ".zip", ".msi", ".exe")) or ".asar.antes-" in nombre
+            or nombre == "consulta_python.py" or (nombre.startswith("manifiesto") and nombre.endswith(".json")))
+
+
 def medir(ruta: Path) -> dict:
     """Tamaño, archivos y modificación más reciente sin seguir junctions/symlinks."""
     total = archivos = 0
     reciente = 0.0
+    protegido = False
     reparse: list[str] = []
     if es_reparse(ruta):
         return {"bytes": 0, "archivos": 0, "reciente": 0.0, "reparse": [str(ruta)]}
     if ruta.is_file():
         st = ruta.stat()
-        return {"bytes": st.st_size, "archivos": 1, "reciente": st.st_mtime, "reparse": []}
+        return {"artefacto": artefacto(ruta.name), "bytes": st.st_size, "archivos": 1, "reciente": st.st_mtime, "reparse": []}
     pila = [largo(ruta)]
     while pila:
         actual = pila.pop()
         try:
             entradas = list(os.scandir(actual))
         except OSError:
+            protegido = True
             continue
         for e in entradas:
             try:
                 st = e.stat(follow_symlinks=False)
             except OSError:
+                protegido = True
                 continue
             if getattr(st, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT or e.is_symlink():
                 reparse.append(corto(e.path))
@@ -124,10 +133,11 @@ def medir(ruta: Path) -> dict:
             if e.is_dir(follow_symlinks=False):
                 pila.append(Path(e.path))
             else:
+                protegido |= artefacto(e.name)
                 total += st.st_size
                 archivos += 1
                 reciente = max(reciente, st.st_mtime)
-    return {"bytes": total, "archivos": archivos, "reciente": reciente, "reparse": reparse}
+    return {"artefacto": protegido, "bytes": total, "archivos": archivos, "reciente": reciente, "reparse": reparse}
 
 
 def norm(ruta) -> str:
@@ -527,6 +537,9 @@ class Plan:
 
     def agregar(self, ruta, clase, accion, motivo, **extra):
         m = extra.pop("medida", None) or medir(Path(ruta))
+        if accion in EJECUTABLES and (m.get("artefacto") or any(
+                medir(Path(ruta) / s).get("artefacto") for s in extra.get("solo_archivos") or [])):
+            accion, motivo = CONSERVAR, "distribución: preservar artefactos o contenido no verificable"
         e = {"ruta": str(ruta), "clase": clase, "accion": accion, "motivo": motivo, "bytes": m["bytes"],
              "archivos": m["archivos"], "reciente": round(m["reciente"], 1), "reparse": m["reparse"][:20], **extra}
         e["id"] = hashlib.sha256(f"{norm(ruta)}|{accion}".encode()).hexdigest()[:16]
@@ -1243,6 +1256,8 @@ def terminar_retiro(lapida: Path, repo: str | None, registro: list):
     if SUFIJO_RETIRO not in lapida.name:
         raise RuntimeError(f"no es una ruta apartada para retiro: {lapida}")
     if largo(lapida).exists() or es_reparse(largo(lapida)):
+        if medir(lapida).get("artefacto"):
+            raise Omitido("distribución: retiro suspendido, conservar artefactos")
         borrar_arbol(lapida, registro)
     if repo and Path(repo).exists():
         git(repo, "worktree", "prune", "--expire", "now")
@@ -1252,6 +1267,8 @@ def retirar(c: dict, e: dict, diario: Diario, registro: list, sub: str | None = 
     """Aparta con un renombre atómico (falla sin tocar nada si algo la tiene abierta) y después borra."""
     ruta = Path(e["ruta"]) / sub if sub else Path(e["ruta"])
     ident = f"{e['id']}:{sub}" if sub else e["id"]
+    if medir(ruta).get("artefacto"):
+        raise Omitido("distribución: no retirar artefactos")
     lapida = lapida_de(ruta, ident)
     repo = e.get("repo") if e["clase"] == "WORKTREE" else None
     diario.anotar("inicio", id=ident, ruta=str(ruta), lapida=str(lapida), clase=e["clase"], accion=e["accion"],

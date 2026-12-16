@@ -221,6 +221,7 @@ class CompuertaDeVersion(unittest.TestCase):
         self.casa = Equipo(Path(self._tmp.name), "casa", self.cloud)
         self._parches = [patch("atlas_core.escritor_operativo._json", side_effect=self.cloud.json),
                          patch.object(ec.ClienteEstado, "_crudo", lambda c, h, **kw: self.cloud.crudo(c, h, **kw)),
+                         patch("atlas_core.distribucion.verificar", return_value=None),
                          patch.object(aa, "verificar_commit_publicado", return_value=None)]
         for p in self._parches:
             p.start()
@@ -235,7 +236,7 @@ class CompuertaDeVersion(unittest.TestCase):
         with self.casa.lease() as lease:
             self.assertTrue(lease.adquirir(), lease.motivo)
             return aa.publicar_version(lease, version=version, rama="rel", commit="a" * 40, motor=Path("."),
-                                       paquete_desktop=None, nivel_minimo=nivel)
+                                       paquete_desktop=None, nivel_minimo=nivel, distribucion={"drive_id": "simulado"})
 
     def test_motor_bajo_el_nivel_publicado_no_obtiene_turno_de_escritura(self):
         self.publicar("v1", 1)

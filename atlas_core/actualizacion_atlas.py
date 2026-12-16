@@ -179,7 +179,7 @@ def verificar_commit_publicado(motor: Path, rama: str, commit: str) -> None:
 
 # -------------------------------------------------------- publicación
 def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path,
-                     paquete_desktop: bytes | None, nivel_minimo: int) -> dict:
+                     paquete_desktop: bytes | None, nivel_minimo: int, distribucion: dict | None = None) -> dict:
     """Bajo lease vigente y custodia alineada: sube el paquete Desktop y
     confirma el descriptor en la marca. No baja el nivel ya publicado."""
     custodia = lease.custodia
@@ -188,6 +188,9 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
         raise ErrorActualizacion("publicar una versión exige lease vigente y custodia alineada")
     if nivel_minimo > NIVEL_CUSTODIA:
         raise ErrorActualizacion(f"este Motor (nivel {NIVEL_CUSTODIA}) no puede exigir nivel {nivel_minimo}")
+    from .distribucion import exigir, verificar
+    exigir(distribucion, "falta manifiesto remoto")
+    paquete_desktop = verificar(distribucion, version, rama, commit, nivel_minimo, paquete_desktop)
     verificar_commit_publicado(Path(motor), rama, commit)
     previo = leer_descriptor(custodia.manifiesto, custodia.cliente.descargar)
     if previo and nivel_minimo < previo["nivel_custodia_minimo"]:
@@ -204,7 +207,7 @@ def publicar_version(lease, *, version: str, rama: str, commit: str, motor: Path
     descriptor = validar_descriptor({
         "tipo": TIPO_DESCRIPTOR, "formato": 1, "version": version, "nivel_custodia_minimo": nivel_minimo,
         "motor": {"rama": rama, "commit": commit}, "desktop": desktop,
-        "publicado_por": lease.escritor_id, "publicado_en": _ahora(),
+        "distribucion": distribucion, "publicado_por": lease.escritor_id, "publicado_en": _ahora(),
     })
     datos = _serializar(descriptor)
     sha = _sha(datos)
