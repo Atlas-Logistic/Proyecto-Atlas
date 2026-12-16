@@ -424,3 +424,5 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para manifiesto candidato y verificación remota de solo lectura.
 
 16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Candidato y evidencia en docs/p0-20261216, commit remoto verificado c1bc4cb5ba79693bda924edae90b20c42ca602e5. Compuerta bloqueada por ruta absoluta de respaldo CASA y puntas Git del retorno OFICINA. Sin publicación productiva, integración, instalación ni cambios en Cloud.
+
+16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para referencias Git de entrega del retorno de OFICINA.
