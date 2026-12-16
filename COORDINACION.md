@@ -240,3 +240,15 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
   - P-007 cerrado por confirmación de Javier.
 - Adenda §9 en el inventario de la auditoría.
 - Sin correcciones de código, sin borrar ramas ni worktrees y sin tocar producción. La única interacción con Cloud fueron 3 GET públicos sin credenciales.
+
+## Reserva LIBERADA — Codex CASA, integración P0 del publicador (16/12/2026)
+
+Se libera exclusivamente la reserva de `8ce4723` en
+`C:/Atlas/pruebas/p0-integracion-publicacion-20261216`, mencionada en la
+custodia de `742a1b7`. Recuperación exacta del índice y árbol verificada.
+Integración en `origin/integracion/p0-compuerta-publicacion-20261216`,
+commit `6085fd07e80cd0e4a526fc3d4e97196332997742` verificado con ls-remote,
+sobre `2dfb400`, sin `ac70767`. Pasaron 108 pruebas y 5 subpruebas.
+[Evidencia y límites](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/6085fd07e80cd0e4a526fc3d4e97196332997742/docs/DISTRIBUCION.md).
+Sin instalación, publicación de producto ni cierre operativo. Se conserva
+la rama WIP de custodia. La verificación operativa de Code sigue aparte.
