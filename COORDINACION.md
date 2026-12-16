@@ -252,3 +252,5 @@ sobre `2dfb400`, sin `ac70767`. Pasaron 108 pruebas y 5 subpruebas.
 [Evidencia y límites](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/6085fd07e80cd0e4a526fc3d4e97196332997742/docs/DISTRIBUCION.md).
 Sin instalación, publicación de producto ni cierre operativo. Se conserva
 la rama WIP de custodia. La verificación operativa de Code sigue aparte.
+
+16/12/2026 Codex CASA — Reserva ACTIVA solo docs/CERTIFICACION_OPERATIVA_P0_CASA_20261216.md en docs/certificacion-operativa-p0-casa-20261216, C:/Atlas/pruebas/cert-p0-casa-20261216, base 6085fd0. Diagnóstico de solo lectura, sin turno ni cambios operativos. Independiente de Code.
