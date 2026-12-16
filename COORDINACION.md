@@ -194,3 +194,9 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
   - Caso 493749: sólo existe la foto Mobile; la foto Desktop nunca se copió (Desktop la rechazó antes). En una copia aislada, el reingreso de la foto Mobile se reconoce como idéntica, sin OCR ni lote. Tras instalar, reingresar la foto Desktop real para validar la corrección.
   - Compatible con Desktop instalado `A9A0342E`: respuestas aditivas y motivos `*_EVIDENCIA_CONTRADICTORIA` con texto genérico. Reversión: `2dfb400`; antes, cerrar con B1 esos motivos si existen.
   - Worktree conservado para la distribución: `C:/Atlas/pruebas/p0-reproceso-evidencia-20261216/motor`. El worktree de base `.../base-2dfb400` sólo sirvió de comparación.
+
+## Reserva ACTIVA — Claude Code OFICINA: auditoría integral de Atlas, sólo lectura (16/12/2026)
+
+- Modo exclusivamente diagnóstico. Rama documental independiente `docs/auditoria-integral-20261216` desde `2dfb400`; worktree `C:/Atlas/pruebas/auditoria-integral-20261216/motor`. Sólo se publican documentos de auditoría.
+- Alcance: inventario maestro de Motor, Desktop, Mobile, Cloud, PULL, OCR, B1, Revisión, viajes, informes, adicionales, catálogos, fichas, autenticación, multiempresa, sincronización, distribución y mantenimiento; diagnóstico de los 26 fallos preexistentes de la regresión y del contador ~670 revisiones al ingresar guías desde Desktop.
+- Prohibido: corregir código, instalar, migrar, modificar datos operativos, PULL, Cloud, Desktop instalado, CASA; no se tocan worktrees ni archivos de Codex (`p0-compuerta-distribucion-20261216`, kits).
