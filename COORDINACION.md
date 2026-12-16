@@ -223,3 +223,9 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
   - worktrees de sólo lectura en `C:/Atlas/pruebas/auditoria-integral-20261216/` (motor y base `2aa84d7`);
   - carpeta temporal `C:\bt_aud` (22 KB, borrable).
 - «Diario de pendientes de Atlas»: no encontrado (ni en el repositorio, ni en Drive, ni en `G:`, ni en artifacts). El contraste queda pendiente de que Javier indique su ubicación.
+
+## Reserva ACTIVA — Claude Code OFICINA: Diario de pendientes de Atlas, sólo documentación (16/12/2026)
+
+- Se crea `docs/DIARIO_PENDIENTES_ATLAS.md` (registros P-001 a P-024) en la rama `docs/auditoria-integral-20261216`, contrastado con la auditoría `ad9c075`.
+- Worktree: `C:/Atlas/pruebas/auditoria-integral-20261216/motor`.
+- Sin correcciones de código, sin borrar ramas ni worktrees y sin tocar producción ni el trabajo de Codex.
