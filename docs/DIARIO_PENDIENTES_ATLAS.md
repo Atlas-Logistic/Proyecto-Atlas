@@ -79,8 +79,9 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-023 | Aislamiento y estabilización del entorno de pruebas | ✓ | ✓ | — | — | ◐ | PARCIAL (arnés publicado; quedan pruebas que dependen de datos reales, ver P-017) | P1 |
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
+| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (diagnosticado) | P1 |
 
-En P-014 y P-019 a P-025 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
+En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
 ## Registros
 
@@ -423,6 +424,53 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Relación.** Lo detectó la validación V-002. Es distinto del caso del 02/12 corregido en `a14b094`, en el que G: apuntaba a un informe ausente: hoy G: está sano y lo que falta es la raíz de trabajo.
 - **Prioridad propuesta:** P1. No bloquea Desktop, pero degrada B1 tras cada cambio de equipo hasta la primera regeneración local.
 
+### P-026 · Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836)
+
+- **Alta:** 16/12/2026, diagnóstico en sólo lectura en CASA (Claude Code, a pedido de Javier). No se reprocesó nada ni se tocaron datos.
+- **Estado real:** defecto diagnosticado; sin corregir. La guía 493836 sigue sin ingresar.
+- **Síntoma.** Javier ingresó en Desktop la foto `493836.jpeg` a las 16:19 (lote `20261216_161953_ad010b64`). Desktop respondió: «Guía guardada para revisión técnica, sin éxito de procesamiento: RuntimeError: OCR: ValueError: Fecha de emisión truncada sin consenso focal; requiere una captura más legible. (tras 7.4s)».
+- **Estado comprobado.**
+  - **Foto original conservada.** Está en `operacion/entradas/20261216_161953_ad010b64/493836.jpeg`, en la raíz de trabajo y en G:. Las dos copias tienen el mismo SHA-256 que el manifiesto de ingesta (`db85db01…2d524`). Mide 720 × 1280 y pesa 79 KB: es una imagen comprimida, probablemente reenviada por mensajería. Una persona lee la fecha de emisión 16-12-2026, y la fecha de salida del documento también es 16-12-2026. No hay traza OCR de esta guía, así que la evidencia de las lecturas focales (`evidencia_manual`) se perdió.
+  - **Dataset.** Hay una fila `archivo=493836.jpeg` con `estado_procesamiento=ERROR`, sin número de guía, sin transporte y sin ningún campo documental. Es la única fila con ERROR y la única sin número de guía de las 983 filas. El dataset es idéntico en la raíz de trabajo y en G: (`69e03511…`) y coincide con el que declara `estado_operacion.json`. Su `indicador_revision` y su `estado_documental` quedaron en `OK`, aunque `procesar_carpeta` escribe `REVISAR`: algún recálculo posterior los deriva de los motivos de revisión, y la fila no tiene ninguno. Ese recálculo no se identificó con certeza; `chofer_operacional.py:130` es un candidato. `estado_operacional` sigue en `REQUIERE_REVISION`.
+  - **Informe.** La guía sólo aparece en `documentos_sin_transporte.csv` de los informes posteriores, incluido el vigente `reporte_mobile_20261216_195743_162997`. Su transporte, que en la foto parece `0000376585` y no se confirmó, no está en el dataset, así que el viaje falta en el informe.
+  - **Sin tarjeta de Revisión.** La guía no figura en `decisiones_pendientes.json`, `pendientes_tecnicos.json`, `documentos_en_investigacion.json`, `catalogos_privados/incidencias_documentales.json`, eventos ni acciones operacionales. Desktop `95d47b7` lee `documentos_sin_transporte.csv` en `main.js`, pero no se encontró ninguna vista que lo muestre. Javier no tiene una tarjeta donde confirmar la fecha.
+  - **Recuperación automática sin efecto.** El ciclo PULL de las 16:26 intentó recuperar campos de esta fila (lote `20261216T192616-21810899`: 1 intentada, 0 recuperadas). Leyó una copia con el proveedor del PULL, que no aplica la guardia de fecha, y no obtuvo chofer, tracto, carro ni material (`SIN_MEJORA`). Ese mecanismo no completa el número de guía, el transporte ni la fecha, ni cambia una fila de ERROR a OK.
+- **Causa exacta (código de `2dfb400`, sin ejecutarlo).**
+  1. El ingreso manual de Desktop activa `ATLAS_OCR_MANUAL=1`, y `crear_proveedor_ocr` usa entonces `RapidOCRManualProvider` (`ocr_provider.py:771-774`).
+  2. La guardia de fecha está dentro de `RapidOCRManualProvider._bloques_adaptados` (`ocr_manual.py:84-92`), es decir, en la obtención de los bloques OCR de toda la página. Cuando la fecha a la derecha de «FECHA DE EMISIÓN» está truncada, se relee esa línea y `consensuar_fecha` exige un único valor completo leído con confianza ≥ 0,70 en al menos dos variantes. Si no lo hay, lanza `ValueError`. Viene de `f05b154` (21/10/2026), que la introdujo para no inventar fechas.
+  3. Como la excepción ocurre antes de devolver los bloques, `procesar_archivo` no llega a extraer ningún campo. La envuelve como `RuntimeError("OCR: …")` (`procesamiento_masivo.py:2537-2549`).
+  4. `procesar_carpeta` trata cada documento como unidad independiente y escribe una fila vacía con `estado_procesamiento=ERROR` (`procesamiento_masivo.py:6977-7001`). Así no conserva lo que sí se leyó.
+  5. `desktop_operacion.ingresar` ve la fila ERROR y lanza «Guía guardada para revisión técnica…» (`desktop_operacion.py:370-371`).
+
+  La guardia es correcta en lo que protege, porque no publica una fecha adivinada. El defecto está en dónde actúa: invalida la lectura de toda la guía en vez de dejar la fecha como campo en duda con su motivo de revisión y su tarjeta.
+- **Relación con el diario 9145: ninguna causal.**
+  - El diario de custodia 9145 (`8874c525…`) está en revisión permanente desde el 15/12, con `CONTENIDO_NO_CUSTODIADO` en `catalogos_privados/registro_relaciones_diario` y `operacion/actual`. Aparece igual en todos los ciclos PULL del día, antes y después del ingreso.
+  - El ingreso tuvo el turno: el PULL cedió a Desktop a las 16:19:39. El ciclo de las 16:20 terminó con código 1 `ESCRITOR_LOCAL_OCUPADO`, que es lo esperado con Desktop operando. Los ciclos de las 16:22 en adelante terminaron con código 0.
+  - El fallo ocurre en el OCR, antes de cualquier escritura custodiada. Depende sólo del contenido de la imagen. La fila ERROR y el manifiesto se publicaron sin diferencias entre raíces.
+- **¿Puede Javier recuperarla hoy?** Por lectura de código; ningún camino se ejecutó.
+  - **B1: no.** B1 localiza las guías por `numero_guia` (`revalidacion_documental.py:5450-5455`, `b1_operador.py:3433-3437`), y esta fila no tiene número. B1 respondería «No encontré la guía 493836». Tampoco hay un camino B1 para dar identidad a una fila ERROR.
+  - **Desktop: sí, con condiciones.** Debe ingresar una foto **nueva y más nítida**, tomada directamente con la cámara y no reenviada por mensajería, con **exactamente el mismo nombre** `493836.jpeg`.
+    - Desktop no la detiene como existente, porque compara por número de guía y la fila no lo tiene.
+    - `procesar_carpeta` la trata como relectura del mismo `archivo` con otro contenido. Si la lectura nueva termina OK con guía y transporte, `_evaluar_relectura` la promueve y reemplaza la fila ERROR en su lugar, sin duplicar.
+  - **Lo que no sirve:**
+    - **La misma foto:** se omite por tener el mismo SHA-256, y Desktop repite el error leyendo la fila antigua. No duplica nada, pero deja otra carpeta de entrada.
+    - **Una foto o un PDF con otro nombre** (por ejemplo, `493836.jpg`): se ingresa como documento nuevo y la fila ERROR queda huérfana en el dataset.
+    - **Una foto nueva marcada `DOCUMENTO_DEGRADADO`:** se rechaza como `EVIDENCIA_PEOR`, porque la fila ERROR no tiene ese motivo.
+    - **Una foto nueva con la fecha igual de ilegible:** vuelve a fallar por la misma guardia.
+- **Corrección propuesta (no implementada; es del Motor y requiere reserva).**
+  - Que la guardia no aborte la lectura. Debe dejar `fecha` vacía con un motivo de revisión propio y crear una tarjeta de Revisión para confirmar la fecha, con la lectura focal como evidencia. Puede proponer como candidato la fecha de salida del mismo documento, pero sin aplicarla sola.
+  - Persistir la traza OCR y `evidencia_manual` también cuando el documento falla.
+  - Que una fila ERROR no derive `indicador_revision=OK` ni `estado_documental=OK`, y que Desktop la muestre con una acción de reingreso.
+  - Probar con la foto de 493836 en una réplica aislada.
+- **Evidencia (16/12, sólo lectura).**
+  - `operacion/actual/manifiestos_ingesta/20261216_161953_ad010b64.json` y `sha256sum` de la foto en ambas raíces y del dataset.
+  - Fila de `analisis_completo_guias.csv` leída con `csv`.
+  - `grep` de 493836, del SHA-256 y del lote en `operacion/`, `catalogos_privados/` y `reportes/vigentes/`.
+  - Registros `%LOCALAPPDATA%\Atlas\logs\pull_ciclos\pull_20261216_1614…1632*.log`, con la cesión, `ESCRITOR_LOCAL_OCUPADO`, la recuperación de las 16:26 y el diario 9145.
+  - Lectura del código citado de `2dfb400` y de Desktop `95d47b7`.
+- **Relación.** Agrava P-002 (las tarjetas de Revisión no cubren este caso) y P-003 (datos ausentes desde el origen). Es distinto de P-016, que trata de la validación del reprocesamiento fotográfico.
+- **Prioridad propuesta:** P1. Hoy afecta a una guía y existe un camino de recuperación, la foto nueva con el mismo nombre. Pero cualquier fecha truncada deja la guía fuera del informe, sin tarjeta y sin vía B1. Pasaría a P0 si se repite o si la foto nueva no la recupera.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -458,3 +506,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | Creación del diario con P-001 a P-024, V-001 y C-1, contrastado con la auditoría integral (`ad9c075`) | Claude Code (OFICINA), a pedido de Javier |
 | 16/12/2026 | P-007 corregido a CERRADO por confirmación de Javier: contraseña e inicio de sesión de MBT configurados y activados; se agregan las versiones que lo sostienen | Claude Code (OFICINA), a pedido de Javier |
 | 16/12/2026 | P-023 desarrollado y publicado (arnés de pruebas aislado, línea base reproducible); P-017 actualizado con esa línea base; P-025 (sincronización incompleta de `reportes/vigentes`) y V-002 (transición OFICINA → CASA) agregados con el diagnóstico de CASA | Claude Code (CASA), a pedido de Javier |
+| 16/12/2026 | P-026 agregado: fallo de ingreso Desktop de la guía 493836 por la guardia de fecha de emisión del OCR manual, diagnosticado en sólo lectura (foto conservada, fila ERROR sin tarjeta, sin vía B1, sin relación con el diario 9145) | Claude Code (CASA), a pedido de Javier |
