@@ -182,3 +182,9 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
 - El equipo estuvo suspendido de 07:41 a 09:35 (Kernel-Power 42/507); no hubo ciclos en ese intervalo. Primer ciclo al despertar: 09:42:24–09:42:59, FIN 0, sin errores. `--verificar`: v4040, 1.804 archivos, 0 distintos, único diario abierto 9145.
 - Mantenimiento `C:\Atlas\mantenimiento-oficina-0b33c67`: OFICINA con `disco_archivo: null`, tarea a las 03:40 con `StartWhenAvailable`, sin rutas G: ni discos externos; aún sin primera ejecución programada.
 - Se marcaron como liberadas las reservas de Claude Code del 10/12 que seguían como ACTIVA (credenciales recordadas, ya cerrada; instalación acumulativa, sustituida). Sin CASA, sin recompilar Desktop. Reserva liberada.
+
+## Reserva ACTIVA — Claude Code OFICINA: P0 reprocesamiento de guías existentes con nuevas fotografías (16/12/2026)
+
+- Rama Motor `feat/p0-reproceso-evidencia-fotografica-20261216` desde `2dfb400`; worktree `C:/Atlas/pruebas/p0-reproceso-evidencia-20261216/motor`. Independiente de la reserva de Codex `p0-compuerta-distribucion-20261216` (no se tocan sus archivos ni su worktree).
+- Alcance: identidad documental frente a evidencia fotográfica en ingreso Desktop (`desktop_operacion.ingresar`, `procesamiento_masivo`) y Mobile (`mobile.py`), registro de relecturas/evidencia vigente, cierre B1 de contradicciones; pruebas sintéticas Desktop/Mobile cruzadas. Caso guía 493749.
+- Prohibido: instalar, tocar OFICINA/CASA operativas, PULL, Cloud, Desktop instalado, datos reales (sólo lectura para el caso 493749).
