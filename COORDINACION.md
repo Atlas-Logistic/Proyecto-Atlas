@@ -200,3 +200,9 @@ El estado del reporte ya publicado **sigue bloqueado** para folio, obra y destin
 - Modo exclusivamente diagnóstico. Rama documental independiente `docs/auditoria-integral-20261216` desde `2dfb400`; worktree `C:/Atlas/pruebas/auditoria-integral-20261216/motor`. Sólo se publican documentos de auditoría.
 - Alcance: inventario maestro de Motor, Desktop, Mobile, Cloud, PULL, OCR, B1, Revisión, viajes, informes, adicionales, catálogos, fichas, autenticación, multiempresa, sincronización, distribución y mantenimiento; diagnóstico de los 26 fallos preexistentes de la regresión y del contador ~670 revisiones al ingresar guías desde Desktop.
 - Prohibido: corregir código, instalar, migrar, modificar datos operativos, PULL, Cloud, Desktop instalado, CASA; no se tocan worktrees ni archivos de Codex (`p0-compuerta-distribucion-20261216`, kits).
+
+## Custodia — Claude Code OFICINA: WIP de Codex integración P0 publicación (16/12/2026)
+
+- Codex agotó cupo a mitad de la integración (`C:/Atlas/pruebas/p0-integracion-publicacion-20261216/motor`, rama local `integracion/p0-compuerta-publicacion-20261216`, HEAD `8ce4723` sobre `2dfb400`). **La reserva de Codex sigue ACTIVA y no se alteró.**
+- Respaldo remoto **NO VALIDADO / NO INSTALABLE**: `origin/wip/p0-integracion-publicacion-20261216-NO-VALIDADO-NO-INSTALABLE` → `af81619` (árbol) sobre `256cbe4` (índice) sobre `8ce4723`. Recuperación verificada desde clon limpio de GitHub.
+- Recuperación exacta y huellas: `docs/CUSTODIA_WIP_P0_INTEGRACION_PUBLICACION_20261216.md`. Sin continuar ni corregir la integración; sin instalar ni publicar.
