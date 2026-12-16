@@ -428,3 +428,5 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para referencias Git de entrega del retorno de OFICINA.
 
 16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Retorno de OFICINA verificado con ramas de entrega exactas, candidato y evidencia en d85dcb882f079d3c2a38634994c0a2c7acfc46bf verificado en remoto. Persiste bloqueo de CASA en respaldar.ps1.
+
+16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para respaldo portable CASA en kit-casa y validación del candidato en motor.
