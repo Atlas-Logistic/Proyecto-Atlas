@@ -1,6 +1,6 @@
 # Distribución P0 del 16 de diciembre de 2026
 
-**Retorno de OFICINA verificado. El candidato sigue bloqueado por CASA.** [manifiesto.json](manifiesto.json) se conserva en Git para revisión. Tiene 4109 bytes y SHA-256 `49f6a97ead904af8badbfd6fbcf30b04296252af994522b65080cada2d937bd9`. No tiene ID de publicación ni habilita instalación o cierre.
+**Validación integral del candidato aprobada en aislamiento.** [manifiesto.json](manifiesto.json) se conserva en Git para revisión. Tiene 4126 bytes y SHA-256 `eec8915371570d12a750fae54f5f3b6cf8eb82e863c6c7e452084a386c63f281`. No tiene ID de publicación ni habilita instalación o cierre.
 
 ## Origen y alcance
 
@@ -18,11 +18,30 @@ Los tres motores declaran `NIVEL_CUSTODIA = 1` en atlas_core/actualizacion_atlas
 
 ## Validación con la compuerta a496cc9
 
-Se invocó `atlas_core.distribucion.verificar` con la versión propuesta, la rama integracion/p0-ruta-20261215, el Motor 2dfb400 completo y nivel 1. Solo se adaptó en memoria el transporte de `descargar`. La referencia local del candidato entregó los bytes anteriores y cada solicitud de ZIP exigió el ID, la fecha, el nombre y el SHA-256 de la descarga remota. Este ensayo no acredita las credenciales del publicador. Se mantuvieron los controles Git, de contenido y de procedimientos. No se ejecutaron los instaladores.
+Se ejecutó `atlas_core.distribucion.verificar` con P0-20261216-A9A0342E, integracion/p0-ruta-20261215, Motor 2dfb400 y nivel 1. Se adaptó en memoria únicamente el transporte de `descargar` para suministrar el candidato local y las descargas originales de Drive ya recuperadas, cotejando ID, fecha, nombre y SHA-256. La compuerta consultó GitHub y recuperó ambos kits en repositorios temporales. Se mantuvieron todas las validaciones de referencias, paquetes y procedimientos.
 
-La verificación pasó el destino y el retorno de CASA. Se detuvo en [respaldar.ps1, línea 16](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/39f284caa74bddc876db1f8db7e7fbd4144063fe/scripts/migracion_p0/ruta_20261215/respaldar.ps1#L16) por la ruta absoluta predeterminada `D:\Atlas-archivo\CASA\`. El LEEME de CASA requiere ese respaldo antes de aplicar. Se mantuvo la dependencia. Ambos kits incluyen además comun_oficina.ps1 y el manifiesto de oficina_acumulada que este carga.
+La ejecución terminó sin bloqueos. El paquete reconstruido de destino tiene 8890670 bytes y SHA-256 `4b0a00fc7e946a5059d96d8998ee9bf35a714903ce776918140f36fef21c221e`. Esta huella corresponde a la reconstrucción interna. Se conservan las huellas certificadas de los tres ZIP originales. Además se cotejaron los 16 valores de Motor, ZIP, ASAR y puente de destino y retorno en los dos actualizar.ps1.
 
-Se contrastaron por separado los dos actualizar.ps1 con los cuatro pares de destino y retorno. Coincidieron los 16 valores de Motor, ZIP, ASAR y puente. Se consultaron las ramas de los kits 39f284c y f15f7cd y se recuperaron sus archivos desde GitHub.
+## Respaldo obligatorio de CASA
+
+La rama `entrega/p0-20261216/kit-casa-respaldo` apunta a [d768dcb8747c4965f1138b17b7b2daa6b0594416](https://github.com/Atlas-Logistic/Proyecto-Atlas/commit/d768dcb8747c4965f1138b17b7b2daa6b0594416), hijo directo de `39f284caa74bddc876db1f8db7e7fbd4144063fe`. Se verificaron ambas puntas remotas. El [kit histórico](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/39f284caa74bddc876db1f8db7e7fbd4144063fe/scripts/migracion_p0/ruta_20261215/respaldar.ps1#L16) tenía un destino fijo y dependía de un paso manual. El candidato solo cambia `commit_kit_casa`, `equipos.CASA.rama` y `equipos.CASA.commit`. Conserva respaldar.ps1 entre las dependencias.
+
+Al aplicar, se exige una carpeta privada existente para los reportes mediante `-RaizRespaldoReportes`. Debe estar en un disco local o extraíble, fuera de los orígenes y sin enlaces. La actualización ejecuta respaldar.ps1 después de esperar el fin de actividad y antes de mover Motor o Desktop. Se verifica el comprobante por SHA-256 y se guarda su ubicación en el estado. Si el respaldo falla dentro de esa fase, el flujo registra ABORTADA_SIN_CAMBIOS y solicita la reanudación de las tareas previamente activas. El [LEEME del kit](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob/d768dcb8747c4965f1138b17b7b2daa6b0594416/scripts/migracion_p0/ruta_20261215/LEEME.md) detalla la recuperación y la verificación de archivos.
+
+### Ensayo aislado
+
+Se ejecutó actualizar.ps1 en Windows PowerShell con raíces temporales marcadas SOLO_DATOS_SINTETICOS, un clon con origen local, los dos ZIP certificados de CASA, identidad y datos ficticios, `-SinTareas` y `-SinCloud`. Se inicializó el Desktop de prueba desde el ZIP de retorno. No se usaron los recursos instalados. Se comprobó la sintaxis de los tres scripts y se ampliaron los casos de validar.ps1. No se ejecutó ese arnés completo porque utiliza la instalación local y registra tareas programadas.
+
+| Caso | Resultado observado |
+|---|---|
+| Sin carpeta, ruta relativa, inexistente o dentro de reportes | Aplicación bloqueada antes de cambiar la pareja original |
+| Reporte llamado MANIFIESTO_SHA256.txt | Colisión rechazada y estado ABORTADA_SIN_CAMBIOS |
+| Carpeta válida con espacios y reporte anidado con corchetes | SHA-256 del comprobante, catálogo, operación, reporte y ambos inventarios comprobados |
+| ASAR de recuperación temporalmente ausente en la copia de ensayo | Reversión bloqueada |
+| Revertir después de modificar datos sintéticos | Motor 2aa84d7, ASAR C4E48B9B y puente 36B58BD4 recuperados, cambio posterior intacto |
+| Falla inducida tras reemplazar el ASAR de prueba | Recuperación automática de la misma pareja y estado RECUPERADA |
+
+Pasaron las 31 pruebas de tests/test_distribucion.py. No se ensayó la gestión real de tareas, PULL ni custodia en producción.
 
 ## Referencias de entrega del retorno de OFICINA
 
@@ -35,8 +54,8 @@ En el [candidato anterior](https://github.com/Atlas-Logistic/Proyecto-Atlas/blob
 
 Se recuperó cada commit por SHA desde GitHub antes de crear las ramas. Después, git ls-remote y git fetch por nombre seguidos de rev-parse sobre FETCH_HEAD devolvieron los SHA completos de la tabla.
 
-Se validó OFICINA por separado porque la verificación conjunta se detiene antes en CASA. Pasaron `paquete` con `codigo` sin modificaciones y `procedimientos` con el kit remoto f15f7cd. Se reutilizaron las descargas reales de Drive tras comprobar sus huellas. La reconstrucción del retorno produjo 8872919 bytes con SHA-256 `bacab9dc19593e8cf313875b3ddccd4f6b52bc2842c00d4cf9a2974d62f2dc82`. La huella del ZIP certificado original se conserva en el manifiesto.
+Antes de corregir CASA se validó OFICINA por separado. Pasaron `paquete` con `codigo` sin modificaciones y `procedimientos` con el kit remoto f15f7cd. Se reutilizaron las descargas reales de Drive tras comprobar sus huellas. La reconstrucción del retorno produjo 8872919 bytes con SHA-256 `bacab9dc19593e8cf313875b3ddccd4f6b52bc2842c00d4cf9a2974d62f2dc82`. La huella del ZIP certificado original se conserva en el manifiesto.
 
-## Condición pendiente
+## Alcance del resultado
 
-La nueva ejecución de `verificar` confirmó el bloqueo independiente de CASA en respaldar.ps1. Las 31 pruebas de tests/test_distribucion.py pasaron en aislamiento. No se cambiaron kits ni archivos de Drive. Sin integración, instalación ni operaciones de Cloud.
+El candidato pasó la verificación previa a publicación. Quedan fuera del ensayo las credenciales del publicador, la distribución efectiva, el descriptor de Cloud y el cierre productivo. No hubo integración, instalación en equipos, publicación en Drive ni cambios en Cloud.

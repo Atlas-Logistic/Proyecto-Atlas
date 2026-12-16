@@ -4,7 +4,7 @@
   "desktop": "1.4.4",
   "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
   "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
-  "commit_kit_casa": "39f284caa74bddc876db1f8db7e7fbd4144063fe",
+  "commit_kit_casa": "d768dcb8747c4965f1138b17b7b2daa6b0594416",
   "zip": {
     "archivo": "desktop-95d47b7-a9a0342e.zip",
     "bytes": 8890842,
@@ -29,8 +29,8 @@
   "rama_desktop": "integracion/p0-ruta-20261215",
   "equipos": {
     "CASA": {
-      "rama": "kit/p0-ruta-20261215",
-      "commit": "39f284caa74bddc876db1f8db7e7fbd4144063fe",
+      "rama": "entrega/p0-20261216/kit-casa-respaldo",
+      "commit": "d768dcb8747c4965f1138b17b7b2daa6b0594416",
       "actualizar": "scripts/migracion_p0/ruta_20261215/actualizar.ps1",
       "instrucciones": "scripts/migracion_p0/ruta_20261215/LEEME.md",
       "dependencias": [
