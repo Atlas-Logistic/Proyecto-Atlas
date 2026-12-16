@@ -418,3 +418,5 @@ Base bf8012c, incluye 6a98af y d910d97. Pruebas focales 49/49; Worker candidato 
 16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Publicado y verificado bd99381746ede01032a08c36bc5de2d96de41ca8. Ver docs/DISTRIBUCION.md. Pendiente de integración tras OFICINA. Sin instalar ni cerrar distribución productiva.
 
 16/12/2026 Codex: reserva C:/Atlas/pruebas/p0-compuerta-distribucion-20261216 para lectura segura de rutas ZIP y regresiones P0.
+
+16/12/2026 Codex: reserva LIBERADA C:/Atlas/pruebas/p0-compuerta-distribucion-20261216. Rutas ZIP Windows y POSIX en a496cc9620e7ce72bcfecc9d0dbce1bc57651c11, SHA remoto verificado. 69 pruebas y 5 subpruebas aprobadas con datos sintéticos. Sin cambios en ZIP certificados, huellas ni manifiesto histórico. Sin integración, publicación Cloud ni instalación.
