@@ -43,6 +43,7 @@ RUTA_DESCRIPTOR = ".atlas_custodia/version/vigente.json"
 TIPO_DESCRIPTOR = "ATLAS_VERSION"
 MAX_INTENTOS = 2
 ASAR, DESEMPAQUETADO = "app.asar", "app.asar.unpacked"
+PUENTE = Path(DESEMPAQUETADO) / "src" / "consulta_python.py"
 # SÓLO PRUEBAS: simula un corte de energía al terminar la fase indicada.
 VARIABLE_CORTE = "ATLAS_PRUEBA_CORTE_ACTUALIZACION"
 
@@ -302,19 +303,24 @@ class Actualizador:
             return False
         if descriptor["desktop"] is None or self.recursos is None:
             return True
-        if not self._instalado.exists():
-            # Los kits manuales no dejan registro del actualizador. Comparar
-            # el paquete completo, incluido el puente, sin inventar historial.
-            try:
-                paquete = empaquetar_desktop(self.recursos)
-            except (OSError, ValueError, ErrorActualizacion, zipfile.LargeZipFile):
-                return False
-            return (len(paquete) == descriptor["desktop"].get("bytes")
-                    and _sha(paquete) == descriptor["desktop"]["paquete_sha256"])
         instalado = self._leer(self._instalado, {})
-        return (instalado.get("desktop_paquete_sha256") == descriptor["desktop"]["paquete_sha256"]
-                and (self.recursos / ASAR).is_file()
-                and _sha((self.recursos / ASAR).read_bytes()) == instalado.get("desktop_asar_sha256"))
+        if not isinstance(instalado, dict):
+            return False
+        certificado = bool(descriptor.get("distribucion"))
+        try:
+            if not self._instalado.exists() or (certificado and not instalado.get("desktop_puente_sha256")):
+                # Kit manual o registro anterior. No inventar historial ni confiar
+                # sólo en el ASAR si falta la huella del puente.
+                paquete = empaquetar_desktop(self.recursos)
+                return (len(paquete) == descriptor["desktop"].get("bytes")
+                        and _sha(paquete) == descriptor["desktop"]["paquete_sha256"])
+            return (instalado.get("desktop_paquete_sha256") == descriptor["desktop"]["paquete_sha256"]
+                    and (self.recursos / ASAR).is_file()
+                    and _sha((self.recursos / ASAR).read_bytes()) == instalado.get("desktop_asar_sha256")
+                    and (not certificado or ((self.recursos / PUENTE).is_file()
+                         and _sha((self.recursos / PUENTE).read_bytes()) == instalado["desktop_puente_sha256"])))
+        except (OSError, ValueError, ErrorActualizacion, zipfile.LargeZipFile):
+            return False
 
     def _desktop_en_uso(self) -> bool:
         if os.name != "nt" or not self.proceso_desktop:
@@ -334,6 +340,7 @@ class Actualizador:
                 raise ErrorActualizacion("Desktop está abierto; se actualiza en el próximo inicio")
             verificar_commit_publicado(self.motor, descriptor["motor"]["rama"], objetivo)
             staging = None
+            puente_sha = asar_sha = None
             if usa_desktop:
                 paquete = self.cliente.descargar(descriptor["desktop"]["paquete_sha256"])
                 if _sha(paquete) != descriptor["desktop"]["paquete_sha256"]:
@@ -341,6 +348,9 @@ class Actualizador:
                 staging = self.recursos / f".atlas_actualizar_{descriptor['desktop']['paquete_sha256'][:16]}"
                 shutil.rmtree(staging, ignore_errors=True)
                 _extraer_paquete(paquete, staging)
+                if descriptor.get("distribucion"):
+                    asar_sha = _sha((staging / ASAR).read_bytes())
+                    puente_sha = _sha((staging / PUENTE).read_bytes())
         except Exception as error:  # noqa: BLE001
             return {"estado": "NO_APLICADA", "detalle": str(error)}
         # 2. Turno local: el PULL de este equipo no corre en paralelo.
@@ -391,6 +401,9 @@ class Actualizador:
                     self._fase(diario, "desktop")
                     self._corte("desktop")
                 salud = self._salud(descriptor)
+                if puente_sha and (_sha((self.recursos / PUENTE).read_bytes()) != puente_sha
+                                   or _sha((self.recursos / ASAR).read_bytes()) != asar_sha):
+                    raise ErrorActualizacion("Desktop distinto del paquete verificado")
             except Exception as error:  # noqa: BLE001 - cualquier falla: versión anterior
                 revertida = self._revertir(diario)
                 self._registrar_falla(clave, descriptor["version"], str(error))
@@ -398,7 +411,8 @@ class Actualizador:
             self._escribir(self._instalado, {
                 "version": descriptor["version"], "motor_commit": objetivo,
                 "desktop_paquete_sha256": (descriptor["desktop"] or {}).get("paquete_sha256"),
-                "desktop_asar_sha256": _sha((self.recursos / ASAR).read_bytes()) if usa_desktop else None,
+                "desktop_puente_sha256": puente_sha,
+                "desktop_asar_sha256": asar_sha or (_sha((self.recursos / ASAR).read_bytes()) if usa_desktop else None),
                 "instalado_en": _ahora()})
             fallidas = self._leer(self._fallidas, {})
             fallidas.pop(clave, None)

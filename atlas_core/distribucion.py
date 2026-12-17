@@ -197,11 +197,17 @@ def _verificar_contenido(m, local):
     return destino
 
 
-def validar_candidato(version, local=None):
-    """Solo lectura. El documento aún no necesita un ID de Drive."""
+def validar_candidato(version, local=None, *, manifiesto_drive=None):
+    """Sin turno. Si se indica el ID se exige la misma verificación que al publicar."""
     m, huella = certificado(version)
-    destino = _verificar_contenido(m, local)
+    if manifiesto_drive is None:
+        destino = _verificar_contenido(m, local)
+    else:
+        ref = dict(fecha=m["fecha"], sha256=huella, drive_id=_id(manifiesto_drive))
+        destino = verificar(ref, version, m["rama_motor"], m["commit_motor"], m["nivel_custodia_minimo"], local)
     return {"estado": "VALIDADA", "version": version, "manifiesto_sha256": huella,
+            "manifiesto_remoto": "VERIFICADO" if manifiesto_drive is not None else "SIN_COMPROBAR",
+            "manifiesto_drive": manifiesto_drive, "paquete_bytes": len(destino),
             "motor": m["commit_motor"], "paquete_sha256": aa._sha(destino),
             "publicacion": "NO_EJECUTADA", "instalacion": "NO_EJECUTADA", "cierre": "NO_EJECUTADO"}
 

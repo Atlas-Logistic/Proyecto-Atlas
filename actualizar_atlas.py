@@ -9,7 +9,7 @@ Cloud de la empresa y, si difiere, actualiza con respaldo y vuelta atrás
 automática (ver atlas_core/actualizacion_atlas.py). Siempre termina con
 código 0 salvo error de uso: Atlas arranca con lo que quede instalado.
 
-Validar sin publicar ni instalar:
+Validar sin publicar ni instalar (añadir --manifiesto-drive ID para cotejar la copia remota):
 
     python actualizar_atlas.py --validar-distribucion --version P0-20261216-A9A0342E
 
@@ -80,9 +80,11 @@ def main(argv=None) -> int:
     parser.add_argument("--nivel-minimo", type=int)
     args = parser.parse_args(argv)
 
-    publicacion = (args.rama, args.commit, args.nivel_minimo, args.manifiesto_drive, args.fecha)
+    publicacion = (args.rama, args.commit, args.nivel_minimo, args.fecha)
     if not args.publicar and any(x is not None for x in publicacion):
         parser.error("Los parámetros de publicación requieren --publicar")
+    if args.manifiesto_drive is not None and not (args.validar_distribucion or args.publicar):
+        parser.error("--manifiesto-drive requiere validación o publicación")
     if not (args.publicar or args.cerrar_distribucion) and args.sha256 is not None:
         parser.error("--sha256 requiere publicación o cierre")
     if args.version is not None and not (args.validar_distribucion or args.publicar or args.cerrar_distribucion):
@@ -93,7 +95,7 @@ def main(argv=None) -> int:
         if not args.version or args.sin_desktop:
             parser.error("Validación exige --version e incluye Desktop")
         paquete = aa.empaquetar_desktop(Path(args.desktop_recursos)) if args.desktop_recursos else None
-        print(json.dumps(validar_candidato(args.version, paquete)))
+        print(json.dumps(validar_candidato(args.version, paquete, manifiesto_drive=args.manifiesto_drive)))
         return 0
     from atlas_core.aislamiento_empresas import base_local
     from atlas_core.escritor_operativo import URL_CLOUD_POR_DEFECTO, lease_desde_entorno
