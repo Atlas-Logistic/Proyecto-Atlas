@@ -79,10 +79,12 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-023 | Aislamiento y estabilización del entorno de pruebas | ✓ | ✓ | — | — | ◐ | PARCIAL (arnés publicado; quedan pruebas que dependen de datos reales, ver P-017) | P1 |
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
-| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ◐ | ◐ | — | — | — | EN CURSO (fase 1 publicada `b2e90ac`; fase 2 en desarrollo aislado) | P0 |
+| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✓ | ✓ | — | — | — | DESARROLLADO Y CERTIFICADO EN AISLAMIENTO (fase 1 `b2e90ac`, fase 2 en la rama P-026/P-028; sin instalar) | P0 |
 | P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ◐ | ABIERTO (aplicado en D1 el 17/12; inicio de sesión validado por Javier; falta validar el próximo envío real) | P2 |
-| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✗ | — | — | — | — | EN CURSO (diagnosticado el 17/12; desarrollo autorizado) | P0 |
+| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✓ | ✓ | — | — | — | DESARROLLADO Y CERTIFICADO EN AISLAMIENTO (Motor rama P-026/P-028, Desktop `da177e7`; sin instalar) | P0 |
 | P-029 | Fecha de emisión anómala (año 2020) en la guía 473425 | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
+| P-030 | Archivos del informe con nombre `Informe_<empresa activa>_<fecha del informe>.pdf/.xlsx` | ✗ | — | — | — | — | ABIERTO (registrado; sin desarrollar) | P2 |
+| P-031 | Fallos de pruebas preexistentes: 53 en Motor y 9 en Desktop (10 con posible efecto en Revisión) | ◐ | — | — | — | — | ABIERTO (clasificado; clase E sin diagnosticar) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -430,7 +432,7 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 ### P-026 · Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836)
 
 - **Alta:** 16/12/2026, diagnóstico en sólo lectura en CASA (Claude Code, a pedido de Javier). No se reprocesó nada ni se tocaron datos.
-- **Estado real:** defecto diagnosticado; sin corregir. La guía 493836 sigue sin ingresar.
+- **Estado real:** corregido en desarrollo (fase 1 `b2e90ac`, fase 2 al final de este registro); **sin instalar**. La guía 493836 está recuperada operativamente por Mobile y su fila ERROR sigue intacta por decisión de Javier.
 - **Síntoma.** Javier ingresó en Desktop la foto `493836.jpeg` a las 16:19 (lote `20261216_161953_ad010b64`). Desktop respondió: «Guía guardada para revisión técnica, sin éxito de procesamiento: RuntimeError: OCR: ValueError: Fecha de emisión truncada sin consenso focal; requiere una captura más legible. (tras 7.4s)».
 - **Estado comprobado.**
   - **Foto original conservada.** Está en `operacion/entradas/20261216_161953_ad010b64/493836.jpeg`, en la raíz de trabajo y en G:. Las dos copias tienen el mismo SHA-256 que el manifiesto de ingesta (`db85db01…2d524`). Mide 720 × 1280 y pesa 79 KB: es una imagen comprimida, probablemente reenviada por mensajería. Una persona lee la fecha de emisión 16-12-2026, y la fecha de salida del documento también es 16-12-2026. No hay traza OCR de esta guía, así que la evidencia de las lecturas focales (`evidencia_manual`) se perdió.
@@ -521,6 +523,15 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - **No se revisó el ASAR instalado**, que puede llevar cambios fuera de git, ni el archivo de origen que Javier eligió en el PC.
   - **Tarea para cuando se aborde P-026.** Verificar si alguna parte de la recepción de imágenes en Desktop degrada la foto: el selector de archivos, el arrastre, el ASAR instalado o el origen del archivo en el PC. Para eso hay que comparar la resolución y el SHA-256 del archivo de origen con los de la copia en `operacion/entradas`. Si la degradación ocurre antes de Desktop, conviene que Desktop avise cuando reciba una imagen de baja resolución.
   - **Respaldo.** Los scripts de la réplica están en `docs/p026_ingreso_493836_20261216/`. Las fotos, el dataset y los resultados se quedan en `C:\Atlas\pruebas\r493836-20261216`. Hoy no se iniciaron desarrollos ni instalaciones.
+
+- **Fase 2 (17/12/2026, desarrollo aislado, sin instalar).**
+  - **Toda guía sin lectura aparece en Revisión.** El tipo `DOCUMENTO_SIN_LECTURA` (`documentos_sin_lectura.py`) cubre filas ERROR, sin folio o con marcadores de ausencia. La revalidación normaliza su estado y la regeneración publica la tarjeta.
+  - **Se recupera desde la tarjeta.** B1 ejecuta `DOCUMENTO_IDENTIFICAR_SIN_LECTURA`, conservando el original y su traza.
+  - **Las filas reemplazadas no se duplican.** `gestor_viajes` omite las filas SUPERADO y el reparador retira `DOCUMENTO_NO_PROCESADO`.
+  - **Clasificación IA.** `FECHA_EMISION_ILEGIBLE` queda en `MOTIVOS_DOCUMENTALES_TECNICOS_NO_ELEGIBLES` (corrige un fallo de la fase 1 en `test_b1_universal_r7`).
+  - **Pruebas.** `test_p026_documentos_sin_lectura` y `test_p026_fecha_ilegible`. Regresión completa sin fallos nuevos ([regresion.md](p028_revision_accionable_20261217/regresion.md)).
+  - **Publicación.** Los commits están en la rama `feat/p026-ocr-revision-recuperable-20261217` (ver el historial).
+  - **Pendientes de la fase 2.** La fila ERROR `493836.jpeg` sigue intacta en producción, por decisión de Javier. La verificación de una posible degradación de la imagen en la recepción de Desktop sigue sin hacerse.
 
 ### P-027 · Renombrar la cuenta Mobile `chofer-prueba-javier`
 
@@ -674,6 +685,16 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Decisión de Javier.** No confirmará direcciones, coordenadas ni plantas sin verificarlas. Las resolverá desde Atlas cuando las herramientas estén disponibles: **no se aplica ninguna decisión operativa en su nombre.**
 - **Coordinación.** Se desarrolla junto con P-026 (misma rama y worktree), porque comparten la ruta de tarjetas en B1 (`b1_operador.py`) y la presentación en Desktop (`decisiones_pendientes_ui.js`). Reserva en COORDINACION.md (17/12).
 - **Prioridad:** P0, por decisión de Javier al autorizar el desarrollo.
+- **Cierre del desarrollo (17/12/2026, aislado, sin instalar).** Detalle en [README](p028_revision_accionable_20261217/README.md).
+  - **Acción nueva `DOCUMENTO_UBICAR_DESTINO`.** Recibe un punto verificado (enlace de Google Maps o coordenada), con validación de Chile, de la comuna según INE, de la precisión, de los puntos contradictorios y de los puntos repetidos.
+  - **Bloqueo real por tarjeta.** UBICACIONES_CONTRADICTORIAS, ORIGEN, UBICACION o TECNICO, con mapa y Google Maps en Desktop. Los técnicos se reintentan solos y no cuentan como pendientes.
+  - **Todas las acciones B1 desde la tarjeta.** Elección «es la N», planta, transporte y otros datos nombrados de la misma guía. «Carro», «rampla» y «semirremolque» identifican la rampla.
+  - **Propuesta de la misma calle.** 464653 propone «PDTE. RIESCO 5903» y se confirma desde la tarjeta (comprobado en una copia fresca).
+  - **Sin límite de 60 rutas.** La elección de ubicación muestra todas las guías y pide una sola confirmación. Las consultas reales se espacian en tramos de 60 por minuto dentro del lote atómico (SANTA ISABEL «es la 2»: 97 guías, 98/98 cambios en la copia).
+  - **«Ver guía original»** en las 15 categorías de tarjeta.
+  - **Certificación.** Regresión Motor sin fallos nuevos ([regresion.md](p028_revision_accionable_20261217/regresion.md)). Desktop: 1740 pruebas con los mismos 9 fallos previos.
+  - **Fallos previos.** Clasificados como P-031. La clase E no queda cubierta por esta certificación.
+  - **No se aplicó ninguna decisión operativa en producción.** Las 14 tarjetas reales siguen pendientes de Javier.
 
 ### P-029 · Fecha de emisión anómala en la guía 473425
 
@@ -684,6 +705,45 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - si el informe publica esa fecha;
   - por qué no hay una tarjeta `FECHA_SOSPECHOSA`.
 - **Prioridad propuesta:** P2.
+
+### P-030 · Nombre de los archivos del informe MBT
+
+- **Alta:** 17/12/2026, a pedido de Javier, **sólo como registro: sin desarrollar.** Javier lo pidió como «P-029». Ese identificador ya era de la guía 473425 y los identificadores del Diario son permanentes, así que se registra como P-030.
+- **Pedido.** El PDF y el Excel del informe deben llamarse `Informe_MBT_<fecha del informe>.pdf` y `.xlsx`. Por ejemplo, `Informe_MBT_2026-12-16.pdf` y `Informe_MBT_2026-12-16.xlsx`.
+- **Condiciones:**
+  - la fecha es la del informe, no la de exportación ni un valor fijo;
+  - «MBT» sale del nombre de la empresa activa (multiempresa, P-008), nunca escrito en el código;
+  - el contenido y el diseño actuales no cambian.
+- **Sin diagnosticar:**
+  - qué nombre usa hoy la exportación de Desktop;
+  - qué fecha toma un informe de varios días (rango o vista «Todo»);
+  - qué nombre corto de empresa es apto para un archivo.
+- **Prioridad propuesta:** P2.
+
+### P-031 · Fallos de pruebas preexistentes en Motor (53) y Desktop (9)
+
+- **Alta:** 17/12/2026, a pedido de Javier, al cerrar P-026 y P-028: «No las des por aceptadas únicamente porque sean anteriores».
+- **Relación con P-017.** P-017 clasificó la línea base del 16/12. P-031 es la clasificación comprobada, prueba por prueba, del conjunto que falla igual antes y después de P-026/P-028. Se lleva aparte para no mezclarla con la certificación de esas entregas.
+- **Hechos comprobados:**
+  - **Motor:** fallan las mismas 53 pruebas en `1aa1401` (anterior a P-026) y en la rama P-026 + P-028.
+  - Una 54.ª, `test_b1_universal_r7`, venía de P-026 fase 1 y se corrigió.
+  - **Desktop:** fallan las mismas 9 pruebas en `95d47b7` y en la rama P-028. Las «19» informadas antes incluían 10 que fallaban sólo porque al worktree le faltaba `node_modules`.
+- **Clasificación.** Detalle en [fallos_preexistentes.md](p028_revision_accionable_20261217/fallos_preexistentes.md).
+  - **Motor:**
+    - A, entorno: 5;
+    - B, fixture o arnés obsoleto: 18;
+    - C, cambio deliberado no reflejado en la prueba: 4. `DESTINO_SIN_CONFIRMAR` sin DESPACHAR A desaparece desde `a5f0d21`, por bisección;
+    - D, defectos ya registrados (P-020, P-021, P-022): 4;
+    - **E, posible defecto funcional en Revisión o B1: 10**. Entre ellos, `CHOFER_DESCONOCIDO` no se publica desde `d040bea`, por bisección; una `DESTINO_NO_RESUELTO` hermana no se retira sola; y el cierre de una tarjeta no sobrevive a la reconciliación;
+    - F, consultas B1 sin resultados (hipótesis: fechas envejecidas de los fixtures, sin comprobar): 9;
+    - G, custodia en modo rotativo: 3. Producción no usa ese modo, pero estos fallos impiden activarlo.
+  - **Desktop:** las 9 son de arnés o de ruta.
+    - Con el arnés corregido en una copia, pasan las de orden de exportación MBT (6/6) y la del contador «en curso».
+    - Los 3 CLI existen en `Proyecto-Atlas`.
+- **Efecto sobre la certificación.**
+  - P-026/P-028 no agregan ni quitan fallos.
+  - La garantía de P-028 «ninguna tarjeta desaparece ni se cierra en falso» **no cubre** los caminos de la clase E.
+- **Prioridad propuesta:** P1, empezando por la clase E.
 
 ## Validaciones positivas registradas
 
@@ -727,3 +787,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 17/12/2026 | P-027 ejecutado en D1 a pedido de Javier (adelantado al 17/12): `javier-cloud-prueba` → `javier-admin` y «Javier prueba Cloud» → «Javier Admin»; 1 fila; identidad, contraseña, sesiones, 10 envíos Cloud y 5 envíos CASA/G: intactos; PULL con código 0. Se registran los 4 scripts manuales que dependen del nombre antiguo. Queda abierto hasta la validación operativa | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027: inicio de sesión con `javier-admin` validado por Javier (2 sesiones nuevas en D1, la cuenta y los 10 envíos intactos). Sigue abierto, pendiente sólo del próximo envío real. Wrangler cerrado y reserva liberada | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-028 agregado (tarjetas de Revisión sin acción útil: diagnóstico de las 14 decisiones de ruta, 6 defectos generales y los 10 requisitos de Javier; desarrollo autorizado junto con P-026, en P0). P-029 agregado (fecha 2020 en la guía 473425). P-026 en curso: fase 1 publicada en `b2e90ac` | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-026 fase 2 y P-028 desarrollados y certificados en aislamiento. Motor en la rama `feat/p026-ocr-revision-recuperable-20261217` (los SHA se registran en COORDINACION.md al publicar), Desktop `da177e7`. Sin instalar ni activar. P-030 agregado (nombre de los archivos del informe; Javier lo pidió como «P-029», ya ocupado). P-031 agregado (53 + 9 fallos de pruebas preexistentes, clasificados) | Claude Code (CASA), a pedido de Javier |

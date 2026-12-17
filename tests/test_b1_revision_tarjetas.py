@@ -85,9 +85,32 @@ def test_frases_de_tarjeta_se_reescriben_a_la_frase_canonica(texto):
     assert canonica is not None and canonica.startswith(f"En la guía {GUIA} el peso correcto es ")
 
 
-@pytest.mark.parametrize("texto", ["el cliente es OTRO SA", "hola", "no sé", "la rampla es JC4173", "revisar después"])
+@pytest.mark.parametrize("texto", ["hola", "no sé", "revisar después"])
 def test_otro_dato_o_texto_libre_no_se_toma_como_correccion(texto):
     assert instruccion_en_revision(PESO, texto) is None
+
+
+# P-028 requisito 1 (17/12): desde una tarjeta se puede corregir OTRO dato
+# NOMBRADO de la MISMA guía. Antes se rechazaba; ahora pasa a la frase
+# canónica y por vista previa + confirmación. La tarjeta sólo se cierra si
+# su propio problema queda resuelto. Texto libre y otra guía siguen fuera.
+@pytest.mark.parametrize(("texto", "canonica"), [
+    ("el cliente es OTRO SA", f"Corrige el cliente de la guía {GUIA} a OTRO SA"),
+    ("la rampla es JC4173", f"Corrige la rampla de la guía {GUIA} a JC4173"),
+])
+def test_otro_dato_nombrado_de_la_misma_guia_se_reescribe(texto, canonica):
+    assert instruccion_en_revision(PESO, texto) == canonica
+
+
+def test_otro_dato_desde_la_tarjeta_pasa_por_vista_previa_y_no_cierra_en_falso(tarjetas):
+    sha = _sha(tarjetas["dataset"])
+    b1 = OperadorB1(tarjetas["raiz"])
+    conv = f"revision-{tarjetas['peso']}"
+    r = b1.atender(conv, _en(tarjetas["peso"], f"corrige la rampla de la guía {GUIA} a JC4178"))
+    assert r["estado"] == "PREVIEW_PENDIENTE" and r["accion"] == "DOCUMENTO_CORREGIR_CAMPO", r
+    assert "esta tarjeta se cierra si el problema queda resuelto" in r["mensaje"]
+    assert b1.atender(conv, _en(tarjetas["peso"], "no"))["estado"] == "CANCELADA"
+    assert _sha(tarjetas["dataset"]) == sha
 
 
 def test_destino_usa_la_revision_exacta_de_la_tarjeta():
@@ -146,9 +169,8 @@ def test_cancelar_desde_la_tarjeta_no_escribe(tarjetas):
 
 
 @pytest.mark.parametrize(("texto", "esperado"), [
-    ("el cliente es OTRO SA", "No entendí la corrección de el peso"),
+    ("el cliente es OTRO SA", "no es un cliente registrado"),  # P-028: se entiende; el catálogo lo rechaza
     ("En la guía 500001 el peso correcto es 12.450 kg", "la instrucción menciona la guía 500001"),
-    ("corrige la rampla de la guía 482816 a JC4178", "No entendí la corrección de el peso"),
     ("hola", "por ejemplo: «el peso correcto es 12.450 kg»"),
 ])
 def test_instrucciones_ambiguas_o_ajenas_piden_aclaracion_sin_escribir(tarjetas, texto, esperado):

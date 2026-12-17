@@ -43,6 +43,11 @@ from types import SimpleNamespace
 
 from atlas_core.catalogo_destinos import DISTANCIA_MAXIMA_DESTINOS_EQUIVALENTES_M
 
+# Consultas reales al proveedor de rutas por minuto durante una confirmación
+# (su límite por minuto). P-028 (17/12/2026): ya NO limita cuántas guías
+# admite una decisión -- SANTA ISABEL 585, ubicación 2, mueve 97 rutas --: la
+# persona ve el impacto completo y confirma una sola vez; el lote atómico se
+# aplica entero (o nada) y las consultas se espacian en tramos de este tamaño.
 MAXIMO_RECALCULOS = 60
 TIPO_PENDIENTE = "DESTINO_DUPLICADO"
 ACCION_PENDIENTE = "FICHA_EDITAR"  # el lote atómico de B1 confirma con «sí»
@@ -713,11 +718,6 @@ def proponer(operador, estado: dict, conversacion_id: str, mencion: str, numero:
     # tiene ninguno, el confirmado más antiguo, movido a la ubicación elegida.
     canonico = next((d for d in elegida.registros if d.estado_calidad == "CONFIRMADO"), confirmados[0])
     plan = _plan_guias(analisis, elegida)
-    if len(plan["recalcular"]) > MAXIMO_RECALCULOS:
-        operador._fijar_pendiente(estado, conversacion_id, None)
-        return {"estado": "RECHAZADA", "accion": "DESTINO_DUPLICADO_RESOLVER",
-                "mensaje": (f"La propuesta recalcularía {len(plan['recalcular'])} rutas (máximo {MAXIMO_RECALCULOS} "
-                            "por confirmación). No se cambió nada.")}
     referencia = " ".join(str(texto).split())[:500]
     items, errores, excluidos = _items(operador, analisis, elegida, canonico, plan, referencia,
                                        actor=actor, origen=origen)
@@ -747,6 +747,11 @@ def proponer(operador, estado: dict, conversacion_id: str, mencion: str, numero:
     if recalcular:
         partes.append(f"Se recalcula la ruta de {len(recalcular)} "
                       f"{'guía' if len(recalcular) == 1 else 'guías'}: {_lista(recalcular, 20)}.")
+        if len(recalcular) > MAXIMO_RECALCULOS:
+            tramos = -(-len(recalcular) // MAXIMO_RECALCULOS)
+            partes.append(f"Con una sola confirmación se aplica todo junto o nada: Atlas consulta el servicio de rutas "
+                          f"en {tramos} tramos de hasta {MAXIMO_RECALCULOS} por minuto y publica el resultado sólo "
+                          "si el lote completo queda validado.")
         por_huella = [g for g in plan["recalcular"] if g.huella]
         if por_huella:
             partes.append(f"De ellas, {len(por_huella)} no guardan su punto de llegada, pero su ruta tiene exactamente "
@@ -780,16 +785,34 @@ class _RutasDelLote:
     dejaría rutas pendientes). Sólo se reutilizan rutas calculadas; todo lo
     demás (geocodificación, nombre) se delega al proveedor real."""
 
-    def __init__(self, proveedor):
+    def __init__(self, proveedor, *, maximo_por_minuto: int = MAXIMO_RECALCULOS, reloj=None, dormir=None):
+        import time
         self._proveedor = proveedor
         self._rutas: dict = {}
         self.consultas = 0
+        # Tramos de consultas reales: nunca más de `maximo_por_minuto` en 60 s.
+        self._maximo = max(1, int(maximo_por_minuto))
+        self._reloj = reloj or time.monotonic
+        self._dormir = dormir or time.sleep
+        self._instantes: list[float] = []
+        self.esperas = 0
+
+    def _esperar_turno(self) -> None:
+        ahora = self._reloj()
+        self._instantes = [t for t in self._instantes if ahora - t < 60.0]
+        if len(self._instantes) >= self._maximo:
+            self.esperas += 1
+            self._dormir(max(0.0, 60.0 - (ahora - self._instantes[0])) + 0.05)  # margen ante redondeos
+            ahora = self._reloj()
+            self._instantes = [t for t in self._instantes if ahora - t < 60.0]
+        self._instantes.append(ahora)
 
     def calcular_ruta(self, origen, destino, perfil="driving-hgv", *args, **kwargs):
         from atlas_core.rutas.modelos import EstadoRuta
         clave = (repr(origen), repr(destino), perfil, repr(args), repr(sorted(kwargs.items())))
         if clave in self._rutas:
             return self._rutas[clave]
+        self._esperar_turno()
         self.consultas += 1
         resultado = self._proveedor.calcular_ruta(origen, destino, perfil, *args, **kwargs)
         if getattr(resultado, "estado", None) == EstadoRuta.RUTA_CALCULADA:
