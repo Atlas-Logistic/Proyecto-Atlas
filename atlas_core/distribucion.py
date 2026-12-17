@@ -59,6 +59,11 @@ def _drive(ident, consulta):
 
 
 def descargar(ident, fecha, nombre):
+    modo = os.environ.get("ATLAS_DRIVE_MODO", "propietario")
+    if modo == "compartido":
+        from .lector_drive import descargar as leer_compartido
+        return leer_compartido(ident, fecha, nombre)
+    exigir(modo == "propietario" and "ATLAS_DRIVE_LECTOR_TOKEN" not in os.environ, "modo Drive incompatible")
     actual = _id(ident)
     for esperado in (nombre, fecha, "desktop", "distribucion", "Atlas_plataforma"):
         meta = json.loads(_drive(actual, "fields=name,parents,trashed"))
@@ -74,11 +79,16 @@ def comprobar(datos, ficha):
            "tamaño o SHA-256 incorrecto: " + ficha["archivo"])
 
 
+def _entorno_git():
+    secretos = {"ATLAS_DRIVE_TOKEN", "ATLAS_DRIVE_LECTOR_TOKEN", "ATLAS_CLOUD_MOTOR_TOKEN", "ATLAS_PROMOCION_TOKEN"}
+    return {k: v for k, v in os.environ.items() if k.upper() not in secretos}
+
+
 def codigo(repo, rama, sha):
     exigir(re.fullmatch("[0-9a-f]{40}", sha) and re.fullmatch(r"[a-zA-Z0-9_./-]+", rama), "referencia Git inválida")
     url = "https://github.com/Atlas-Logistic/" + repo + ".git"
     ref = "refs/heads/" + rama
-    r = subprocess.run(["git", "ls-remote", "--exit-code", url, ref], capture_output=True, timeout=60)
+    r = subprocess.run(["git", "ls-remote", "--exit-code", url, ref], capture_output=True, env=_entorno_git(), timeout=60)
     exigir(r.returncode == 0 and r.stdout.decode().split() == [sha, ref], "SHA remoto distinto: " + repo + "/" + rama)
 
 
@@ -131,7 +141,7 @@ def recuperar_kit(kit):
     codigo("Proyecto-Atlas", rama, sha)
     with tempfile.TemporaryDirectory() as tmp:
         def git(*args):
-            return subprocess.run(["git", "-C", tmp, *args], capture_output=True, timeout=120, check=True).stdout
+            return subprocess.run(["git", "-C", tmp, *args], capture_output=True, env=_entorno_git(), timeout=120, check=True).stdout
 
         git("init", "--bare", "--quiet")
         git("fetch", "--depth=1", "--no-tags", "https://github.com/Atlas-Logistic/Proyecto-Atlas.git",
