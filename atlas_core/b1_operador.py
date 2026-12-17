@@ -513,6 +513,7 @@ _FALTA_POR_MOTIVO = {
     "CORRECCION_MANUAL_LOGISTICA": "falta la dirección correcta del destino.",
     "PESO_NO_DISPONIBLE": "no se leyó el peso; falta el peso en kilos.",
     "FECHA_ALEJADA_RECEPCION": "la fecha leída está muy alejada de la recepción; falta confirmar o corregir la fecha de emisión.",
+    "FECHA_NO_LEIDA": "no se pudo leer la fecha de emisión; falta la fecha (día-mes-año) de la guía original.",
     "CLIENTE_AUSENTE": "la guía no trae cliente legible; falta la razón social.",
     "OBRA_SIN_RELACION_CONFIRMADA_UNICA": "la obra se conoce, pero falta confirmar este destino.",
 }

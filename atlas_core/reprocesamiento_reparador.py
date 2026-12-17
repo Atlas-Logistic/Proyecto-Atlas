@@ -1103,7 +1103,9 @@ _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO: dict[str, tuple[str, ...]] = {
     # Sólo se retiran motivos que describen exactamente el campo corregido.
     # En particular, DOCUMENTO_DEGRADADO y cualquier otro motivo crítico
     # independiente se conservan y mantienen el documento en revisión.
-    "fecha": (MotivoRevisionDocumento.FECHA_SIN_CORROBORAR.value,),
+    # P-026: la fecha de emisión ilegible también describe sólo la fecha.
+    "fecha": (MotivoRevisionDocumento.FECHA_SIN_CORROBORAR.value,
+              MotivoRevisionDocumento.FECHA_EMISION_ILEGIBLE.value),
     # Ambos describen el peso anterior (atípico / autocorregido por OCR). Un
     # peso nuevo atípico vuelve a marcarse abajo, igual que CORREGIR_PESO.
     "peso_kg": (MotivoRevisionDocumento.PESO_OPERACIONALMENTE_ATIPICO.value,

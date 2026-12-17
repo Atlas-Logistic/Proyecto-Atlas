@@ -10,6 +10,47 @@ from datetime import datetime, timezone
 from typing import Iterable, Mapping
 
 UMBRAL_DIAS = 365
+# P-026: guía procesada sin fecha de emisión legible. La tarjeta pide la
+# fecha a una persona (B1); nunca propone ni aplica un valor.
+MOTIVO_FECHA_NO_LEIDA = 'FECHA_NO_LEIDA'
+MOTIVO_DOCUMENTO_FECHA_ILEGIBLE = 'FECHA_EMISION_ILEGIBLE'
+
+
+def _fecha_valida(valor: str) -> bool:
+    try:
+        datetime.strptime(valor, '%d-%m-%Y')
+        return True
+    except ValueError:
+        return False
+
+
+def fecha_no_leida(fila: Mapping[str, object]) -> dict | None:
+    """Alerta para una guía OK con folio y sin fecha de emisión válida.
+
+    Aplica si el OCR declaró la fecha ilegible (P-026) o si la guía entró
+    desde el corte de las tarjetas de campo ausente (mismo criterio que
+    PESO_NO_DISPONIBLE). Al corregirse la fecha deja de detectarse.
+    """
+    from atlas_core.decisiones_pendientes import _ingresada_desde_tarjetas_campo_ausente
+
+    archivo = str(fila.get('archivo') or '').strip()
+    guia = str(fila.get('numero_guia') or '').strip()
+    valor = str(fila.get('fecha') or '').strip()
+    if (not archivo or not guia.isdigit() or _fecha_valida(valor)
+            or str(fila.get('estado_procesamiento') or '').strip() != 'OK'):
+        return None
+    motivos = {m.strip() for m in str(fila.get('motivos_revision_documento') or '').split('|')}
+    if MOTIVO_DOCUMENTO_FECHA_ILEGIBLE not in motivos and not _ingresada_desde_tarjetas_campo_ausente(fila):
+        return None
+    evidencia = {}
+    try:
+        metricas = json.loads(str(fila.get('metricas_procesamiento_json') or '{}'))
+        if isinstance(metricas, Mapping) and isinstance(metricas.get('fecha_emision_sin_consenso'), Mapping):
+            evidencia = dict(metricas['fecha_emision_sin_consenso'])
+    except (ValueError, TypeError):
+        pass
+    return {'archivo': archivo, 'numero_guia': guia, 'fecha_documental': valor,
+            'motivo': MOTIVO_FECHA_NO_LEIDA, 'evidencia_fecha': evidencia}
 
 
 def alerta_fecha(fila: Mapping[str, object], aplicaciones: Iterable[Mapping[str, object]] = ()) -> dict | None:
@@ -25,6 +66,9 @@ def alerta_fecha(fila: Mapping[str, object], aplicaciones: Iterable[Mapping[str,
     archivo = str(fila.get('archivo') or '').strip()
     if not archivo:
         return None
+    sin_fecha = fecha_no_leida(fila)
+    if sin_fecha is not None:
+        return sin_fecha
     try:
         fecha = datetime.strptime(valor, '%d-%m-%Y').date()
         metricas = json.loads(str(fila.get('metricas_procesamiento_json') or '{}'))
@@ -81,6 +125,17 @@ def actualizar_alertas(filas, decisiones, aplicaciones, *, guias_objetivo=None):
     for archivo, f in evaluables.items():
         aviso = alerta_fecha(f, aplicaciones)
         if aviso is None:
+            continue
+        if aviso['motivo'] == MOTIVO_FECHA_NO_LEIDA:
+            evidencias = [{'tipo': 'FECHA_EMISION_NO_LEIDA', 'valor': aviso['fecha_documental']}]
+            if aviso['evidencia_fecha']:
+                evidencias.append({'tipo': 'RELECTURA_FOCAL_SIN_CONSENSO', **aviso['evidencia_fecha']})
+            salida.append(crear_decision(
+                tipo='FECHA_SOSPECHOSA', entidad='DOCUMENTO', archivo=archivo,
+                numero_guia=aviso['numero_guia'], numero_transporte=str(f.get('numero_transporte') or ''),
+                campo='fecha', valor_documental=aviso['fecha_documental'], valor_normalizado='',
+                identidad_resuelta=None, candidatos=[], motivos=[MOTIVO_FECHA_NO_LEIDA],
+                evidencias=evidencias, acciones_permitidas=['POSPONER']))
             continue
         salida.append(crear_decision(
             tipo='FECHA_SOSPECHOSA', entidad='DOCUMENTO', archivo=archivo,

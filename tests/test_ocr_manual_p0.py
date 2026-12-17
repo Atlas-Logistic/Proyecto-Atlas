@@ -57,13 +57,16 @@ def test_recupera_fecha_sin_otra_lectura_completa_y_conserva_original(monkeypatc
     assert p.evidencia_manual[0]['valor']=='21-10-2026'
 
 
-def test_fecha_truncada_sin_consenso_es_error_no_fecha_de_salida(monkeypatch):
+def test_fecha_truncada_sin_consenso_no_inventa_ni_usa_salida(monkeypatch):
+    # P-026: ya no aborta la guía; la fecha truncada se descarta y queda
+    # como evidencia para que procesar_archivo la deje en revisión.
     p=RapidOCRManualProvider()
     def comando(**kw):
         if kw['op']=='bloques':return [[b.bounding_box,b.texto,b.confianza] for b in [bloque('FECHADEEMISION'),bloque('21-10-202',150,0,70)]]
         return {'lecturas':[lectura('21-10-2026','G')]}
     monkeypatch.setattr(p,'_comando',comando)
-    with pytest.raises(ValueError,match='sin consenso'):p.leer_texto('cualquiera.jpeg')
+    assert p.leer_texto('cualquiera.jpeg')==['FECHA DE EMISION']
+    assert p.fecha_emision_sin_consenso('cualquiera.jpeg')['estado']=='SIN_CONSENSO'
 
 
 def test_factory_no_cambia_pull(monkeypatch):
