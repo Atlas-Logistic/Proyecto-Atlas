@@ -1099,7 +1099,10 @@ _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO: dict[str, tuple[str, ...]] = {
         MotivoRevisionDocumento.PATENTE_SIN_HOMOLOGAR.value,
         MotivoRevisionDocumento.PATENTE_AMBIGUA.value,
     ),
-    "numero_transporte": (_MOTIVO_TRANSPORTE, _MOTIVO_TRANSPORTE_SIN_ETIQUETA),
+    # P-026: un documento identificado por una persona (DOCUMENTO_NO_PROCESADO)
+    # se completa al darle su transporte: desde ahí es un viaje con sus
+    # propias tarjetas de campo.
+    "numero_transporte": (_MOTIVO_TRANSPORTE, _MOTIVO_TRANSPORTE_SIN_ETIQUETA, "DOCUMENTO_NO_PROCESADO"),
     # Sólo se retiran motivos que describen exactamente el campo corregido.
     # En particular, DOCUMENTO_DEGRADADO y cualquier otro motivo crítico
     # independiente se conservan y mantienen el documento en revisión.

@@ -399,6 +399,10 @@ def _escribir_filas_completas(ruta_csv: Path, filas: list[dict[str, str]], *, tr
                 for campo in campos_protegidos:
                     if campo in original:
                         fila[campo] = original[campo]
+    # P-026 (493836): un documento que no se pudo leer nunca queda "OK" por
+    # un recálculo desde sus motivos (no tiene ninguno): sigue en revisión.
+    from atlas_core.documentos_sin_lectura import normalizar_estados_sin_lectura
+    normalizar_estados_sin_lectura(filas)
     # Caso real 474823: un surrogate suelto en cualquier valor abortaba la
     # escritura UTF-8 a mitad de archivo. Se sanea sólo lo inválido (con
     # trazabilidad en el log); el texto Unicode válido queda intacto.
