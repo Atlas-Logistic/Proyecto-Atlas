@@ -80,7 +80,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 | P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (guía recuperada por Mobile; defecto abierto) | P0 |
-| P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ✗ | ABIERTO (aplicado en D1 el 17/12; pendiente la validación operativa de Javier) | P2 |
+| P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ◐ | ABIERTO (aplicado en D1 el 17/12; inicio de sesión validado por Javier; falta validar el próximo envío real) | P2 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -599,7 +599,17 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - `scripts/verificar_contrato_v2_publico.ps1`.
 
     Si se vuelven a usar, hay que poner `javier-admin`. `provisionar_usuario_prueba.ps1` crearía otra cuenta con el nombre antiguo.
-  - **Pendiente para cerrar (Javier).**
+  - **Inicio de sesión validado (17/12, 09:23).** Javier confirma que entra a Mobile con `javier-admin` y ve «Javier Admin». En D1, sólo lectura (`evidencia/07_d1_tras_login.txt`):
+    - hay 2 sesiones nuevas de la cuenta (de 9 a 11; vigentes de 5 a 7; la última a las 12:23:41Z);
+    - la cuenta, la huella de la contraseña y los 10 envíos están idénticos a los de después del cambio.
+
+    Sesión de Wrangler cerrada y reserva liberada.
+  - **Pendiente para cerrar: sólo el próximo envío real.** No hay una guía disponible el 17/12. Con el próximo envío de `javier-admin` hay que comprobar:
+    - que el envío lleva el `chofer_id` `chofer-prueba-javier`;
+    - que el dataset queda con el chofer real de la guía;
+    - que los 10 envíos anteriores siguen intactos;
+    - que el PULL termina con código 0 y la custodia sin diferencias.
+  - **Pendiente original (referencia).**
     - Iniciar sesión en Mobile con `javier-admin`.
     - Comprobar que `javier-cloud-prueba` ya no entra.
     - Hacer un envío de prueba asociado al chofer real de la guía.
@@ -649,3 +659,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | Cierre del día en P-026: Javier confirma que envió la captura desde `chofer-prueba-javier`; la fila ERROR queda intacta por su decisión; se agregan la diferencia de resolución (720 × 1280 frente a 2160 × 3840) y la verificación pendiente de una posible degradación en la recepción de Desktop; respaldo de los scripts de la réplica. P-026 sigue abierto en P0 | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027 agregado: renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin`, conservando `usuario_id`, `chofer_id`, contraseña e historial. Incluye el diagnóstico de sólo lectura (esquema D1, sin ruta administrativa para renombrar, 5 envíos asociados al chofer real) y el procedimiento para el 18/12. No se ejecutó | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027 ejecutado en D1 a pedido de Javier (adelantado al 17/12): `javier-cloud-prueba` → `javier-admin` y «Javier prueba Cloud» → «Javier Admin»; 1 fila; identidad, contraseña, sesiones, 10 envíos Cloud y 5 envíos CASA/G: intactos; PULL con código 0. Se registran los 4 scripts manuales que dependen del nombre antiguo. Queda abierto hasta la validación operativa | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-027: inicio de sesión con `javier-admin` validado por Javier (2 sesiones nuevas en D1, la cuenta y los 10 envíos intactos). Sigue abierto, pendiente sólo del próximo envío real. Wrangler cerrado y reserva liberada | Claude Code (CASA), a pedido de Javier |
