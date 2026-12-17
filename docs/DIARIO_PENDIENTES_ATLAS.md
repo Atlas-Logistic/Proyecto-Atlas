@@ -79,8 +79,10 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-023 | Aislamiento y estabilización del entorno de pruebas | ✓ | ✓ | — | — | ◐ | PARCIAL (arnés publicado; quedan pruebas que dependen de datos reales, ver P-017) | P1 |
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
-| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (guía recuperada por Mobile; defecto abierto) | P0 |
+| P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ◐ | ◐ | — | — | — | EN CURSO (fase 1 publicada `b2e90ac`; fase 2 en desarrollo aislado) | P0 |
 | P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ◐ | ABIERTO (aplicado en D1 el 17/12; inicio de sesión validado por Javier; falta validar el próximo envío real) | P2 |
+| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✗ | — | — | — | — | EN CURSO (diagnosticado el 17/12; desarrollo autorizado) | P0 |
+| P-029 | Fecha de emisión anómala (año 2020) en la guía 473425 | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -619,6 +621,70 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Relación.** Cuenta usada en P-026 para recuperar la guía 493836 (envío `5008894b`). Relacionado con P-011 (sesiones Mobile) y P-008 (multiempresa).
 - **Prioridad propuesta:** P2. Es un cambio de nombre y no afecta la operación.
 
+### P-028 · Tarjetas de Revisión sin acción útil
+
+- **Alta:** 17/12/2026, a pedido de Javier: «aparecen 13 tarjetas en Revisión sobre las que no puedo realizar ninguna acción útil». Diagnóstico en sólo lectura y en una copia aislada (`C:/Atlas/pruebas/tarjetas13-20261217`, escritor simulado, sin token Cloud). **No se modificó ningún dato operativo.**
+- **¿Estaba registrado?** En parte.
+  - P-002 y el inventario de la auditoría contaban las 14 tarjetas como «bandeja operativa».
+  - `docs/RECUPERACION_AGRUPADA_RUTAS_20261211.md` y la resolución del 14/12 dejaron estas guías pendientes de decisiones de Javier.
+  - En ningún registro figuraba que las tarjetas no permiten actuar.
+- **Las tarjetas reales.**
+  - Son 14 decisiones, todas `DESTINO_NO_RESUELTO` con `revision_ruta_destino_confirmado`: el destino está confirmado por una persona y la ruta no se calcula.
+  - Desktop muestra 13 porque agrupa 493364 y 493365.
+  - Las reconstruye `_revisiones_ruta_destino_confirmado` (`decisiones_pendientes.py`) en cada regeneración, a partir del destino vigente del ledger, y sólo las retira cuando la ruta proyectada está calculada.
+- **Defectos generales comprobados en la copia.**
+  1. **«Recalcular ruta» + «sí» repite el mismo fallo.** En 8 tarjetas `EJECUTADA` dejó el mismo motivo y la tarjeta abierta: es un bucle sin evidencia nueva.
+  2. **La tarjeta sólo acepta una dirección nueva.**
+     - No acepta coordenada, planta de origen, número de transporte ni elección entre ubicaciones duplicadas. Todas responden «No entendí la corrección de el destino».
+     - Esas acciones existen en B1, pero sólo en el chat general.
+  3. **La coordenada del chat exige el nombre exacto del catálogo.**
+     - Falla si el destino no está catalogado (464699, 473638).
+     - No alcanza a la guía si su texto difiere del catálogo: en 464746 dice «CAMINO» y el catálogo «CAM.».
+  4. **Motivos técnicos presentados como tarea de Javier.**
+     - `SIN_CONEXION` («Falló la conexión») y `SIN_CREDENCIAL` («Avise al administrador») aparecen en las tarjetas de SANTA ISABEL, cuyo bloqueo real es la elección entre dos puntos.
+     - Esas guías nunca entraron al reintento (`intento` vacío).
+  5. **Problemas de origen presentados como destino.** 488503 (destino = planta AZA Colina = origen) y 484649 (sin transporte no se puede fijar el origen).
+  6. **Una decisión confirmada no se reutiliza por una diferencia de escritura.** El catálogo `05b006b6` «INTERIOR NUEVA O1148» (con letra O) tiene la coordenada que confirmó una persona. El destino vigente de 493294 dice «01148» y no se vincula. Incluso con «O1148», el geocodificador lleva la dirección a Angol.
+- **Tarjeta por tarjeta (17/12).**
+
+  | Guía(s) | Bloqueo real | Acción que existe hoy | Quién resuelve |
+  |---|---|---|---|
+  | 464653 | El destino humano dice RIESCO 2903, que no existe. El catálogo y INE tienen el 5903 | En la tarjeta: «la dirección es PDTE. RIESCO 5903, LAS CONDES» (en la copia: 27,72 km, tarjeta resuelta). La tarjeta no la propone | Javier, con la propuesta a la vista |
+  | 473425, 485208, 485242, 493364/493365 | SANTA ISABEL 585 con 2 puntos confirmados a 535 m | Sólo en el chat: «la ubicación correcta de SANTA ISABEL 585 es la N» (recalcula 6 guías, también la 482458) | Javier, viendo los puntos |
+  | 488503 | El origen AZA Colina es también el destino | Sólo en el chat: «la planta de origen de la guía 488503 es …» (cambia 488503 y 488504) | Javier |
+  | 484649 | Transporte «No encontrado»: no se puede fijar el origen | Sólo en el chat: primero el transporte (leyendo el original), después el origen | Javier, con el original |
+  | 493294 | Coordenada humana ya catalogada con O/0 distinto | Ninguna útil | Técnico: Atlas |
+  | 464746 | Camino El Noviciado sin número | La coordenada del chat no alcanza esta guía | Javier da el punto, más una corrección técnica |
+  | 464699 | CATEDRAL 758, Cauquenes, no encontrada. El catálogo «CATEDRAL 759» tiene un punto a unos 50 km | Ninguna | Javier da el punto |
+  | 472541 | Servidumbre minera, Antofagasta | Sólo en el chat, con el nombre exacto | Javier da el punto |
+  | 473638 | CAMINO LONQUÉN 15388: el punto cae en Cerrillos | Ninguna | Javier da el punto |
+  | 485038 | DR. LUCAS SIERRA 3710: no está en INE ni en los proveedores | Reescribir la dirección (es probable que vuelva a fallar) | Javier da el punto o el número |
+
+- **Requisitos obligatorios de Javier (17/12).**
+  1. Toda acción de resolución de B1 está disponible desde la tarjeta correspondiente.
+  2. Los problemas técnicos se gestionan solos, con reintentos controlados y registro técnico, sin contarse como decisiones pendientes.
+  3. Las ubicaciones posibles se ven en un mapa y se abren en Google Maps, sin interpretar coordenadas.
+  4. Desde la tarjeta se puede consultar el documento original.
+  5. Las decisiones confirmadas se reutilizan solas cuando la coincidencia es inequívoca y territorialmente válida.
+  6. Las normalizaciones son generales, nunca excepciones por número de guía.
+  7. Antes de confirmar se muestran las guías afectadas.
+  8. Las decisiones persisten y se sincronizan entre CASA y OFICINA.
+  9. Ninguna tarjeta se cierra artificialmente, desaparece sin justificación ni genera un bucle.
+  10. Se revisan las demás categorías de tarjetas.
+- **Decisión de Javier.** No confirmará direcciones, coordenadas ni plantas sin verificarlas. Las resolverá desde Atlas cuando las herramientas estén disponibles: **no se aplica ninguna decisión operativa en su nombre.**
+- **Coordinación.** Se desarrolla junto con P-026 (misma rama y worktree), porque comparten la ruta de tarjetas en B1 (`b1_operador.py`) y la presentación en Desktop (`decisiones_pendientes_ui.js`). Reserva en COORDINACION.md (17/12).
+- **Prioridad:** P0, por decisión de Javier al autorizar el desarrollo.
+
+### P-029 · Fecha de emisión anómala en la guía 473425
+
+- **Alta:** 17/12/2026, a pedido de Javier, como pendiente independiente detectado durante el diagnóstico de P-028.
+- **Hecho comprobado (sólo lectura).** En `analisis_completo_guias.csv`, la fila `473425.jpeg` (transporte `0000157329`, ARMACERO MATCO SA) tiene `fecha = 07-09-2020`, cuando las guías de su serie son de septiembre de 2026. La fila también tiene el transporte con un formato atípico (`0000157329`) y el DESPACHAR A vacío, y publica 24,7765 km, el kilometraje erróneo de SANTA ISABEL 585 geocodificada en Providencia (ver P-028).
+- **Sin diagnosticar:**
+  - si el año viene del OCR o de una corrección;
+  - si el informe publica esa fecha;
+  - por qué no hay una tarjeta `FECHA_SOSPECHOSA`.
+- **Prioridad propuesta:** P2.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -660,3 +726,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 17/12/2026 | P-027 agregado: renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin`, conservando `usuario_id`, `chofer_id`, contraseña e historial. Incluye el diagnóstico de sólo lectura (esquema D1, sin ruta administrativa para renombrar, 5 envíos asociados al chofer real) y el procedimiento para el 18/12. No se ejecutó | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027 ejecutado en D1 a pedido de Javier (adelantado al 17/12): `javier-cloud-prueba` → `javier-admin` y «Javier prueba Cloud» → «Javier Admin»; 1 fila; identidad, contraseña, sesiones, 10 envíos Cloud y 5 envíos CASA/G: intactos; PULL con código 0. Se registran los 4 scripts manuales que dependen del nombre antiguo. Queda abierto hasta la validación operativa | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027: inicio de sesión con `javier-admin` validado por Javier (2 sesiones nuevas en D1, la cuenta y los 10 envíos intactos). Sigue abierto, pendiente sólo del próximo envío real. Wrangler cerrado y reserva liberada | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-028 agregado (tarjetas de Revisión sin acción útil: diagnóstico de las 14 decisiones de ruta, 6 defectos generales y los 10 requisitos de Javier; desarrollo autorizado junto con P-026, en P0). P-029 agregado (fecha 2020 en la guía 473425). P-026 en curso: fase 1 publicada en `b2e90ac` | Claude Code (CASA), a pedido de Javier |
