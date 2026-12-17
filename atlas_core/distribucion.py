@@ -14,6 +14,10 @@ from . import actualizacion_atlas as aa
 
 # La autorización procede del certificado revisado en Git, nunca de los argumentos del publicador.
 CERTIFICADOS = {
+    "P0-20261217-B813E0F": (
+        Path(__file__).resolve().parents[1] / "docs/p0-f1-20261217/manifiesto.json",
+        "ec439985fbccc393f0628b57393121c262d65f3589ef6ff5d0bab19d9663d4ba",
+    ),
     "P0-20261216-A9A0342E": (
         Path(__file__).resolve().parents[1] / "docs/p0-20261216/manifiesto.json",
         "eec8915371570d12a750fae54f5f3b6cf8eb82e863c6c7e452084a386c63f281",
@@ -184,7 +188,11 @@ def verificar(ref, version, rama, commit, nivel, local=None):
 def _verificar_contenido(m, local):
     fecha, commit = m["fecha"], m["commit_motor"]
     exigir(re.fullmatch(r"\d{4}-\d\d-\d\d", fecha), "fecha inválida")
-    destino = paquete(m, fecha)
+    # Solo el certificado anclado en Git puede reutilizar un ZIP de otra fecha.
+    fecha_zip = m.get("fecha_paquete", fecha)
+    exigir(isinstance(fecha_zip, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", fecha_zip)
+           and fecha_zip <= fecha, "fecha del paquete inválida")
+    destino = paquete(m, fecha_zip)
     if local is not None:
         exigir(destino == local, "Desktop local distinto del certificado")
     for equipo in ("CASA", "OFICINA"):

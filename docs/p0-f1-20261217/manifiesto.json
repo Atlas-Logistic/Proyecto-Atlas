@@ -1,0 +1,113 @@
+{
+  "fecha": "2026-12-17",
+  "desktop": "1.4.4",
+  "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+  "commit_motor": "b813e0fc8e78bf3a78acd40ffc830c957705f783",
+  "zip": {
+    "archivo": "desktop-95d47b7-a9a0342e.zip",
+    "bytes": 8890842,
+    "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+  },
+  "contenido": [
+    {
+      "archivo": "resources/app.asar",
+      "bytes": 39660907,
+      "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+    },
+    {
+      "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+      "bytes": 3932,
+      "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+    }
+  ],
+  "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+  "rama_motor": "entrega/p0-f1-20261217/motor",
+  "rama_desktop": "integracion/p0-ruta-20261215",
+  "version": "P0-20261217-B813E0F",
+  "release": "A9A0342E",
+  "fecha_paquete": "2026-12-15",
+  "commit_kit_casa": "6a6178e0ca4da548bc283bfaebad65be06d9adaa",
+  "nivel_custodia_minimo": 1,
+  "equipos": {
+    "CASA": {
+      "rama": "entrega/p0-f1-20261217/kit-casa",
+      "commit": "6a6178e0ca4da548bc283bfaebad65be06d9adaa",
+      "actualizar": "scripts/migracion_p0/f1_20261217/CASA/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/f1_20261217/CASA/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/f1_20261217/preparar.py"
+      ],
+      "retorno": {
+        "fecha": "2026-12-15",
+        "desktop": "1.4.4",
+        "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+        "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+        "zip": {
+          "archivo": "desktop-95d47b7-a9a0342e.zip",
+          "bytes": 8890842,
+          "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39660907,
+            "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+        "rama_motor": "integracion/p0-ruta-20261215",
+        "rama_desktop": "integracion/p0-ruta-20261215"
+      },
+      "archivo_retorno": {
+        "archivo": "retorno-CASA.zip",
+        "bytes": 26843181,
+        "sha256": "86b6cceff70936beadf3c422886243044754b8e73ed26598e55ddd627589dbe6"
+      }
+    },
+    "OFICINA": {
+      "rama": "entrega/p0-f1-20261217/kit-oficina",
+      "commit": "6a6178e0ca4da548bc283bfaebad65be06d9adaa",
+      "actualizar": "scripts/migracion_p0/f1_20261217/OFICINA/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/f1_20261217/OFICINA/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/f1_20261217/preparar.py"
+      ],
+      "retorno": {
+        "fecha": "2026-12-15",
+        "desktop": "1.4.4",
+        "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+        "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+        "zip": {
+          "archivo": "desktop-95d47b7-a9a0342e.zip",
+          "bytes": 8890842,
+          "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39660907,
+            "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+        "rama_motor": "integracion/p0-ruta-20261215",
+        "rama_desktop": "integracion/p0-ruta-20261215"
+      },
+      "archivo_retorno": {
+        "archivo": "retorno-OFICINA.zip",
+        "bytes": 26843184,
+        "sha256": "a21378034e84e4007ab9901c46320175605f27a8eaec9a4edac7630dd948a3a0"
+      }
+    }
+  }
+}
