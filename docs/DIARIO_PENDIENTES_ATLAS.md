@@ -80,6 +80,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 | P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (guía recuperada por Mobile; defecto abierto) | P0 |
+| P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✗ | — | — | — | — | ABIERTO (programado para el 18/12; no ejecutar el 17/12) | P2 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -519,6 +520,62 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - **Tarea para cuando se aborde P-026.** Verificar si alguna parte de la recepción de imágenes en Desktop degrada la foto: el selector de archivos, el arrastre, el ASAR instalado o el origen del archivo en el PC. Para eso hay que comparar la resolución y el SHA-256 del archivo de origen con los de la copia en `operacion/entradas`. Si la degradación ocurre antes de Desktop, conviene que Desktop avise cuando reciba una imagen de baja resolución.
   - **Respaldo.** Los scripts de la réplica están en `docs/p026_ingreso_493836_20261216/`. Las fotos, el dataset y los resultados se quedan en `C:\Atlas\pruebas\r493836-20261216`. Hoy no se iniciaron desarrollos ni instalaciones.
 
+### P-027 · Renombrar la cuenta Mobile `chofer-prueba-javier`
+
+- **Alta:** 17/12/2026, después del cierre de la jornada del 16/12, a pedido de Javier. Queda **programado para el 18/12/2026; no se ejecuta el 17/12**. Al registrarlo **no se ejecutó nada**: sólo se leyó código y datos.
+- **Pedido de Javier.**
+  - Nombre visible: «Javier Admin».
+  - Usuario de inicio de sesión: `javier-admin`.
+  - Se conservan la identidad interna, la contraseña, los permisos actuales y todo el historial de envíos.
+  - No se crea una cuenta nueva ni se elimina la existente.
+  - Lo que envíe desde esta cuenta debe seguir asociado al chofer real de cada guía, no a Javier.
+- **Cómo está guardada la cuenta** (Worker en producción `33f90c4`, sólo lectura).
+  - Las cuentas Mobile viven en D1, en la tabla `mobile_usuarios_cloud`, no en el Motor. El `catalogos_privados/usuarios_mobile.json` de CASA tiene 18 cuentas (`chofer_id` y hash) y **no incluye ésta**.
+  - Columnas: `usuario_id` (clave primaria), `empresa_id`, `chofer_id`, `nombre_usuario` (único; es el que se escribe al iniciar sesión), `nombre_chofer` (el nombre visible), `password_hash`, `activo`, `tokens_validos_desde`, `gestion_admin` y `gestion_version`.
+  - `chofer-prueba-javier` es el **`chofer_id`**: la identidad interna que llevan los envíos. **No se comprobaron los valores actuales de `usuario_id`, `nombre_usuario`, `nombre_chofer`, `empresa_id` ni `gestion_admin` de la fila**, porque no se consultó D1.
+- **Qué cambiar y qué no.**
+  - Sólo `nombre_usuario` pasa a `javier-admin` y `nombre_chofer` a «Javier Admin».
+  - Quedan intactos `usuario_id`, `chofer_id`, `empresa_id`, `password_hash`, `activo` y `tokens_validos_desde`.
+  - **No se debe cambiar el `chofer_id`**: es la clave con la que están guardados los envíos anteriores (en `envio.json`, en la procedencia `MOBILE:chofer-prueba-javier` de `eventos_operacionales.json` y en las tablas Cloud por `chofer_id`). Cambiarlo rompería la trazabilidad.
+- **Efecto esperado** (por lectura de código; no probado).
+  - **Sesión.** El inicio de sesión busca por `nombre_usuario` (`worker.js:323`), pero el token se emite por `usuario_id`/`chofer_id` (`crearSesion`). La contraseña sigue valiendo, y la sesión abierta debería seguir funcionando, aunque eso hay que confirmarlo. El próximo inicio de sesión se hace con `javier-admin`.
+  - **Envíos anteriores, comprobado el 17/12.** La cuenta tiene 5 envíos de los 520 que hay en CASA. Ninguno quedó atribuido a Javier como chofer: el chofer de cada fila sale de la lectura de la guía.
+
+    | Envío | Recibido | Guía | Chofer en el dataset |
+    |---|---|---|---|
+    | `5008894b` | 16/12 | 493836 | CARLOS SIMON |
+    | `582cfc39` | 16/10 | 482402 | RENÉ GARCÍA |
+    | `dc81c9a4` | 06/10 | 475416 | LUIS VARAS |
+    | `5dd077a0` | 11/11 | 484396 | sin fila propia (evidencia o reenvío de una guía ya existente) |
+    | `e79c617e` | 07/10 | 475498 | sin fila propia (evidencia o reenvío de una guía ya existente) |
+- **Impedimentos y riesgos que hay que resolver antes de ejecutar.**
+  1. **No hay una vía administrativa para renombrar.** Las rutas `/api/admin/empresas/:e/usuarios-mobile` de `33f90c4` sólo permiten crear, `deshabilitar`, `habilitar` y `contrasena`. Quedan dos caminos:
+     - una ruta nueva del Worker, que es un desarrollo y requiere un despliegue;
+     - una actualización SQL puntual en D1, revisada y auditada.
+
+     El trigger `mobile_usuarios_cloud_autoridad_actualizar` (0016) aborta un cambio de `nombre_usuario` en una cuenta con `gestion_admin = 1` si `gestion_version` no sube. Si se hace por SQL, debe subir `gestion_version` y dejar un registro en `admin_auditoria_mobile`. Decide Javier.
+  2. **`nombre_usuario` es único.** Hay que comprobar antes que `javier-admin` esté libre.
+  3. **Nombre visible y chofer.** «Javier Admin» quedaría en `nombre_chofer`. Hay que comprobar dónde se muestra ese campo:
+     - en la PWA;
+     - en la vista «Envíos Mobile» de Desktop (`src/chofer_identidad_mobile.js`, `src/estados_mobile.js`);
+     - en cualquier cruce que asocie el envío con un chofer del catálogo.
+
+     El objetivo es que Atlas nunca tome a «Javier Admin» por chofer de una guía. Hoy el `chofer_id` de esta cuenta no existe en el catálogo de choferes, así que el chofer de cada guía sale del documento.
+  4. **Wrangler.** La credencial del perfil estaba vencida en registros anteriores. Hay que comprobarla antes de cualquier consulta o cambio en D1.
+- **Procedimiento propuesto para el 18/12/2026** (con vista previa y aprobación de Javier antes de cualquier escritura).
+  1. Consultar D1 en sólo lectura: la fila completa de la cuenta (sin el hash), `javier-admin` libre, `gestion_admin` y `gestion_version`.
+  2. Elegir la vía (ruta del Worker o SQL auditado) y mostrar a Javier el antes y el después de la fila.
+  3. Aplicar sólo `nombre_usuario` y `nombre_chofer`.
+  4. Verificar:
+     - inicio de sesión con `javier-admin` y la contraseña actual;
+     - que el usuario anterior ya no entra;
+     - que la sesión abierta sigue funcionando;
+     - un envío de prueba asociado al chofer de la guía;
+     - los 5 envíos anteriores intactos en Cloud, en CASA y en G:;
+     - un PULL con código 0 y la custodia sin diferencias.
+- **Relación.** Cuenta usada en P-026 para recuperar la guía 493836 (envío `5008894b`). Relacionado con P-011 (sesiones Mobile) y P-008 (multiempresa).
+- **Prioridad propuesta:** P2. Es un cambio de nombre y no afecta la operación.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -557,3 +614,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | P-026 agregado: fallo de ingreso Desktop de la guía 493836 por la guardia de fecha de emisión del OCR manual, diagnosticado en sólo lectura (foto conservada, fila ERROR sin tarjeta, sin vía B1, sin relación con el diario 9145) | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | P-026 elevado a P0 por decisión de Javier y mantenido abierto. Se agregan los impedimentos para recuperar la fila ERROR con la foto almacenada (réplica aislada), la recuperación efectiva por el envío Mobile `5008894b` (viaje 0000376565 confirmado, custodia v4220 con 0 distintos) y la fila ERROR residual | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | Cierre del día en P-026: Javier confirma que envió la captura desde `chofer-prueba-javier`; la fila ERROR queda intacta por su decisión; se agregan la diferencia de resolución (720 × 1280 frente a 2160 × 3840) y la verificación pendiente de una posible degradación en la recepción de Desktop; respaldo de los scripts de la réplica. P-026 sigue abierto en P0 | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-027 agregado: renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin`, conservando `usuario_id`, `chofer_id`, contraseña e historial. Incluye el diagnóstico de sólo lectura (esquema D1, sin ruta administrativa para renombrar, 5 envíos asociados al chofer real) y el procedimiento para el 18/12. No se ejecutó | Claude Code (CASA), a pedido de Javier |
