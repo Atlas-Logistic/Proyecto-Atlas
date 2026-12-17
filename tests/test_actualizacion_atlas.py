@@ -139,6 +139,34 @@ class Actualizacion(unittest.TestCase):
         self.assertEqual(aa.Actualizador(motor=self.motor, recursos=None, estado=self.estado, cliente=self.cliente)
                          .actualizar()["estado"], "AL_DIA")
 
+    def test_primer_arranque_kit_identico_sin_registro(self):
+        paquete = aa.empaquetar_desktop(self.recursos)
+        self.cliente.publicar("kit", self.c1, paquete=paquete)
+        antes = self.instalado()
+        for _ in range(2):
+            self.assertEqual(self.actualizador().actualizar()["estado"], "AL_DIA")
+        self.assertEqual(self.instalado(), antes)
+        self.assertFalse((self.estado / "version_instalada.json").exists())
+        self.assertFalse(list(self.recursos.glob("*.antes-kit")))
+        aa.Actualizador._salud.assert_not_called()
+
+    def test_primer_arranque_kit_puente_distinto(self):
+        paquete = aa.empaquetar_desktop(self.recursos)
+        self.cliente.publicar("kit", self.c1, paquete=paquete)
+        puente = self.recursos / "app.asar.unpacked" / "src" / "consulta_python.py"
+        puente.write_bytes(b"distinto")
+        self.assertEqual(self.actualizador().actualizar()["estado"], "ACTUALIZADA")
+        self.assertEqual(puente.read_bytes(), b"v1")
+        self.assertEqual(self.actualizador().actualizar()["estado"], "AL_DIA")
+
+    def test_primer_arranque_kit_revierte_si_falla_salud(self):
+        self.cliente.publicar("kit", self.c1, paquete=self.paquete)
+        antes = self.instalado()
+        with patch.object(aa.Actualizador, "_salud", side_effect=aa.ErrorActualizacion("fallo")):
+            self.assertEqual(self.actualizador().actualizar()["estado"], "REVERTIDA")
+        self.assertEqual(self.instalado(), antes)
+        self.assertFalse((self.estado / "version_instalada.json").exists())
+
     # ----------------------------------------------------------- actualizar
     def test_actualiza_motor_y_desktop_con_respaldo(self):
         self.cliente.publicar("v2", self.c2, paquete=self.paquete)

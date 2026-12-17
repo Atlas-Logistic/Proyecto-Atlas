@@ -302,6 +302,15 @@ class Actualizador:
             return False
         if descriptor["desktop"] is None or self.recursos is None:
             return True
+        if not self._instalado.exists():
+            # Los kits manuales no dejan registro del actualizador. Comparar
+            # el paquete completo, incluido el puente, sin inventar historial.
+            try:
+                paquete = empaquetar_desktop(self.recursos)
+            except (OSError, ValueError, ErrorActualizacion, zipfile.LargeZipFile):
+                return False
+            return (len(paquete) == descriptor["desktop"].get("bytes")
+                    and _sha(paquete) == descriptor["desktop"]["paquete_sha256"])
         instalado = self._leer(self._instalado, {})
         return (instalado.get("desktop_paquete_sha256") == descriptor["desktop"]["paquete_sha256"]
                 and (self.recursos / ASAR).is_file()
