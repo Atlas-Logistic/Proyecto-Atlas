@@ -26,9 +26,13 @@ Ampliar el manifiesto existente sin cambiar sus fichas de ZIP ni de contenido.
 El publicador integrado sobre `2dfb400` solo acepta versiones incluidas en
 `atlas_core.distribucion.CERTIFICADOS`. Cada alta requiere revisar en Git el
 manifiesto y fijar su SHA-256 en esa tabla. Cambiar el archivo junto con el
-SHA suministrado por consola no autoriza una versión. El único candidato
-registrado es [P0-20261216-A9A0342E](p0-20261216/README.md). Su fecha de
-carpeta es 2026-12-15. El certificado no concede permiso operativo.
+SHA suministrado por consola no autoriza una versión. La versión
+[P0-20261216-A9A0342E](p0-20261216/README.md) conserva su fecha de carpeta
+2026-12-15. La rama de certificación F1 registra también
+[P0-20261217-B813E0F](p0-f1-20261217/README.md), solo como candidato.
+En F1, fecha identifica la carpeta prevista del manifiesto y fecha_paquete
+la del ZIP original reutilizado. Si falta fecha_paquete se usa fecha.
+El certificado no concede permiso operativo.
 
 Con GitHub y Drive de lectura, comprobar el candidato sin tomar turno,
 acceder a Cloud, instalar ni subir el manifiesto. Se puede añadir
