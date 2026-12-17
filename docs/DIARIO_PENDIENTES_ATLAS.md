@@ -80,7 +80,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-024 | Consolidación segura de ramas y worktrees históricos | ✗ | — | — | — | — | ABIERTO | P3 |
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 | P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✗ | — | — | — | — | DEFECTO (guía recuperada por Mobile; defecto abierto) | P0 |
-| P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✗ | — | — | — | — | ABIERTO (programado para el 18/12; no ejecutar el 17/12) | P2 |
+| P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ✗ | ABIERTO (aplicado en D1 el 17/12; pendiente la validación operativa de Javier) | P2 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -573,6 +573,39 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
      - un envío de prueba asociado al chofer de la guía;
      - los 5 envíos anteriores intactos en Cloud, en CASA y en G:;
      - un PULL con código 0 y la custodia sin diferencias.
+- **Ejecución, 17/12/2026** (adelantada por decisión de Javier; vía elegida: SQL puntual y auditado en D1, sin desarrollo ni despliegue). Evidencia y scripts en `docs/p027_cuenta_mobile_20261217/`.
+  - **Corrección del diagnóstico.** El usuario de inicio de sesión **no era** `chofer-prueba-javier`, sino `javier-cloud-prueba`, con el nombre visible «Javier prueba Cloud». `usuario_id` `d34b0716-0210-482e-8d26-9a3f2c645c1c`, `gestion_admin = 0` y `gestion_version = 0`: el trigger 0016 no aplica y no hubo que subir `gestion_version`.
+  - **Comprobaciones previas en sólo lectura.**
+    - `javier-admin` estaba libre en D1, en el registro administrativo (único usuario `admin.mbt`) y en `mobile_intentos`.
+    - Era la única cuenta con este `chofer_id`.
+    - Wrangler estaba sin credencial: Javier autorizó un nuevo `wrangler login`.
+    - Antes del cambio se guardó la fila sin el hash, la huella del hash y el marcador de Time Travel.
+  - **Cambio.** `UPDATE` de `nombre_usuario` → `javier-admin` y `nombre_chofer` → «Javier Admin», aplicado el 17/12 a las 09:14:35 (-03). Exigía los valores exactos de la lectura previa. Resultado: `changes = 1`.
+  - **Verificación posterior.** Sólo cambiaron esos dos campos. Quedaron idénticos:
+    - la huella de la contraseña;
+    - `usuario_id`, `chofer_id`, `empresa_id`, `activo`, `gestion_*` y `tokens_validos_desde`;
+    - los **10** envíos Cloud de la cuenta (los 5 reales y 5 sintéticos del 23/09);
+    - las 9 sesiones, 5 de ellas vigentes;
+    - el esquema, los triggers, las 17 migraciones y `admin_auditoria_mobile`;
+    - los 5 envíos reales en CASA y en G:, con el chofer real de cada guía en el dataset (985 filas).
+
+    Los PULL de las 09:16 y 09:18 terminaron con código 0.
+  - **Auditoría.** `admin_auditoria_mobile` sólo admite CREAR, DESHABILITAR, HABILITAR y RESTABLECER. No se insertó una fila con otra acción ni se cambió el esquema. La auditoría está en la carpeta de evidencia, en este Diario y en COORDINACION.md.
+  - **Reversión.** Sólo con `reversion.sql`, que devuelve los dos nombres. Por decisión de Javier no se restaura la base completa.
+  - **Dependencia registrada, sin modificar por decisión de Javier.** Estos scripts manuales de Atlas-Mobile-Cloud tienen escrito `javier-cloud-prueba`:
+    - `scripts/e2e_cloud_motor_segura.ps1`;
+    - `scripts/provisionar_usuario_prueba.ps1`;
+    - `scripts/rotar_y_probar_usuario_cloud.ps1`;
+    - `scripts/verificar_contrato_v2_publico.ps1`.
+
+    Si se vuelven a usar, hay que poner `javier-admin`. `provisionar_usuario_prueba.ps1` crearía otra cuenta con el nombre antiguo.
+  - **Pendiente para cerrar (Javier).**
+    - Iniciar sesión en Mobile con `javier-admin`.
+    - Comprobar que `javier-cloud-prueba` ya no entra.
+    - Hacer un envío de prueba asociado al chofer real de la guía.
+    - Comprobar que el PULL termina con código 0 y la custodia sin diferencias.
+
+    **P-027 no se cierra hasta que Javier lo confirme.**
 - **Relación.** Cuenta usada en P-026 para recuperar la guía 493836 (envío `5008894b`). Relacionado con P-011 (sesiones Mobile) y P-008 (multiempresa).
 - **Prioridad propuesta:** P2. Es un cambio de nombre y no afecta la operación.
 
@@ -615,3 +648,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 16/12/2026 | P-026 elevado a P0 por decisión de Javier y mantenido abierto. Se agregan los impedimentos para recuperar la fila ERROR con la foto almacenada (réplica aislada), la recuperación efectiva por el envío Mobile `5008894b` (viaje 0000376565 confirmado, custodia v4220 con 0 distintos) y la fila ERROR residual | Claude Code (CASA), a pedido de Javier |
 | 16/12/2026 | Cierre del día en P-026: Javier confirma que envió la captura desde `chofer-prueba-javier`; la fila ERROR queda intacta por su decisión; se agregan la diferencia de resolución (720 × 1280 frente a 2160 × 3840) y la verificación pendiente de una posible degradación en la recepción de Desktop; respaldo de los scripts de la réplica. P-026 sigue abierto en P0 | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-027 agregado: renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin`, conservando `usuario_id`, `chofer_id`, contraseña e historial. Incluye el diagnóstico de sólo lectura (esquema D1, sin ruta administrativa para renombrar, 5 envíos asociados al chofer real) y el procedimiento para el 18/12. No se ejecutó | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-027 ejecutado en D1 a pedido de Javier (adelantado al 17/12): `javier-cloud-prueba` → `javier-admin` y «Javier prueba Cloud» → «Javier Admin»; 1 fila; identidad, contraseña, sesiones, 10 envíos Cloud y 5 envíos CASA/G: intactos; PULL con código 0. Se registran los 4 scripts manuales que dependen del nombre antiguo. Queda abierto hasta la validación operativa | Claude Code (CASA), a pedido de Javier |

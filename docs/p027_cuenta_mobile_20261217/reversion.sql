@@ -1,0 +1,2 @@
+-- Reversion P-027: devuelve SOLO los dos nombres. No toca hash, ids, empresa, estado ni sesiones.
+UPDATE mobile_usuarios_cloud SET nombre_usuario = 'javier-cloud-prueba', nombre_chofer = 'Javier prueba Cloud' WHERE usuario_id = 'd34b0716-0210-482e-8d26-9a3f2c645c1c' AND chofer_id = 'chofer-prueba-javier' AND nombre_usuario = 'javier-admin' AND nombre_chofer = 'Javier Admin' AND NOT EXISTS (SELECT 1 FROM mobile_usuarios_cloud WHERE nombre_usuario = 'javier-cloud-prueba');

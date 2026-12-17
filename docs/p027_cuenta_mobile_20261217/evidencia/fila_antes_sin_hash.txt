@@ -1,0 +1,3 @@
+{'k': 'cuenta', 'usuario_id': 'd34b0716-0210-482e-8d26-9a3f2c645c1c', 'empresa_id': 'empresa-prueba-javier', 'chofer_id': 'chofer-prueba-javier', 'nombre_usuario': 'javier-cloud-prueba', 'nombre_chofer': 'Javier prueba Cloud', 'activo': 1, 'creado_en': '2026-09-23T17:57:55.3417763Z', 'tokens_validos_desde': None, 'gestion_admin': 0, 'gestion_version': 0, 'hash_largo': 87}
+{'k': 'hash_huella', 'usuario_id': 'd34b0716-0210-482e-8d26-9a3f2c645c1c', 'sha256_16': '543294ae22dd89ca'}
+{'k': 'sesiones', 'total': 9, 'vigentes': 5, 'ultima_renovacion': '2026-12-16T13:59:35.264Z'}

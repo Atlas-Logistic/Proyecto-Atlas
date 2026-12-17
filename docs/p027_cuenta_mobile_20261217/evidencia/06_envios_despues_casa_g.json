@@ -1,0 +1,148 @@
+{
+ "CASA": {
+  "filas_dataset": 985,
+  "envios": {
+   "5008894b": {
+    "envio_json_sha256": "37938ea734f169ea1ad830e9d0c14163cfc9834694df7521572d8f6c339011fc",
+    "original_sha256": "44f31eab744e42f90cd3124dda951692215d7a2884f11298f331268292bd4786",
+    "imagen_sha256_declarado": "44f31eab744e42f90cd3124dda951692215d7a2884f11298f331268292bd4786",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "493836",
+      "chofer": "CARLOS SIMON",
+      "rut_chofer": "15489424-1"
+     }
+    ]
+   },
+   "582cfc39": {
+    "envio_json_sha256": "9a9157383f8a959ef69c3a126b600e0321d32c8d1b90fba0b4e9e45ce29ff20d",
+    "original_sha256": "3fec1de77099c247203c3ffc462ac35c0ca25c206f41956be18a68f439639bfe",
+    "imagen_sha256_declarado": "3fec1de77099c247203c3ffc462ac35c0ca25c206f41956be18a68f439639bfe",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "482402",
+      "chofer": "RENÉ GARCÍA",
+      "rut_chofer": "9.708.225-1"
+     }
+    ]
+   },
+   "dc81c9a4": {
+    "envio_json_sha256": "f53fae389bf0be6dcf68acb5b1791a451a1498d155f17f60925a910c9abf74c1",
+    "original_sha256": "48227de34258d035dd92b6d29aa0c50cef36ea5eb3b638117449cee4f9c99bed",
+    "imagen_sha256_declarado": "48227de34258d035dd92b6d29aa0c50cef36ea5eb3b638117449cee4f9c99bed",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "475416",
+      "chofer": "LUIS VARAS",
+      "rut_chofer": "14293816-2"
+     }
+    ]
+   },
+   "5dd077a0": {
+    "envio_json_sha256": "eba5d08bc7aeb0f93bd0837366d6a5f180b678f5a6eed59d76c24d206903eb70",
+    "original_sha256": "7bd095de1b4b9bbcb81644c92abd7f1d4feea99f31947e5f14e2efa94a6f85a4",
+    "imagen_sha256_declarado": "7bd095de1b4b9bbcb81644c92abd7f1d4feea99f31947e5f14e2efa94a6f85a4",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "REQUIERE_REVISION",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": []
+   },
+   "e79c617e": {
+    "envio_json_sha256": "823227096a246bc28490a9d797ed6363783b3be42fe6ebd7e65c4205adc7a67c",
+    "original_sha256": "9be23407425696b301063dc6816e6341abe3b8f28eccc821060e509639b63c69",
+    "imagen_sha256_declarado": "9be23407425696b301063dc6816e6341abe3b8f28eccc821060e509639b63c69",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": []
+   }
+  }
+ },
+ "G": {
+  "filas_dataset": 985,
+  "envios": {
+   "5008894b": {
+    "envio_json_sha256": "37938ea734f169ea1ad830e9d0c14163cfc9834694df7521572d8f6c339011fc",
+    "original_sha256": "44f31eab744e42f90cd3124dda951692215d7a2884f11298f331268292bd4786",
+    "imagen_sha256_declarado": "44f31eab744e42f90cd3124dda951692215d7a2884f11298f331268292bd4786",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "493836",
+      "chofer": "CARLOS SIMON",
+      "rut_chofer": "15489424-1"
+     }
+    ]
+   },
+   "582cfc39": {
+    "envio_json_sha256": "9a9157383f8a959ef69c3a126b600e0321d32c8d1b90fba0b4e9e45ce29ff20d",
+    "original_sha256": "3fec1de77099c247203c3ffc462ac35c0ca25c206f41956be18a68f439639bfe",
+    "imagen_sha256_declarado": "3fec1de77099c247203c3ffc462ac35c0ca25c206f41956be18a68f439639bfe",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "482402",
+      "chofer": "RENÉ GARCÍA",
+      "rut_chofer": "9.708.225-1"
+     }
+    ]
+   },
+   "dc81c9a4": {
+    "envio_json_sha256": "f53fae389bf0be6dcf68acb5b1791a451a1498d155f17f60925a910c9abf74c1",
+    "original_sha256": "48227de34258d035dd92b6d29aa0c50cef36ea5eb3b638117449cee4f9c99bed",
+    "imagen_sha256_declarado": "48227de34258d035dd92b6d29aa0c50cef36ea5eb3b638117449cee4f9c99bed",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": [
+     {
+      "numero_guia": "475416",
+      "chofer": "LUIS VARAS",
+      "rut_chofer": "14293816-2"
+     }
+    ]
+   },
+   "5dd077a0": {
+    "envio_json_sha256": "eba5d08bc7aeb0f93bd0837366d6a5f180b678f5a6eed59d76c24d206903eb70",
+    "original_sha256": "7bd095de1b4b9bbcb81644c92abd7f1d4feea99f31947e5f14e2efa94a6f85a4",
+    "imagen_sha256_declarado": "7bd095de1b4b9bbcb81644c92abd7f1d4feea99f31947e5f14e2efa94a6f85a4",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "REQUIERE_REVISION",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": []
+   },
+   "e79c617e": {
+    "envio_json_sha256": "823227096a246bc28490a9d797ed6363783b3be42fe6ebd7e65c4205adc7a67c",
+    "original_sha256": "9be23407425696b301063dc6816e6341abe3b8f28eccc821060e509639b63c69",
+    "imagen_sha256_declarado": "9be23407425696b301063dc6816e6341abe3b8f28eccc821060e509639b63c69",
+    "chofer_id": "chofer-prueba-javier",
+    "estado": "ASOCIADO",
+    "empresa_id": "empresa-prueba-javier",
+    "rol_documento": "GUIA",
+    "dataset": []
+   }
+  }
+ }
+}
