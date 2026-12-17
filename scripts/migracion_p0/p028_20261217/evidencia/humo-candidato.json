@@ -1,0 +1,30 @@
+{
+ "asar": "C:/Atlas/distribucion-20261217/build/candidato/resources/app.asar",
+ "errores": [],
+ "consola": [
+  "3 No se pudo intentar la carga automática: TypeError: Cannot read properties of null (reading 'viajes') @atlas_viajes.html:7225",
+  "3 Uncaught (in promise) TypeError: Cannot read properties of null (reading 'viajes') @atlas_viajes.html:7125",
+  "3 TypeError: Cannot read properties of null (reading 'sintetica') @:0"
+ ],
+ "bloqueadas": 0,
+ "estado": {
+  "titulo": "Atlas — Registro de viajes",
+  "modulo": "object",
+  "funciones": [
+   "enlaceComparar",
+   "enlaceMapsSeguro",
+   "esTecnica",
+   "htmlBloqueo",
+   "ofreceRecalcular",
+   "placeholder",
+   "puntosMapa"
+  ],
+  "tarjeta_propuesta": true,
+  "maps_seguro": [
+   "https://www.google.com/maps/@-33.4,-70.5,17z",
+   ""
+  ],
+  "leaflet": "object",
+  "decisionesUI": "undefined"
+ }
+}
