@@ -205,6 +205,21 @@ def test_kit_dependiente_o_invertido(remoto, monkeypatch, error):
         remoto.verificar()
 
 
+def test_lanzador_del_motor_no_es_auxiliar(remoto, monkeypatch):
+    """La prueba de arranque nombra scripts\\iniciar_atlas.ps1 del Motor; otro .ps1 suelto sigue exigiéndose."""
+    original = d.recuperar_kit
+
+    def con_lanzador(k, extra=""):
+        archivos = original(k)
+        archivos["actualizar.ps1"] += " Join-Path $Motor 'scripts\\iniciar_atlas.ps1'" + extra
+        return archivos
+    monkeypatch.setattr(d, "recuperar_kit", con_lanzador)
+    remoto.verificar()
+    monkeypatch.setattr(d, "recuperar_kit", lambda k: con_lanzador(k, " 'iniciar_atlas.ps1'"))
+    with pytest.raises(aa.ErrorActualizacion, match="auxiliar ausente"):
+        remoto.verificar()
+
+
 @pytest.mark.parametrize("falta", ["script", "instrucciones"])
 def test_kit_sin_prueba_de_arranque_por_acceso_directo(remoto, monkeypatch, falta):
     """18/12/2026: el acceso directo oficial no abría Desktop y las 100 comprobaciones del kit no lo vieron."""

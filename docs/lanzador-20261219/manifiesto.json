@@ -1,0 +1,111 @@
+{
+  "fecha": "2026-12-19",
+  "fecha_paquete": "2026-12-18",
+  "desktop": "1.4.4",
+  "commit_desktop": "16b3bf074fe8baa6570927ed272e5ee13f513fcd",
+  "commit_motor": "ad3d28a63b83f3722749e13804634a4fcc75c8a8",
+  "zip": {
+    "archivo": "desktop-16b3bf0-d6bfafe0.zip",
+    "bytes": 8896894,
+    "sha256": "0673aed40a280f97fbbd25f9571ae89d71f3f7c0fc6d14d42281bb3220b22f02"
+  },
+  "contenido": [
+    {
+      "archivo": "resources/app.asar",
+      "bytes": 39679358,
+      "sha256": "d6bfafe0e210e29414735c2b271a3221215d880913160c56918856847c7eac45"
+    },
+    {
+      "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+      "bytes": 3932,
+      "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+    }
+  ],
+  "drive_id": "1ZNXAvAmQny2FtujGwgk0dmFdSZ1sWpPs",
+  "rama_motor": "entrega/lanzador-20261219/motor",
+  "rama_desktop": "entrega/unificada-20261218/desktop",
+  "version": "P0-20261219-AD3D28A",
+  "release": "D6BFAFE0",
+  "commit_kit_casa": "8b10c09c2fe26f208c9131a089a766cdf38dcf0d",
+  "nivel_custodia_minimo": 1,
+  "corrige": {
+    "version": "P0-20261218-D0DEC55",
+    "defecto": "el acceso directo oficial no abria Desktop ($LASTEXITCODE local con -Command)"
+  },
+  "equipos": {
+    "CASA": {
+      "rama": "kit/lanzador-20261219",
+      "commit": "8b10c09c2fe26f208c9131a089a766cdf38dcf0d",
+      "actualizar": "scripts/migracion_p0/lanzador_20261219/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/lanzador_20261219/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/lanzador_20261219/respaldar.ps1",
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json"
+      ],
+      "retorno": {
+        "fecha": "2026-12-18",
+        "desktop": "1.4.4",
+        "commit_desktop": "16b3bf074fe8baa6570927ed272e5ee13f513fcd",
+        "commit_motor": "d0dec552940de56372c19286faa3b925ea2f1075",
+        "zip": {
+          "archivo": "desktop-16b3bf0-d6bfafe0.zip",
+          "bytes": 8896894,
+          "sha256": "0673aed40a280f97fbbd25f9571ae89d71f3f7c0fc6d14d42281bb3220b22f02"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39679358,
+            "sha256": "d6bfafe0e210e29414735c2b271a3221215d880913160c56918856847c7eac45"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1ZNXAvAmQny2FtujGwgk0dmFdSZ1sWpPs",
+        "rama_motor": "entrega/unificada-20261218/motor",
+        "rama_desktop": "entrega/unificada-20261218/desktop"
+      }
+    },
+    "OFICINA": {
+      "rama": "kit/lanzador-20261219",
+      "commit": "8b10c09c2fe26f208c9131a089a766cdf38dcf0d",
+      "actualizar": "scripts/migracion_p0/lanzador_20261219/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/lanzador_20261219/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/lanzador_20261219/respaldar.ps1",
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json"
+      ],
+      "retorno": {
+        "fecha": "2026-12-18",
+        "desktop": "1.4.4",
+        "commit_desktop": "16b3bf074fe8baa6570927ed272e5ee13f513fcd",
+        "commit_motor": "d0dec552940de56372c19286faa3b925ea2f1075",
+        "zip": {
+          "archivo": "desktop-16b3bf0-d6bfafe0.zip",
+          "bytes": 8896894,
+          "sha256": "0673aed40a280f97fbbd25f9571ae89d71f3f7c0fc6d14d42281bb3220b22f02"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39679358,
+            "sha256": "d6bfafe0e210e29414735c2b271a3221215d880913160c56918856847c7eac45"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1ZNXAvAmQny2FtujGwgk0dmFdSZ1sWpPs",
+        "rama_motor": "entrega/unificada-20261218/motor",
+        "rama_desktop": "entrega/unificada-20261218/desktop"
+      }
+    }
+  }
+}

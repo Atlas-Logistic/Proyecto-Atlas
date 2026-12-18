@@ -14,6 +14,10 @@ from . import actualizacion_atlas as aa
 
 # La autorización procede del certificado revisado en Git, nunca de los argumentos del publicador.
 CERTIFICADOS = {
+    "P0-20261219-AD3D28A": (
+        Path(__file__).resolve().parents[1] / "docs/lanzador-20261219/manifiesto.json",
+        "e948436bc9d7cfef8169299355c9e936789c325f38d477a5a834dd97b2cce76a",
+    ),
     "P0-20261218-D0DEC55": (
         Path(__file__).resolve().parents[1] / "docs/unificada-20261218/manifiesto.json",
         "62a0aecaac94faf5d8a5058c2ad650adc6a87b091d3e2db0052d6004bed30922",
@@ -191,7 +195,8 @@ def procedimientos(equipo, kit, destino):
                              ("py", hashes["resources/app.asar.unpacked/src/consulta_python.py"])):
             patron = rf"""(?m)^\s*\${campo}{rol}\s*=\s*['"]([0-9a-f]+)['"]"""
             exigir(re.findall(patron, script) == [valor], equipo + ": kit incompatible en " + campo + rol)
-    for nombre in re.findall(r"""[\w.-]+\.ps1(?=['"])""", script):
+    # El lanzador del Motor instalado no es un auxiliar del kit: la prueba de arranque lo exige comprobar.
+    for nombre in re.findall(r"""[\w.-]+\.ps1(?=['"])""", re.sub(r"scripts[\\/]+iniciar_atlas\.ps1", "", script)):
         exigir(any(r.lower().endswith("/" + nombre) for r in archivos), "auxiliar ausente: " + nombre)
 
 

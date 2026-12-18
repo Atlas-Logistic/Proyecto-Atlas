@@ -88,6 +88,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-032 | Guía 480715: el número de colada se leyó como transporte (`2617521105`) | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 | P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
+| P-035 | Abrir `Atlas Viajes.exe` directamente elude las protecciones del lanzador (actualizador, guardia de kits, sello del par) | ✗ | — | — | — | — | ABIERTO (pendiente de seguridad; requiere evaluación previa; fuera del alcance de la distribución del lanzador) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -875,6 +876,24 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Alcance.** Afecta a toda observación de chofer con letras parecidas a dígitos (O/0, l/1, S/5) o con un separador mal escrito pegado al importe. Se ve en la consulta de adicionales, en las aprobaciones y en todo lo que use `clasificar_observacion`. El MBT no muestra adicionales.
 - **No se tocó.** La corrección de 377119 (`3a0433d`) no cambia la clasificación: es $30 antes y después. Ningún dato se modificó.
 - **Pendiente.** Diseñar la regla (al menos, que un importe seguido de letras parecidas a dígitos no se confirme solo y quede PENDIENTE con el texto original) y validarla con Javier antes de desarrollarla.
+
+### P-035 · La apertura directa de `Atlas Viajes.exe` elude las protecciones del lanzador
+
+- **Alta:** 18/12/2026, a pedido de Javier: «Registra también como pendiente de seguridad la posibilidad de eludir las protecciones al ejecutar directamente Atlas Viajes.exe. No amplíes el alcance de esta distribución para resolverlo sin una evaluación previa».
+- **Qué pasa.** Las protecciones de arranque viven en el lanzador (`scripts/iniciar_atlas.ps1` → `actualizar_atlas.py`), que sólo recorre el acceso directo oficial «Atlas Viajes»:
+  - actualización, recuperación y bloqueo ante un diario pendiente;
+  - guardia de kits sin cerrar;
+  - sello del par instalado y rechazo de descriptores anteriores.
+
+  Abrir `%LOCALAPPDATA%\Programs\Atlas Viajes\Atlas Viajes.exe` directamente (explorador, otro acceso directo, la barra de tareas o una tarea) abre Desktop sin ninguna de esas comprobaciones, aunque el lanzador la hubiera bloqueado.
+- **Evidencia.** El 18/12 en CASA, con el defecto del lanzador de `P0-20261218-D0DEC55`, Desktop se abrió ejecutando el `.exe` directamente como salida provisional. Esa misma vía es la que elude las protecciones.
+- **No se tocó.** La distribución que corrige el lanzador no cambia Desktop ni el acceso directo.
+- **Pendiente.** Evaluar antes de desarrollar. Opciones posibles:
+  - que Desktop exija, al iniciar, un resultado reciente y válido del lanzador (Desktop es la parte reservada: requiere autorización);
+  - que el propio Desktop invoque la comprobación;
+  - aceptar el riesgo de forma documentada.
+
+  Medir el efecto sobre la recuperación manual, que hoy usa justamente esa vía.
 
 ## Validaciones positivas registradas
 
