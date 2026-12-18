@@ -81,12 +81,13 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 | P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✓ | ✓ | — | — | — | DESARROLLADO Y CERTIFICADO EN AISLAMIENTO (fase 1 `b2e90ac`, fase 2 en la rama P-026/P-028; sin instalar) | P0 |
 | P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ◐ | ABIERTO (aplicado en D1 el 17/12; inicio de sesión validado por Javier; falta validar el próximo envío real) | P2 |
-| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✓ | ✓ | — | — | — | CERTIFICADO Y PUBLICADO SIN INSTALAR (Motor `5f88487`, Desktop `da177e7`, versión `P028-20261217-9522512F` en Drive `2026-12-17`). **No cerrado:** falta garantizar la integridad de todas las categorías de Revisión (P-031) y la equivalencia de transportes (493929). **Transportes (493929):** certificada en aislamiento, sin instalar (Motor `3c10547`, Desktop `16b3bf0`, rama `feat/p028-transporte-equivalente-20261217`); requiere un paquete nuevo | P0 |
+| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✓ | ✓ | — | — | — | CERTIFICADO Y PUBLICADO SIN INSTALAR (Motor `5f88487`, Desktop `da177e7`, versión `P028-20261217-9522512F` en Drive `2026-12-17`). **No cerrado:** falta garantizar la integridad de todas las categorías de Revisión (P-031) y la equivalencia de transportes (493929). **Transportes (493929):** certificada en aislamiento, sin instalar (Motor `3c10547`, Desktop `16b3bf0`, rama `feat/p028-transporte-equivalente-20261217`); requiere un paquete nuevo. **Caso 377119 (18/12):** unión de guías a un viaje con evento activo certificada en aislamiento, sin instalar (Motor `3a0433d`, misma rama; Desktop sin cambios) | P0 |
 | P-029 | Fecha de emisión anómala (año 2020) en la guía 473425 | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
 | P-030 | Archivos del informe con nombre `Informe_<empresa activa>_<fecha del informe>.pdf/.xlsx` | ✗ | — | — | — | — | ABIERTO (registrado; sin desarrollar) | P2 |
 | P-031 | Fallos de pruebas preexistentes: 53 en Motor y 9 en Desktop | ◐ | — | — | — | — | ABIERTO. 1 P0 latente (`CHOFER_DESCONOCIDO` con catálogo vacío, desde `280d325`); resto P1/P2. Se suma una prueba intermitente por reloj (`test_trazabilidad_ocr`) | P0 (sólo ese defecto) / P1 |
 | P-032 | Guía 480715: el número de colada se leyó como transporte (`2617521105`) | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
+| P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -534,6 +535,18 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - **Pruebas.** `test_p026_documentos_sin_lectura` y `test_p026_fecha_ilegible`. Regresión completa sin fallos nuevos ([regresion.md](p028_revision_accionable_20261217/regresion.md)).
   - **Publicación.** Los commits están en la rama `feat/p026-ocr-revision-recuperable-20261217` (ver el historial).
   - **Pendientes de la fase 2.** La fila ERROR `493836.jpeg` sigue intacta en producción, por decisión de Javier. La verificación de una posible degradación de la imagen en la recepción de Desktop sigue sin hacerse.
+- **Guía 493836: comportamiento previsto tras instalar y resolución (18/12/2026, verificado sobre una copia del dataset real con la foto original; sin datos operativos).** Detalle en `docs/p028_caso_377119_20261218.md` de la rama `feat/p028-transporte-equivalente-20261217`.
+  - **Previsto.** En la primera regeneración con P-026 fase 2 (desde `5f88487`), la fila `493836.jpeg` (ERROR, sin folio) pasa de OK a REQUIERE_REVISION. Se comprobó igual con `3c10547` y con `3a0433d`.
+  - **Resolución efectiva desde la tarjeta.**
+    - Con «es la guía 493836» y «sí», B1 ejecuta `DOCUMENTO_IDENTIFICAR_SIN_LECTURA` en modo SUPERAR.
+    - La fila queda SUPERADA por la guía vigente `mobile/5008894b…` (transporte 0000376565) y conserva su error original. La tarjeta se retira.
+    - La fila Mobile y su viaje no cambian. No hay duplicados y el dataset sigue con 992 filas.
+  - **Limitación (defecto de P-026, sin corregir).** La tarjeta `DOCUMENTO_SIN_LECTURA` sólo se publica con una reconciliación **sin alcance por guías**.
+    - La publican las acciones de catálogo y la reconciliación completa.
+    - No la publican las reconciliaciones focales: correcciones de campo, ingreso, reintento de rutas y recuperación incremental.
+    - Desktop ya no ejecuta la reconciliación completa al abrir.
+    - Tras instalar, la fila puede quedar en revisión sin tarjeta hasta la primera acción sin alcance. Medido: tras la unión de 493929, la fila queda REVISAR y no hay tarjeta; tras una reconciliación completa, la tarjeta aparece.
+    - **Pendiente:** que la reconciliación focal también publique y retire estas tarjetas (lo que ya hace `documentos_sin_lectura.reconciliar_decisiones`), con nueva certificación. No se desarrolla sin autorización.
 
 ### P-027 · Renombrar la cuenta Mobile `chofer-prueba-javier`
 
@@ -736,6 +749,41 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - **Regresión completa Motor:** 54 fallos, 9.204 aprobadas, 3 omitidas, 1 error de colección. Frente a la línea base, se corrige `test_b1_universal_r7` y aparece `test_trazabilidad_ocr::test_traza_no_cambia_campos_finales_extraidos`, intermitente y preexistente: compara la hora de ingesta y falló 5 de 10 veces en la base `5f88487` (P-031). **Desktop:** 1.749 pruebas, 9 fallos, iguales a la base.
     - **Verificación independiente** de otra sesión de Claude Code en sólo lectura: conforme. Sus dos observaciones (prueba negativa del rescate y registro del error) se aplicaron.
     - **Distribución.** El paquete `P028-20261217-9522512F` no incluye esta corrección y queda intacto. Instalarla requiere un paquete nuevo con la certificación de `3c10547` y autorización de Javier.
+- **Caso real 377119 (18/12/2026): 493927, 493928 y 493929, un solo viaje de ANDRES TORRES. Certificado en aislamiento y publicado en GitHub (Motor `3a0433d`, certificación en `01ac407`, rama `feat/p028-transporte-equivalente-20261217`; Desktop sin cambios desde `16b3bf0`). Sin instalar ni activar.** Detalle en `docs/p028_caso_377119_20261218.md` de la rama.
+  - **Rectificación del 17/12.** Eran falsas dos afirmaciones: «el sistema instalado ya acepta 0000377119» y «escribir 0000377119 ya une 493929». La certificación del 17/12 probó la función de pertenencia, no el camino completo de la capa. Con «0000377119», el Motor instalado (`2dfb400`) y el certificado (`3c10547`) rechazan: «el transporte 0000377119 tiene 1 evento(s) operacional(es) activo(s)».
+  - **Causa.** `_precondiciones_cambio_transporte` (desde `c91a260`, 30/09) bloqueaba cualquier evento activo, en el viaje de origen y en el de destino. El evento es la observación del chofer «ADICIONAL DE 30.OOO POR CARGA EN VERSALLES» (`c79599c9…`), ligada sólo a 493928. Revisión, B1 y Envíos Mobile pasan por esa precondición.
+  - **Corrección.**
+    - Agregar una guía a un viaje con eventos coherentes se permite: el evento se conserva íntegro y sólo amplía sus guías, con historial `VINCULO_AMPLIADO` y control de versión entre la vista previa y la confirmación.
+    - Sacar una guía de un viaje con eventos sigue bloqueado. También bloquean un vínculo inconsistente, una agrupación y las contradicciones de chofer o fecha.
+    - El MBT publica el chofer corregido por una persona.
+    - La reevaluación Mobile usa la fila vigente: `3c10547` degradaba el envío de 493928 por su fecha OCR de 2024.
+  - **Acreditado sobre copias del dataset real** (idénticas a G:, que no cambió):
+    - las tres guías quedan en un viaje, con el mismo `viaje_id`;
+    - se asocia con 377119 y con 0000377119, desde la tarjeta y desde B1;
+    - el evento queda íntegro;
+    - no se pierden observaciones, incidencias, adicionales, documentos ni datos confirmados;
+    - el viaje suma 27.591 kg y el MBT muestra cada guía una vez, como DIRECTO;
+    - siguen rechazándose otro chofer, sacar una guía del viaje y un transporte incompleto;
+    - la regla es general: hay una prueba sintética con una estadía aprobada con montos.
+  - **Regresión completa del Motor sobre `3a0433d`:** 53 fallos, 9.218 aprobadas, 3 omitidas y 1 error de colección. Sin fallos nuevos frente a `3c10547`. Sólo deja de fallar `test_trazabilidad_ocr::test_traza_no_cambia_campos_finales_extraidos`, intermitente y preexistente (P-031). La certificación y la prueba de interrupción entre escrituras están en `01ac407` (misma rama, sin cambios en `atlas_core`). Desktop sin cambios (`16b3bf0`).
+  - **Adicional «30.OOO» = $30.** Registrado como **P-034** (sin desarrollar). Ya era así antes y esta corrección no lo modifica.
+  - **Fecha del evento: de 2024-11-17 a 2026-12-17.**
+    - El evento se creó a las 14:35 (Chile) tomando la fecha y el tracto del viaje publicado en ese momento: la lectura OCR de 493928 (17-11-2024, AL1679).
+    - Javier corrigió la guía en la ficha B1 a las 14:44, pero los eventos no se vuelven a enriquecer.
+    - 17/12/2026 es la fecha de todas las guías legibles del viaje (493928 y 493929). 493927 no tiene fecha legible y no se usa.
+    - El historial original (CREADO, ENRIQUECIDO) queda intacto, y cada ampliación agrega `VINCULO_AMPLIADO` con la fecha y las guías de antes y después.
+  - **Una sola entrega: requiere corregir el cliente en B1.**
+    - Con sólo el transporte, el viaje queda con 3 entregas al mismo destino, porque 493927 y 493929 tienen el cliente leído por OCR.
+    - Con el cliente de ambas corregido en B1, queda 1 entrega y el MBT muestra ACEROS COX COMERCIAL SA en las tres filas.
+    - El RUT del cliente no cambia la consolidación.
+  - **Fila 493836.jpeg.** Pasa a REQUIERE_REVISION en la primera regeneración tras instalar cualquier versión con P-026. Se comprobó igual con `3c10547`: no es efecto de esta corrección. Su tarjeta resuelve de forma efectiva, pero puede tardar en publicarse (ver P-026).
+  - **Pendientes de Javier tras instalar**, desde los originales:
+    - asociar 493929 y 493927 en Revisión (493927 pide una segunda confirmación);
+    - corregir en B1 el cliente de ambas (necesario para una sola entrega; el RUT es recomendable);
+    - corregir en B1 la fecha de 493927;
+    - revisar el monto del adicional (P-034);
+    - resolver la tarjeta de `493836.jpeg` con «es la guía 493836».
+  - **Distribución.** No incluida en ningún paquete. El paquete `P028-20261217-9522512F` queda intacto.
 - **Diario de recuperación abierto en Cloud (captura anterior).** Es el mismo `9145` (`.atlas_custodia/diarios/pc-b7804417-…/9145.json`) del 02/12, guía 488781. Está permanente en `diarios_en_revision` (`CONTENIDO_NO_CUSTODIADO`), el PULL lo omite y el último PULL terminó con código 0. **No es nuevo y no tiene efecto.** Se registra como P-033.
 - **Estado de P-028: no se cierra.** Por decisión de Javier, sigue abierto mientras haya categorías de Revisión cuya integridad no esté garantizada. Ver el P0 de P-031 (`CHOFER_DESCONOCIDO` con catálogo vacío) y la clase E restante. También falta instalar la equivalencia de transportes (certificada en `3c10547` / `16b3bf0`).
 
@@ -815,6 +863,19 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 - **Pendiente:** decidir con Javier si se retira y cómo, sin tocar la custodia hasta entonces. La instalación del paquete P-028 exige que siga siendo el único diario abierto.
 - **Prioridad:** P3.
 
+### P-034 · Importes mal interpretados en observaciones de choferes
+
+- **Alta:** 18/12/2026, a pedido de Javier: «Registra como pendiente independiente la interpretación incorrecta de importes en observaciones de choferes… No desarrolles esa corrección ahora».
+- **Caso real.** Viaje 0000377119 (493927/493928/493929, ANDRES TORRES, 17/12/2026). Los tres envíos Mobile traen la observación «ADICIONAL DE 30.OOO POR CARGA EN VERSALLES», escrita por el chofer con la letra O en lugar de ceros. Atlas registra un adicional **CONFIRMADO de $30**, con origen Mobile. Lo que el chofer quiso declarar es, presumiblemente, $30.000; Javier debe confirmarlo con el chofer o con el original.
+- **Causa (diagnóstico en sólo lectura, `atlas_core/consulta_adicionales.clasificar_observacion`).**
+  - El patrón `ADICIONAL (DE|POR|ES DE) <monto>` acepta como monto `\d{1,3}(\.\d{3})+` o `\d+`.
+  - Como «30.OOO» no son dígitos, el primero no aplica y el segundo toma sólo «30».
+  - El resto de la nota («.OOO POR CARGA EN VERSALLES») no tiene cifras, así que se cumple la condición para **confirmar sin revisión humana**.
+  - El error no es sólo de lectura: un importe ambiguo pasa a «confirmado» en lugar de quedar PENDIENTE.
+- **Alcance.** Afecta a toda observación de chofer con letras parecidas a dígitos (O/0, l/1, S/5) o con un separador mal escrito pegado al importe. Se ve en la consulta de adicionales, en las aprobaciones y en todo lo que use `clasificar_observacion`. El MBT no muestra adicionales.
+- **No se tocó.** La corrección de 377119 (`3a0433d`) no cambia la clasificación: es $30 antes y después. Ningún dato se modificó.
+- **Pendiente.** Diseñar la regla (al menos, que un importe seguido de letras parecidas a dígitos no se confirme solo y quede PENDIENTE con el texto original) y validarla con Javier antes de desarrollarla.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -861,3 +922,5 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 17/12/2026 | Distribución P-026 + P-028 publicada sin instalar: versión `P028-20261217-9522512F` en Drive `2026-12-17` y en GitHub, verificada por descarga independiente ([p028_distribucion_20261217.md](p028_distribucion_20261217.md)). P-028 sigue abierto por decisión de Javier: regla de otros campos aceptada, 493929 y transportes 6/10 en desarrollo aparte, diario `9145` sin novedad. P-031 reclasificado: un P0 latente (`CHOFER_DESCONOCIDO` con catálogo vacío, `280d325`). P-030 sigue sin iniciar | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-028, transportes (493929): corrección certificada en aislamiento y publicada en GitHub (Motor `3c10547`, Desktop `16b3bf0`), sin instalar. Equivalencia sólo humana, integridad central en 7 caminos (contradicción bloquea; falta de chofer o fecha exige confirmación humana), tarjeta TRANSPORTE_INVALIDO para 480728, búsqueda de transportes heredados y presentación sin ceros. Regresión igual a la base salvo una prueba intermitente preexistente (P-031). P-032 (colada 480715) y P-033 (diario `9145`) agregados. 493927 queda para Javier con el original. P-028 sigue abierto | Claude Code (CASA), a pedido de Javier |
 | 18/12/2026 | P-026 y P-028 siguen abiertos. Integración preliminar de F1 y actualizador con Motor hasta 3c10547 y Desktop 16b3bf0. Desarrollo parcial y respaldo en GitHub en 149fa37 y 8846067, sin distribución certificada, sin instalación en CASA ni OFICINA y sin validación operativa. [Evidencias, retornos y bloqueos](respaldo_unificada_20261218/README.md) de 565 pruebas previas y 51 controles sintéticos adicionales. Un descriptor anterior puede provocar retroceso o versiones cruzadas. Pendientes la corrección operacional y certificación exclusiva de Claude Code para 377119, cotejo Cloud, kit unificado y recuperación por sede. | Codex |
+| 18/12/2026 | P-028, caso real 377119 (493927/493928/493929): el evento activo del viaje bloqueaba la unión en todos los caminos. Se rectifica el 17/12. Corrección certificada sobre copias del dataset real y publicada en GitHub (Motor `3a0433d`), sin instalar. El adicional «30.OOO» = $30 pasa a P-034. P-028 sigue abierto | Claude Code (CASA), a pedido de Javier |
+| 18/12/2026 | P-034 agregado: importes mal interpretados en observaciones de choferes («30.OOO» confirmado como $30), diagnosticado y sin desarrollar. P-026: comportamiento previsto de `493836.jpeg`, resolución efectiva verificada y limitación de publicación de su tarjeta en reconciliaciones focales | Claude Code (CASA), a pedido de Javier |
