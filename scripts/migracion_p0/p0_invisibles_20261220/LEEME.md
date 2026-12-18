@@ -126,6 +126,8 @@ $p = @{
 
 Requiere Desktop real cerrado.
 
+**Resultado del 18/12/2026:** 75/75 comprobaciones en CASA y 75/75 en OFICINA (`evidencia/validar_casa.json`, `evidencia/validar_oficina.json`), con el exe compilado y el `.lnk` abiertos por `explorer.exe`.
+
 Es la misma validación del kit lanzador, con dos cambios propios de este salto, porque ahora el destino trae otro Desktop:
 
 - **Manifiesto sintético.** Declara el tamaño real del ASAR nuevo, leído del paquete. El sello compara tamaño y SHA-256.
