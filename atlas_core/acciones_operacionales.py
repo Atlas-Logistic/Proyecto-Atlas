@@ -362,6 +362,9 @@ class _Contexto:
             "agrupaciones_viaje": self.actual / "agrupaciones_viaje.json",
             "eventos_operacionales": self.actual / "eventos_operacionales.json",
             "incidencias": self.catalogos / "incidencias_documentales.json",
+            # P-036 fase 2: registro de documentos retenidos (investigación o
+            # excluidos de la operación por decisión humana).
+            "investigacion": self.actual / "documentos_en_investigacion.json",
         }
 
     @contextlib.contextmanager
@@ -3234,7 +3237,16 @@ def _plan_documento_corregir_numero_guia(ctx: _Contexto, p: dict) -> Plan:
              or str((d.get("documento") or {}).get("numero_transporte", "")) == transporte)
     ]
     trasladar: list[dict[str, str]] = []
-    if pendientes and actual != GUIA_AUSENTE_DOCUMENTAL:
+    # P-036 fase 2 (82187 -> 482187): el folio se corrige desde la propia
+    # tarjeta de visibilidad del documento (transporte, lectura inconsistente
+    # o sin lectura), que se reconstruye desde el dataset: sus tarjetas se
+    # trasladan al folio nuevo como en el folio ausente. Cualquier otra
+    # tarjeta pendiente, o una que no cite ESTE archivo, mantiene la
+    # protección existente.
+    from atlas_core.visibilidad_documentos import TIPOS_VISIBILIDAD
+    if pendientes and actual != GUIA_AUSENTE_DOCUMENTAL and any(
+            str((d.get("documento") or {}).get("archivo", "")).strip() != archivo
+            or str(d.get("tipo") or "") not in TIPOS_VISIBILIDAD for d in pendientes):
         raise ErrorAccionOperacional(
             "PRECONDICION_FALLIDA", "la guía tiene tarjetas pendientes; resuélvalas antes de corregir el folio")
     if pendientes:
@@ -3450,53 +3462,97 @@ def _plan_documento_identificar_sin_lectura(ctx: _Contexto, p: dict) -> Plan:
     )
 
 
-def _plan_documento_confirmar_lectura(ctx: _Contexto, p: dict) -> Plan:
-    """P0 18/12 (494023/494024): una persona miró el original y confirma que
-    el transporte o la fecha VIGENTES de la guía son correctos, aunque una
-    guía correlativa del mismo tracto diga otra cosa. No cambia el dato:
-    deja la confirmación en el ledger y la tarjeta LECTURA_INCONSISTENTE de
-    esa guía se cierra. Un valor incompleto nunca se confirma: se escribe."""
+def _lectura_confirmable(ctx: _Contexto, campo: str, guia: str, archivo: str, escrito: str) -> dict:
+    """Fila, valor vigente y si ya lo respaldó una persona, validando que se
+    pueda confirmar (P0 18/12; P-036 fase 2 para varias guías a la vez)."""
     from atlas_core import visibilidad_documentos as vis
     from atlas_core.numero_transporte import equivalentes, es_canonico
 
-    campo = str(p["campo"]).strip().lower()
-    if campo not in vis.CAMPOS_CONFIRMABLES:
-        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "sólo se confirma el transporte o la fecha de emisión")
-    guia, archivo = str(p["numero_guia"]).strip(), str(p.get("archivo") or "").strip()
     fila = _fila_documento(ctx, guia, archivo)
     archivo = str(fila.get("archivo", "")).strip()
     valor = str(fila.get(campo, "") or "").strip()
     if campo == "numero_transporte" and not es_canonico(valor):
         raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
-            f"el transporte guardado ({valor or 'sin transporte'}) no es un transporte completo: escribe el "
-            "correcto, por ejemplo «el transporte es 0000377298»"))
+            f"el transporte guardado de la guía {guia} ({valor or 'sin transporte'}) no es un transporte completo: "
+            "escribe el correcto, por ejemplo «el transporte es 0000377298»"))
     if campo == "fecha":
         try:
             datetime.strptime(valor, "%d-%m-%Y")
         except ValueError:
             raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
-                f"la fecha guardada ({valor or 'sin fecha'}) no es válida: escribe la fecha de emisión")) from None
-    escrito = str(p.get("valor") or "").strip()
+                f"la fecha guardada de la guía {guia} ({valor or 'sin fecha'}) no es válida: escribe la fecha de "
+                "emisión")) from None
     if escrito and not (equivalentes(escrito, valor) if campo == "numero_transporte" else escrito == valor):
         raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
-            f"el valor vigente es {valor}, no {escrito}: para cambiarlo, corrígelo en vez de confirmarlo"))
-    respaldado = vis.respaldado_por_persona(_ledger_aplicaciones(ctx), archivo, campo, valor)
+            f"el valor vigente de la guía {guia} es {valor}, no {escrito}: para cambiarlo, corrígelo en vez de "
+            "confirmarlo"))
+    return {"fila": fila, "archivo": archivo, "guia": guia, "valor": valor,
+            "numero_transporte": str(fila.get("numero_transporte", "")),
+            "respaldado": vis.respaldado_por_persona(_ledger_aplicaciones(ctx), archivo, campo, valor)}
+
+
+def _plan_documento_confirmar_lectura(ctx: _Contexto, p: dict) -> Plan:
+    """P0 18/12 (494023/494024): una persona miró el original y confirma que
+    el transporte o la fecha VIGENTES de la guía son correctos, aunque una
+    guía correlativa del mismo tracto diga otra cosa. No cambia el dato:
+    deja la confirmación en el ledger y la tarjeta LECTURA_INCONSISTENTE de
+    esa guía se cierra. Un valor incompleto nunca se confirma: se escribe.
+
+    P-036 fase 2 (requisito 2): con ``guias`` (y ``archivos`` en el mismo
+    orden) se confirman de una vez TODAS las lecturas de una discrepancia
+    cuya diferencia es legítima; la tarjeta de la discrepancia se cierra."""
+    from atlas_core import visibilidad_documentos as vis
+
+    campo = str(p["campo"]).strip().lower()
+    if campo not in vis.CAMPOS_CONFIRMABLES:
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "sólo se confirma el transporte o la fecha de emisión")
+    guias = [str(g).strip() for g in (p.get("guias") or [])]
+    archivos = [str(a).strip() for a in (p.get("archivos") or [])]
+    if guias and archivos and len(archivos) != len(guias):
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "indique un archivo por cada guía")
+    if not guias:
+        guias, archivos = [str(p["numero_guia"]).strip()], [str(p.get("archivo") or "").strip()]
+    elif str(p["numero_guia"]).strip() not in guias:
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "la guía principal debe estar entre las confirmadas")
+    if len(set(guias)) != len(guias):
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "una guía aparece dos veces")
+    escrito = str(p.get("valor") or "").strip() if len(guias) == 1 else ""
+    lecturas = [_lectura_confirmable(ctx, campo, g, archivos[i] if i < len(archivos) else "", escrito)
+                for i, g in enumerate(guias)]
     nombre = "el transporte" if campo == "numero_transporte" else "la fecha de emisión"
     correcto = "correcto" if nombre == "el transporte" else "correcta"
-    return Plan(
-        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "campo": campo,
-                 "numero_transporte": str(fila.get("numero_transporte", ""))},
-        valor_actual={campo: valor}, valor_propuesto={campo: valor, "confirmado_por_persona": True},
-        estado_base={"fila": {campo: valor, "archivo": archivo}}, sin_cambios=respaldado,
-        afectados={"guias": [guia], "archivo": archivo},
-        consecuencias=[
-            f"Se deja constancia de que {nombre} {valor} de la guía {guia} es {correcto} según el original.",
+    if len(lecturas) == 1:
+        consecuencias = [
+            f"Se deja constancia de que {nombre} {lecturas[0]['valor']} de la guía {lecturas[0]['guia']} es "
+            f"{correcto} según el original.",
             "El dato no cambia; la alerta de guía correlativa de esta guía se cierra.",
-            "La confirmación queda en el ledger con quien la confirmó.",
-        ],
+        ]
+    else:
+        detalle = "; ".join(f"guía {x['guia']}: {x['valor']}" for x in lecturas)
+        consecuencias = [
+            f"Se deja constancia de que las lecturas de {nombre} de las {len(lecturas)} guías son correctas según "
+            f"sus originales y la diferencia es legítima ({detalle}).",
+            "Ningún dato cambia; la discrepancia entre estas guías se cierra de una vez.",
+        ]
+    consecuencias.append("La confirmación queda en el ledger con quien la confirmó.")
+    primera = lecturas[0]
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": primera["archivo"], "numero_guia": primera["guia"], "campo": campo,
+                 "numero_transporte": primera["numero_transporte"],
+                 **({"guias": [x["guia"] for x in lecturas]} if len(lecturas) > 1 else {})},
+        valor_actual={campo: primera["valor"], **({"lecturas": {x["guia"]: x["valor"] for x in lecturas}}
+                                                  if len(lecturas) > 1 else {})},
+        valor_propuesto={campo: primera["valor"], "confirmado_por_persona": True},
+        estado_base={"filas": [{campo: x["valor"], "archivo": x["archivo"]} for x in lecturas]},
+        sin_cambios=all(x["respaldado"] for x in lecturas),
+        afectados={"guias": [x["guia"] for x in lecturas], "archivo": primera["archivo"]},
+        consecuencias=consecuencias,
         revalidaciones=[], archivos=("ledger_decisiones", "bandeja"),
-        datos={"archivo": archivo, "guia": guia, "campo": campo, "valor": valor,
-               "numero_transporte": str(fila.get("numero_transporte", ""))},
+        datos={"campo": campo, "lecturas": [{k: x[k] for k in ("archivo", "guia", "valor", "numero_transporte")}
+                                            for x in lecturas if not x["respaldado"]],
+               # compatibilidad con la forma de una sola guía
+               "archivo": primera["archivo"], "guia": primera["guia"], "valor": primera["valor"],
+               "numero_transporte": primera["numero_transporte"]},
     )
 
 
@@ -3510,22 +3566,263 @@ def _aplicar_documento_confirmar_lectura(ctx: _Contexto, p: dict, plan: Plan, ac
     if ctx.puede_escribir is not None and not ctx.puede_escribir():
         raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
     d = plan.datos
-    vigente = [f for f in ctx.filas() if str(f.get("archivo", "")).strip() == d["archivo"]]
-    if len(vigente) != 1 or str(vigente[0].get(d["campo"], "") or "").strip() != d["valor"]:
-        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el dato cambió desde la vista previa; no se confirmó")
+    filas = ctx.filas()
+    for lectura in d["lecturas"]:
+        vigente = [f for f in filas if str(f.get("archivo", "")).strip() == lectura["archivo"]]
+        if len(vigente) != 1 or str(vigente[0].get(d["campo"], "") or "").strip() != lectura["valor"]:
+            raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el dato cambió desde la vista previa; no se confirmó")
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        fecha = ctx.reloj().astimezone(timezone.utc).isoformat()
+        for lectura in d["lecturas"]:
+            ledger.setdefault("aplicaciones", []).append({
+                "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": vis.TIPO_LEDGER_CONFIRMACION,
+                "accion": vis.ACCION_CONFIRMAR, "actor": actor, "confirmado_por": ctx.confirmado_por,
+                "fecha": fecha,
+                "documento": {"archivo": lectura["archivo"], "numero_guia": lectura["guia"],
+                              "numero_transporte": lectura["numero_transporte"]},
+                "campo": d["campo"], "valor_confirmado": lectura["valor"], "referencia": str(p.get("referencia", "")),
+                **({"confirmacion_conjunta": [x["guia"] for x in d["lecturas"]]} if len(d["lecturas"]) > 1 else {}),
+            })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    vis.reconciliar_bandeja(raiz_atlas=ctx.raiz, reloj=ctx.reloj)
+    return {"despues": {d["campo"]: d["valor"], "confirmado_por_persona": True,
+                        "guias_confirmadas": [x["guia"] for x in d["lecturas"]]}, "guias_revalidar": [],
+            "omitir_convergencia_mobile": True, "regenerar_reporte": False}
+
+
+# ------------------------------------------- P-036 fase 2: retención humana
+
+TIPO_LEDGER_EXCLUSION = "EXCLUSION_OPERACION_OPERADOR"
+_MINIMO_MOTIVO = 10
+
+
+def _registros_documento(ctx: _Contexto, archivo: str) -> list[dict]:
+    from atlas_core.investigacion_documental import registros_activos
+    return [r for r in registros_activos(ctx.raiz) if str(r.get("archivo") or "") == archivo]
+
+
+def _plan_documento_excluir_operacion(ctx: _Contexto, p: dict) -> Plan:
+    """P-036 fase 2 (requisito 3): una persona decide, con un motivo, sacar de
+    la operación una guía (típicamente histórica) que NO está en ningún
+    viaje. No borra nada: el original, la fila y las tarjetas se conservan en
+    el registro de documentos retenidos; Revisión deja de mostrarla y el
+    invariante de visibilidad la cuenta como representada. Reversible con
+    DOCUMENTO_REINCORPORAR_OPERACION."""
+    from atlas_core import visibilidad_documentos as vis
+    from atlas_core.investigacion_documental import CLASE_EXCLUIDA, CLASE_INVESTIGACION
+    from atlas_core.numero_transporte import es_canonico
+
+    guia = str(p["numero_guia"]).strip()
+    fila = _fila_documento(ctx, guia, str(p.get("archivo") or "").strip())
+    archivo = str(fila.get("archivo", "")).strip()
+    motivo = " ".join(str(p.get("motivo") or "").split())
+    if len(motivo) < _MINIMO_MOTIVO:
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", (
+            "indica por qué se excluye la guía de la operación (por ejemplo «excluye la guía 472126 de la operación "
+            "porque es de un período ya facturado»)"))
+    transporte = _transporte(fila)
+    if es_canonico(transporte):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+            f"la guía {guia} está en el viaje {transporte}: no se excluye de la operación; corrige sus datos o "
+            "sepárala del viaje"))
+    registros = _registros_documento(ctx, archivo)
+    if any(str(r.get("clase") or CLASE_INVESTIGACION) == CLASE_INVESTIGACION for r in registros):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+            f"la guía {guia} está en investigación técnica; no se cambia su estado desde B1"))
+    ya_excluida = any(str(r.get("clase")) == CLASE_EXCLUIDA for r in registros)
+    pendientes = [d for d in ctx.decisiones() if str((d.get("documento") or {}).get("archivo") or "") == archivo]
+    historica = vis._es_historica(fila, ctx.reloj().astimezone(timezone.utc).date())
+    fecha = str(fila.get("fecha", "") or "").strip() or "sin fecha"
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "numero_transporte": transporte},
+        valor_actual={"estado_operacion": "EXCLUIDA" if ya_excluida else "EN_OPERACION"},
+        valor_propuesto={"estado_operacion": "EXCLUIDA", "motivo": motivo},
+        estado_base={"fila": {"archivo": archivo, "numero_guia": guia, "numero_transporte": transporte},
+                     "excluida": ya_excluida},
+        sin_cambios=ya_excluida,
+        afectados={"guias": [guia], "archivo": archivo, "tarjetas": [d.get("decision_id") for d in pendientes]},
+        consecuencias=[
+            f"La guía {guia} ({fecha}{', histórica' if historica else ''}) sale de la operación por decisión tuya: "
+            f"motivo «{motivo}».",
+            (f"Sus {len(pendientes)} tarjetas de Revisión quedan retenidas (no se borran)." if len(pendientes) != 1
+             else "Su tarjeta de Revisión queda retenida (no se borra)."),
+            "El original, la fila de la guía y su historial se conservan; no está en ningún viaje ni informe.",
+            f"Se revierte cuando quieras con «reincorpora la guía {guia}».",
+            *([] if historica else [f"Atención: la guía {guia} no es histórica (menos de {vis.DIAS_HISTORICA} días)."]),
+        ],
+        revalidaciones=[], archivos=("investigacion", "bandeja", "ledger_decisiones"),
+        datos={"archivo": archivo, "guia": guia, "transporte": transporte, "motivo": motivo},
+    )
+
+
+def _aplicar_documento_excluir_operacion(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core.investigacion_documental import CLASE_EXCLUIDA, poner_en_investigacion
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    quien = ctx.confirmado_por or actor
+    resultado = poner_en_investigacion(
+        raiz_atlas=ctx.raiz, archivo=d["archivo"], actor=quien, motivo=d["motivo"],
+        referencia_investigacion=f"ACCION_OPERACIONAL:{ctx.token}", reloj=ctx.reloj, clase=CLASE_EXCLUIDA)
+    if not resultado.get("ok"):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", f"no se pudo excluir: {resultado.get('motivo')}")
     with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
         ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
         ledger.setdefault("aplicaciones", []).append({
-            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": vis.TIPO_LEDGER_CONFIRMACION,
-            "accion": vis.ACCION_CONFIRMAR, "actor": actor, "confirmado_por": ctx.confirmado_por,
+            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": TIPO_LEDGER_EXCLUSION,
+            "accion": "EXCLUIR_DE_OPERACION", "actor": actor, "confirmado_por": ctx.confirmado_por,
             "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
-            "documento": {"archivo": d["archivo"], "numero_guia": d["guia"], "numero_transporte": d["numero_transporte"]},
-            "campo": d["campo"], "valor_confirmado": d["valor"], "referencia": str(p.get("referencia", "")),
+            "documento": {"archivo": d["archivo"], "numero_guia": d["guia"], "numero_transporte": d["transporte"]},
+            "motivo": d["motivo"], "cuarentena_id": resultado.get("cuarentena_id"),
+            "decisiones_retenidas": resultado.get("decisiones_retenidas", []),
+            "referencia": str(p.get("referencia", "")),
         })
         escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    return {"despues": {"estado_operacion": "EXCLUIDA", "tarjetas_retenidas": resultado.get("decisiones_retenidas", [])},
+            "guias_revalidar": [], "omitir_convergencia_mobile": True, "regenerar_reporte": False}
+
+
+def _plan_documento_reincorporar_operacion(ctx: _Contexto, p: dict) -> Plan:
+    from atlas_core.investigacion_documental import CLASE_EXCLUIDA, CLASE_INVESTIGACION
+
+    guia = str(p["numero_guia"]).strip()
+    fila = _fila_documento(ctx, guia, str(p.get("archivo") or "").strip())
+    archivo = str(fila.get("archivo", "")).strip()
+    registros = _registros_documento(ctx, archivo)
+    if any(str(r.get("clase") or CLASE_INVESTIGACION) == CLASE_INVESTIGACION for r in registros):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+            f"la guía {guia} está en investigación técnica; no se cambia su estado desde B1"))
+    excluida = [r for r in registros if str(r.get("clase")) == CLASE_EXCLUIDA]
+    motivo = " ".join(str(p.get("motivo") or "").split()) or "Reincorporada a la operación desde B1"
+    previa = excluida[0] if excluida else {}
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "numero_transporte": _transporte(fila)},
+        valor_actual={"estado_operacion": "EXCLUIDA" if excluida else "EN_OPERACION",
+                      **({"motivo_exclusion": previa.get("motivo"), "excluida_por": previa.get("actor"),
+                          "excluida_en": previa.get("activada_en")} if previa else {})},
+        valor_propuesto={"estado_operacion": "EN_OPERACION"},
+        estado_base={"archivo": archivo, "excluida": [r.get("cuarentena_id") for r in excluida]},
+        sin_cambios=not excluida,
+        afectados={"guias": [guia], "archivo": archivo},
+        consecuencias=[
+            f"La guía {guia} vuelve a la operación (estaba excluida: «{previa.get('motivo', '')}»).",
+            "Sus tarjetas se vuelven a evaluar con los datos vigentes y reaparecen en Revisión las que sigan "
+            "siendo una pregunta real.",
+            "La exclusión anterior queda en el historial (no se borra).",
+        ],
+        revalidaciones=[], archivos=("investigacion", "bandeja", "ledger_decisiones"),
+        datos={"archivo": archivo, "guia": guia, "transporte": _transporte(fila), "motivo": motivo},
+    )
+
+
+def _aplicar_documento_reincorporar_operacion(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core.investigacion_documental import levantar_investigacion
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    resultado = levantar_investigacion(raiz_atlas=ctx.raiz, archivo=d["archivo"], actor=ctx.confirmado_por or actor,
+                                       motivo=d["motivo"], reloj=ctx.reloj)
+    if not resultado.get("ok"):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", f"no se pudo reincorporar: {resultado.get('motivo')}")
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        ledger.setdefault("aplicaciones", []).append({
+            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": TIPO_LEDGER_EXCLUSION,
+            "accion": "REINCORPORAR_A_OPERACION", "actor": actor, "confirmado_por": ctx.confirmado_por,
+            "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+            "documento": {"archivo": d["archivo"], "numero_guia": d["guia"], "numero_transporte": d["transporte"]},
+            "motivo": d["motivo"], "referencia": str(p.get("referencia", "")),
+        })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    from atlas_core import visibilidad_documentos as vis
     vis.reconciliar_bandeja(raiz_atlas=ctx.raiz, reloj=ctx.reloj)
-    return {"despues": {d["campo"]: d["valor"], "confirmado_por_persona": True}, "guias_revalidar": [],
-            "omitir_convergencia_mobile": True, "regenerar_reporte": False}
+    return {"despues": {"estado_operacion": "EN_OPERACION",
+                        "tarjetas_reevaluadas": resultado.get("decisiones_reevaluadas", [])},
+            "guias_revalidar": [], "omitir_convergencia_mobile": True, "regenerar_reporte": False}
+
+
+def _plan_documento_espera_informacion_externa(ctx: _Contexto, p: dict) -> Plan:
+    """P-036 fase 2 (requisito 5): la guía NO trae el transporte impreso (el
+    OCR no leyó ningún número junto a la etiqueta, o no hay etiqueta). Una
+    persona la deja pendiente de información externa en vez de inventar un
+    transporte. Se distingue de un error de lectura: si el OCR leyó un
+    número (aunque incompleto), el transporte está impreso y se corrige."""
+    from atlas_core import visibilidad_documentos as vis
+
+    guia = str(p["numero_guia"]).strip()
+    fila = _fila_documento(ctx, guia, str(p.get("archivo") or "").strip())
+    archivo = str(fila.get("archivo", "")).strip()
+    retirar = bool(p.get("retirar"))
+    aviso = vis.aviso_transporte(fila)
+    vigente = vis.espera_informacion_externa(_ledger_aplicaciones(ctx), archivo)
+    if not retirar:
+        if aviso is None:
+            raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+                f"la guía {guia} ya tiene el transporte {_transporte(fila)}; no hay información que esperar"))
+        if aviso["motivo"] not in (vis.MOTIVO_TRANSPORTE_SIN_ETIQUETA, vis.MOTIVO_TRANSPORTE_NO_LEIDO):
+            raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+                f"el OCR leyó «{aviso['lectura_ocr']}» como transporte de la guía {guia}: el transporte está "
+                "impreso y se leyó mal; escribe el valor del original (por ejemplo «el transporte es 0000377298»)"))
+    motivo = " ".join(str(p.get("motivo") or "").split()) or (
+        "La guía no trae el número de transporte impreso" if not retirar else "Se retira la espera")
+    consecuencias = ([
+        f"La guía {guia} queda pendiente de información externa: no trae el transporte impreso (no es un error de "
+        "lectura).",
+        "Su tarjeta sigue en Revisión marcada «en espera de información externa», separada de los errores de OCR.",
+        "Cuando tengas el transporte, escríbelo en la tarjeta y la guía se incorpora a su viaje.",
+        "Se registra una incidencia documental «transporte no impreso en la guía» y la decisión queda en el ledger.",
+    ] if not retirar else [
+        f"La guía {guia} deja de estar en espera de información externa; su tarjeta vuelve a los pendientes normales.",
+        "La decisión anterior queda en el historial.",
+    ])
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "numero_transporte": _transporte(fila)},
+        valor_actual={"espera_informacion_externa": bool(vigente)},
+        valor_propuesto={"espera_informacion_externa": not retirar, "motivo": motivo},
+        estado_base={"archivo": archivo, "transporte": _transporte(fila), "espera": bool(vigente)},
+        sin_cambios=bool(vigente) != retirar,
+        afectados={"guias": [guia], "archivo": archivo},
+        consecuencias=consecuencias, revalidaciones=[],
+        archivos=("ledger_decisiones", "bandeja", "incidencias"),
+        datos={"archivo": archivo, "guia": guia, "transporte": _transporte(fila), "motivo": motivo,
+               "retirar": retirar, "cliente": str(fila.get("cliente", "") or "")},
+    )
+
+
+def _aplicar_documento_espera_informacion_externa(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core import visibilidad_documentos as vis
+    from atlas_core.incidencias_documentales import (
+        TIPO_TRANSPORTE_AUSENTE_DOCUMENTAL, VALOR_CANONICO_CAMPO_REQUERIDO, VALOR_DOCUMENTAL_CAMPO_AUSENTE,
+        AlmacenIncidenciasDocumentales,
+    )
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        ledger.setdefault("aplicaciones", []).append({
+            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": vis.TIPO_LEDGER_ESPERA,
+            "accion": vis.ACCION_RETIRAR_ESPERA if d["retirar"] else vis.ACCION_ESPERA,
+            "actor": actor, "confirmado_por": ctx.confirmado_por,
+            "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+            "documento": {"archivo": d["archivo"], "numero_guia": d["guia"], "numero_transporte": d["transporte"]},
+            "campo": "numero_transporte", "motivo": d["motivo"], "referencia": str(p.get("referencia", "")),
+        })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    incidencia = ""
+    if not d["retirar"]:
+        registrada = AlmacenIncidenciasDocumentales(ctx.archivos["incidencias"]).registrar(
+            contexto=d["cliente"], numero_guia=d["guia"], numero_transporte=d["transporte"], campo="numero_transporte",
+            valor_documental=VALOR_DOCUMENTAL_CAMPO_AUSENTE, valor_canonico=VALOR_CANONICO_CAMPO_REQUERIDO,
+            tipo_incidencia=TIPO_TRANSPORTE_AUSENTE_DOCUMENTAL, evidencia=("DECLARADO_POR_OPERADOR_CONTRA_ORIGINAL",),
+            fecha=ctx.reloj(), fuente_resolucion="DECISION_HUMANA_B1", actor=ctx.confirmado_por or actor,
+            decision_id=f"ACCION_OPERACIONAL:{ctx.token}")
+        incidencia = registrada.incidencia_id
+    vis.reconciliar_bandeja(raiz_atlas=ctx.raiz, reloj=ctx.reloj)
+    return {"despues": {"espera_informacion_externa": not d["retirar"],
+                        **({"incidencia_id": incidencia} if incidencia else {})},
+            "guias_revalidar": [], "omitir_convergencia_mobile": True, "regenerar_reporte": False}
 
 
 def _aplicar_documento_identificar_sin_lectura(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
@@ -4798,8 +5095,26 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      "correctos aunque una guía correlativa diga otra cosa; no cambia el dato.",
                      {"numero_guia": _P("guia", True), "campo": _P("texto", True, max_largo=40),
                       "valor": _P("texto", max_largo=40), "archivo": _P("archivo_documento", max_largo=260),
+                      "guias": _P("lista_texto", max_largo=12), "archivos": _P("lista_texto", max_largo=260),
                       "referencia": _REF},
                      _plan_documento_confirmar_lectura, _aplicar_documento_confirmar_lectura),
+    DefinicionAccion("DOCUMENTO_EXCLUIR_OPERACION", OPERACIONAL_REVERSIBLE,
+                     "Excluye de la operación, por decisión humana justificada y reversible, una guía que no está "
+                     "en ningún viaje; conserva el original, la fila y sus tarjetas.",
+                     {"numero_guia": _P("guia", True), "archivo": _P("archivo_documento", max_largo=260),
+                      "motivo": _P("texto", True, max_largo=300), "referencia": _REF},
+                     _plan_documento_excluir_operacion, _aplicar_documento_excluir_operacion),
+    DefinicionAccion("DOCUMENTO_REINCORPORAR_OPERACION", OPERACIONAL_REVERSIBLE,
+                     "Devuelve a la operación una guía excluida; sus tarjetas se vuelven a evaluar.",
+                     {"numero_guia": _P("guia", True), "archivo": _P("archivo_documento", max_largo=260),
+                      "motivo": _P("texto", max_largo=300), "referencia": _REF},
+                     _plan_documento_reincorporar_operacion, _aplicar_documento_reincorporar_operacion),
+    DefinicionAccion("DOCUMENTO_ESPERA_INFORMACION_EXTERNA", OPERACIONAL_REVERSIBLE,
+                     "Deja una guía sin transporte impreso pendiente de información externa (o retira la espera); "
+                     "no inventa ni cambia el transporte.",
+                     {"numero_guia": _P("guia", True), "archivo": _P("archivo_documento", max_largo=260),
+                      "motivo": _P("texto", max_largo=300), "retirar": _P("bool"), "referencia": _REF},
+                     _plan_documento_espera_informacion_externa, _aplicar_documento_espera_informacion_externa),
     DefinicionAccion("DOCUMENTO_UBICAR_DESTINO", OPERACIONAL_REVERSIBLE,
                      "Ubica (persona, punto verificado) el destino YA confirmado de una guía y calcula la ruta de "
                      "las guías con ese mismo destino; no cambia dirección ni comuna.",

@@ -21,7 +21,25 @@ def _modo(texto):
         return 'viajes'
     if re.fullmatch(r'(?:MUESTRAME|MUESTRA|LISTA|LISTAME|LISTAR|CUALES SON) (?:LOS )?VIAJES (?:CON|EN|QUE TIENEN|QUE REQUIEREN) REVISION(?: PENDIENTE)?', t):
         return 'lista'
+    # P-036 fase 2: guías excluidas de la operación (auditables y reversibles).
+    if re.fullmatch(r'(?:(?:MUESTRAME|MUESTRA|LISTA|LISTAME|LISTAR|CUALES SON|QUE|CUALES) )?(?:LAS )?GUIAS '
+                    r'(?:QUE ESTAN )?EXCLUIDAS(?: DE LA OPERACION)?(?: HAY)?', t):
+        return 'excluidas'
     return None
+
+
+def _excluidas(ctx):
+    from atlas_core.investigacion_documental import CLASE_EXCLUIDA, registros_activos
+    registros = sorted(registros_activos(ctx.raiz, CLASE_EXCLUIDA), key=lambda r: str(r.get('activada_en') or ''))
+    filas = [[str(r.get('numero_guia') or ''), str(r.get('archivo') or ''), str(r.get('motivo') or ''),
+              str(r.get('actor') or ''), str(r.get('activada_en') or '')[:16].replace('T', ' ')] for r in registros]
+    n = len(filas)
+    return {'estado': 'RESULTADO_LECTURA', 'accion': 'GUIAS_EXCLUIDAS',
+            'resultado': {'total': n, 'guias': [f[0] for f in filas]},
+            'tablas': [{'tipo': 'guias_excluidas', 'resumen': '',
+                        'columnas': ['Guía', 'Documento', 'Motivo', 'Decidió', 'Fecha (UTC)'], 'filas': filas}] if n else [],
+            'mensaje': (f"{n} {'guía excluida' if n == 1 else 'guías excluidas'} de la operación. Para devolver una, "
+                        "escribe «reincorpora la guía N»." if n else 'No hay guías excluidas de la operación.')}
 
 
 def _ruta_viajes(ctx):
@@ -36,6 +54,8 @@ def consultar_revisiones(ctx, texto):
     modo = _modo(texto)
     if not modo:
         return None
+    if modo == 'excluidas':
+        return _excluidas(ctx)
     ruta = ctx.archivos['bandeja']
     try:
         with ruta.open(encoding='utf-8-sig') as f:

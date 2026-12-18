@@ -3282,6 +3282,11 @@ def regenerar_decisiones_persistidas(
     if ruta_dataset is not None:
         decisiones = normalizar_identidad_documental(decisiones, ruta_dataset=ruta_dataset)
     guias = guias_en_alcance(ruta_dataset) if ruta_dataset is not None else None
+    if guias is not None:
+        # P-036 fase 2: una discrepancia entre guías está en alcance si lo está
+        # cualquiera de sus guías (corregir 482264 re-evalúa la de 482263).
+        from atlas_core.visibilidad_documentos import ampliar_alcance
+        guias = ampliar_alcance(guias, decisiones)
     ajenas = []
     if guias is not None:
         ajenas = [d for d in decisiones if str((d.get('documento') or {}).get('numero_guia','')).strip() not in guias]

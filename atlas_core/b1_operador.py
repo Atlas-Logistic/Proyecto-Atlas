@@ -654,22 +654,187 @@ _CONFIRMA_LECTURA = re.compile(
     r"(?:\s+SEGUN\s+EL\s+ORIGINAL)?$")
 
 
-def _confirmacion_lectura(decision: Mapping[str, object], texto: str) -> Intencion | None:
+def _confirmacion_lectura(decision: Mapping[str, object], texto: str, *, exacta: bool = False) -> Intencion | None:
     if decision.get("tipo") != "LECTURA_INCONSISTENTE":
         return None
     plano = _limpio(texto)[1].strip(" .!")
     if not _CONFIRMA_LECTURA.match(plano):
         return None
     documento = decision.get("documento") or {}
+    pendientes = guias_sin_respaldo(decision)
+    if not exacta and _guia_revision(decision) not in pendientes and len(pendientes) == 1:
+        # P-036 fase 2: «es correcto» sin nombrar guía confirma la ÚNICA
+        # lectura que falta respaldar, no necesariamente la de la tarjeta.
+        vista = vista_de_documento(decision, pendientes[0])
+        if vista is not None:
+            decision, documento = vista, vista["documento"]
     return Intencion("DOCUMENTO_CONFIRMAR_LECTURA", {
         "numero_guia": _guia_revision(decision), "campo": str(decision.get("campo") or ""),
         "valor": str(decision.get("valor_documental") or ""), "archivo": str(documento.get("archivo") or "")})
+
+
+# ------------------------------------------- P-036 fase 2: tarjetas generales
+
+def documentos_involucrados(decision: Mapping[str, object]) -> list[dict]:
+    """Guías que una tarjeta declara involucradas (discrepancia entre guías);
+    vacío para las tarjetas de un solo documento."""
+    documentos = (decision.get("contexto") or {}).get("documentos_involucrados") or []
+    return [dict(d) for d in documentos if isinstance(d, Mapping) and str(d.get("numero_guia") or "").strip()]
+
+
+def vista_de_documento(decision: Mapping[str, object], guia: str) -> dict | None:
+    """La misma tarjeta, vista desde OTRA de sus guías involucradas (mismo
+    ``decision_id``): B1 corrige o confirma esa guía con el mismo canal,
+    vista previa y confirmación. None si la guía no está involucrada."""
+    for documento in documentos_involucrados(decision):
+        if str(documento.get("numero_guia")).strip() == str(guia).strip():
+            return {**decision, "documento": {
+                "archivo": str(documento.get("archivo") or ""), "numero_guia": str(documento.get("numero_guia")),
+                "numero_transporte": str(documento.get("numero_transporte") or "")},
+                "valor_documental": str(documento.get("valor") or "")}
+    return None
+
+
+_MENCION_GUIA = re.compile(r"(?:\b(?:DE|EN)\s+)?(?:\bLA\s+)?\bGUIA\s+(?:N[°O]?\s*)?(?P<n>\d{3,12})\b\s*,?\s*")
+_MENCION_NUMERO = re.compile(r"^(?:LA\s+)?(?P<n>\d{5,9})\b\s*,?\s*")
+_CONFIRMA_CONJUNTA = re.compile(
+    r"^(?:SI\s*,?\s*)?(?P<confirmo>CONFIRMO\s+)?(?:QUE\s+)?(?:AMBAS|AMBOS|LAS\s+DOS|LOS\s+DOS|TODAS|TODOS)\b"
+    r"(?:\s+(?:LAS\s+|LOS\s+)?(?:LECTURAS|GUIAS|FECHAS|TRANSPORTES|VALORES))?"
+    r"(?P<correctas>\s+(?:SON|ESTAN)\s+(?:CORRECT[OA]S|BIEN))?"
+    r"(?:\s+SEGUN\s+(?:EL|LOS)\s+ORIGINAL(?:ES)?)?(?P<resto>(?:\s*[,;:.]\s*|\s+(?:PORQUE|YA\s+QUE|POR)\b).*)?$")
+
+
+def guias_sin_respaldo(decision: Mapping[str, object]) -> list[str]:
+    contexto = decision.get("contexto") or {}
+    if "guias_sin_respaldo" in contexto:
+        return [str(g) for g in contexto.get("guias_sin_respaldo") or []]
+    return [_guia_revision(decision)]
+
+
+def confirmacion_conjunta(decision: Mapping[str, object], texto: str) -> Intencion | None:
+    """«Ambas son correctas», «confirmo las dos lecturas», «todas están bien
+    según los originales, la diferencia es legítima»: confirma de una vez las
+    lecturas no respaldadas de una discrepancia (requisito 2)."""
+    if decision.get("tipo") != "LECTURA_INCONSISTENTE":
+        return None
+    m = _CONFIRMA_CONJUNTA.match(_limpio(texto)[1].strip(" .!"))
+    if m is None or not (m.group("confirmo") or m.group("correctas")):
+        return None
+    pendientes = set(guias_sin_respaldo(decision))
+    documentos = [d for d in documentos_involucrados(decision) if str(d["numero_guia"]) in pendientes]
+    if not documentos:
+        return None
+    return Intencion("DOCUMENTO_CONFIRMAR_LECTURA", {
+        "numero_guia": str(documentos[0]["numero_guia"]), "campo": str(decision.get("campo") or ""),
+        "guias": [str(d["numero_guia"]) for d in documentos], "archivos": [str(d["archivo"]) for d in documentos],
+        "referencia": f"Revisión de Atlas: {' '.join(str(texto).split())}"[:500]})
+
+
+def _crudo(texto: str) -> str:
+    """Lo escrito, con los mismos espacios y recortes que ``_limpio`` pero sin
+    pasar a mayúsculas (mismos índices que el texto plano, si el largo no
+    cambia al pasar a mayúsculas)."""
+    crudo = " ".join(str(texto or "").split()).strip(" .!?¿¡")
+    return crudo if len(crudo) == len(crudo.upper()) else crudo.upper()
+
+
+def separar_guia_mencionada(decision: Mapping[str, object], texto: str) -> tuple[str, str]:
+    """(guía involucrada nombrada en lo escrito, texto sin esa mención) o
+    ("", texto). Acepta «la guía 482264 …», «de la guía 482264 …» y un folio
+    involucrado escrito al inicio («482264 es correcta»)."""
+    plano = _limpio(texto)[1]
+    original = _crudo(texto)
+    involucradas = {str(d["numero_guia"]) for d in documentos_involucrados(decision)}
+    if not involucradas:
+        return "", texto
+    for patron in (_MENCION_GUIA, _MENCION_NUMERO):
+        m = patron.search(plano) if patron is _MENCION_GUIA else patron.match(plano)
+        if m and m.group("n") in involucradas:
+            resto = (original[:m.start()] + " " + original[m.end():]).strip(" ,")
+            return m.group("n"), " ".join(resto.split())
+    return "", texto
+
+
+_EXCLUIR_OPERACION = re.compile(
+    r"^(?:EXCLUYE|EXCLUIR|EXCLUYELA|EXCLUYELO|SACA|SACAR|RETIRA|RETIRAR)(?:LA|LO)?\s+"
+    r"(?:(?:LA\s+)?GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12})\s+)?"
+    r"(?:DE\s+LA\s+OPERACION|DE\s+(?:LA\s+)?REVISION)\b(?P<resto>.*)$")
+_REINCORPORAR_OPERACION = re.compile(
+    r"^(?:REINCORPORA|REINCORPORAR|REINTEGRA|REINTEGRAR|DEVUELVE|DEVOLVER)(?:LA|LO)?\s+"
+    r"(?:(?:LA\s+)?GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12}))(?:\s+A\s+LA\s+OPERACION)?\b(?P<resto>.*)$")
+_ESPERA_EXTERNA = re.compile(
+    r"^(?:(?:LA\s+)?GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12})\s*,?\s*)?(?:(?:NO\s+TIENE|SIN)\s+(?:EL\s+)?"
+    r"(?:NUMERO\s+DE\s+)?TRANSPORTE\s+IMPRESO\s*[,;:.]?\s*)?(?:QUEDA\s+|DEJALA\s+|DEJALO\s+|DEJAR\s+)?"
+    r"(?:PENDIENTE|EN\s+ESPERA)\s+DE\s+INFORMACION\s+EXTERNA\b(?P<resto>.*)$")
+_ESPERA_SIN_IMPRESO = re.compile(
+    r"^(?:(?:LA\s+)?GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12})\s*,?\s*)?(?:NO\s+TIENE|SIN)\s+(?:EL\s+)?"
+    r"(?:NUMERO\s+DE\s+)?TRANSPORTE\s+IMPRESO\b(?P<resto>.*)$")
+_RETIRAR_ESPERA = re.compile(
+    r"^(?:(?:LA\s+)?GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12})\s+)?YA\s+NO\s+(?:ESPERA|ESTA\s+EN\s+ESPERA\s+DE|"
+    r"ESTA\s+PENDIENTE\s+DE)\s+INFORMACION\s+EXTERNA\b")
+
+
+def _motivo_libre(original: str, plano: str, resto: str) -> str:
+    """El motivo tal como se escribió (tras «porque», «:», «,» o «motivo»)."""
+    m = re.match(r"^\s*(?:[,;:.\-]\s*)?(?:(?:PORQUE|YA\s+QUE|POR\s+QUE|MOTIVO\s*:?|DEBIDO\s+A(?:\s+QUE)?)\s*)?", resto)
+    inicio = len(plano) - len(resto) + (m.end() if m else 0)
+    return " ".join(original[inicio:].split()).strip(" .")
+
+
+def intencion_retencion(texto: str, guia_tarjeta: str = "", archivo: str = "") -> Intencion | None:
+    """Excluir de la operación / reincorporar / dejar en espera de
+    información externa (P-036 fase 2, requisitos 3 y 5). Fuera de una
+    tarjeta la guía debe nombrarse; dentro, se toma la de la tarjeta."""
+    plano = _limpio(texto)[1].strip(" .")
+    original = _crudo(texto)[:len(plano)]
+    referencia = " ".join(str(texto).split())[:500]
+    for patron, accion in ((_EXCLUIR_OPERACION, "DOCUMENTO_EXCLUIR_OPERACION"),
+                           (_REINCORPORAR_OPERACION, "DOCUMENTO_REINCORPORAR_OPERACION"),
+                           (_RETIRAR_ESPERA, "RETIRAR_ESPERA"),
+                           (_ESPERA_EXTERNA, "DOCUMENTO_ESPERA_INFORMACION_EXTERNA"),
+                           (_ESPERA_SIN_IMPRESO, "DOCUMENTO_ESPERA_INFORMACION_EXTERNA")):
+        m = patron.match(plano)
+        if not m:
+            continue
+        guia = m.group("guia") or guia_tarjeta
+        if not guia:
+            return None
+        parametros: dict[str, object] = {"numero_guia": guia, "referencia": referencia}
+        if archivo and guia == guia_tarjeta:
+            parametros["archivo"] = archivo
+        resto = m.groupdict().get("resto") or ""
+        motivo = _motivo_libre(original, plano, resto) if resto.strip() else ""
+        if accion == "RETIRAR_ESPERA":
+            return Intencion("DOCUMENTO_ESPERA_INFORMACION_EXTERNA", {**parametros, "retirar": True})
+        if accion == "DOCUMENTO_EXCLUIR_OPERACION":
+            return Intencion(accion, {**parametros, "motivo": motivo})
+        if motivo:
+            parametros["motivo"] = motivo
+        return Intencion(accion, parametros)
+    return None
 
 
 def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str | None:
     """Frase canónica de B1 para lo escrito en la tarjeta, o None si no se
     entiende como corrección del dato que la tarjeta revisa. Una orden que ya
     nombra una guía se interpreta tal cual (la guía se verifica después)."""
+    dato = dato_en_revision(decision, texto)
+    if dato is None:
+        return None
+    clave, valor = dato
+    if clave == "@texto":
+        return valor
+    if clave == "@folio":
+        return "@folio_revision:" + valor
+    guia = _guia_revision(decision)
+    identificador = guia if guia.isdigit() else "999999999999"
+    return _REVISION_CAMPOS[clave][1].format(guia=identificador, valor=valor)
+
+
+def dato_en_revision(decision: Mapping[str, object], texto: str) -> tuple[str, str] | None:
+    """(campo de ``_REVISION_CAMPOS``, valor escrito) de lo escrito en la
+    tarjeta; ("@folio", folio) para el número de guía; ("@texto", texto) si
+    es una orden de B1 que ya nombra la guía; o None."""
     original, plano = _limpio(texto)
     mencion = re.search(r"(?:\bEN\s+)?(?:\bLA\s+)?\bGUIA\s+(?:N[°O]?\s*)?(?P<n>\d{3,12})\s*,?\s*", plano)
     if mencion:
@@ -677,30 +842,30 @@ def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str |
             explicita = interpretar_determinista(texto)
             if mencion.group("n") != _guia_revision(decision) or (
                     explicita is not None and explicita.accion in _REVISION_ACCIONES):
-                return texto
+                return ("@texto", texto)
         except ErrorContratoInterpretacion:
-            return texto
+            return ("@texto", texto)
         # La guía de la propia tarjeta en una frase que B1 no tiene: se quita y
         # se interpreta como el resto de lo escrito en la tarjeta.
         original = (original[:mencion.start()] + original[mencion.end():]).strip(" ,")
         plano = _plano(original)
     # La tarjeta documental admite los tres datos independientemente de su campo.
     guia = _guia_revision(decision)
-    identificador = guia if guia.isdigit() else "999999999999"
     folio = re.match(r"^(?:EL\s+)?(?:FOLIO|NUMERO\s+DE\s+GUIA)(?:\s+CORRECTO)?\s+(?:ES|:|CORRESPONDE\s+A)\s*(\d{6})$", plano)
     if folio:
-        return "@folio_revision:" + folio.group(1)
+        return ("@folio", folio.group(1))
     nombrado = next((campo for patron, campo in _REVISION_DATO_NOMBRADO if patron.match(plano)), None)
     if re.match(r"^(?:LA\s+)?OBRA\b", plano):
-        regla = _REVISION_CAMPOS["obra_destino"]
+        clave = "obra_destino"
     elif re.match(r"^(?:EL\s+|LA\s+)?(?:DESTINO|DIRECCION)\b", plano):
-        regla = _REVISION_CAMPOS["despachar_a_crudo"]
+        clave = "despachar_a_crudo"
     elif not guia.isdigit():
         return None
     elif nombrado is not None:
-        regla = _REVISION_CAMPOS[nombrado]
+        clave = nombrado
     else:
-        regla = _REVISION_CAMPOS.get(str(decision.get("campo") or ""))
+        clave = str(decision.get("campo") or "")
+    regla = _REVISION_CAMPOS.get(clave)
     if regla is None or not plano:
         return None
     palabras, frase, suelto = regla[0], regla[1], regla[2]
@@ -711,13 +876,13 @@ def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str |
                    rf"(?:A|POR|EN|COMO)\s+(?P<v>.+)$"):
         m = re.match(patron, plano)
         if m:
-            return frase.format(guia=identificador, valor=original[m.start("v"):m.end("v")].strip())
+            return (clave, original[m.start("v"):m.end("v")].strip())
     if suelto is not None and suelto.match(plano):
-        return frase.format(guia=identificador, valor=original)
+        return (clave, original)
     if regla is _REVISION_CAMPOS["despachar_a_crudo"]:
         direccion = direccion_escrita_sola(original)
         if direccion:
-            return frase.format(guia=identificador, valor=direccion)
+            return (clave, direccion)
     return None
 
 
@@ -1338,6 +1503,9 @@ def interpretar_determinista(texto: str) -> Intencion | None:
     separacion = _intencion_separar_viaje(plano)
     if separacion is not None:
         return separacion
+    retencion = intencion_retencion(texto)
+    if retencion is not None:
+        return retencion
     m = _DESTRUCTIVA.match(plano)
     if m:
         resto = m.group("resto")
@@ -1994,8 +2162,26 @@ def _describir_preview(preview: Mapping[str, object]) -> str:
         nombre = "el transporte" if entidad.get("campo") == "numero_transporte" else "la fecha de emisión"
         correcto = "correcto" if nombre == "el transporte" else "correcta"
         valor = (actual or {}).get(entidad.get("campo")) or ""
-        texto = (f"Confirmar que {nombre} {valor} de la guía {entidad.get('numero_guia')} es {correcto} según el "
-                 "original (no se cambia el dato).")
+        lecturas = (actual or {}).get("lecturas") or {}
+        if len(lecturas) > 1:
+            detalle = "; ".join(f"guía {g}: {v}" for g, v in lecturas.items())
+            texto = (f"Confirmar que las lecturas de {nombre} de las guías {', '.join(lecturas)} son correctas "
+                     f"según sus originales y que la diferencia es legítima ({detalle}). No se cambia ningún dato.")
+        else:
+            texto = (f"Confirmar que {nombre} {valor} de la guía {entidad.get('numero_guia')} es {correcto} según "
+                     "el original (no se cambia el dato).")
+    elif accion == "DOCUMENTO_EXCLUIR_OPERACION":
+        texto = (f"Excluir de la operación la guía {entidad.get('numero_guia')} (documento {entidad.get('id')}). "
+                 "No se borra nada.")
+        return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
+    elif accion == "DOCUMENTO_REINCORPORAR_OPERACION":
+        texto = f"Reincorporar a la operación la guía {entidad.get('numero_guia')} (documento {entidad.get('id')})."
+        return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
+    elif accion == "DOCUMENTO_ESPERA_INFORMACION_EXTERNA":
+        texto = (f"Dejar la guía {entidad.get('numero_guia')} pendiente de información externa (transporte no "
+                 "impreso)." if propuesto.get("espera_informacion_externa") else
+                 f"Retirar la espera de información externa de la guía {entidad.get('numero_guia')}.")
+        return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
     elif accion == "DOCUMENTO_IDENTIFICAR_SIN_LECTURA":
         modo = propuesto.get("modo")
         texto = (f"Marcar como SUPERADO el documento {entidad.get('id')}, que no se pudo leer."
@@ -3364,9 +3550,41 @@ class OperadorB1:
                     "mensaje": "Esta revisión ya no está pendiente; actualiza Revisión de Atlas. No se corrigió nada."}
         if decision.get("tipo") == "DOCUMENTO_SIN_LECTURA":
             return self._revision_sin_lectura(estado, conversacion_id, decision, texto)
-        confirmacion = _confirmacion_lectura(decision, texto)
+        # P-036 fase 2 (requisito 2): la diferencia entre las guías es legítima.
+        conjunta = confirmacion_conjunta(decision, texto)
+        if conjunta is not None:
+            return self._instruccion(estado, conversacion_id, texto, intencion_revision=conjunta)
+        # Requisito 10: varios datos en una instrucción (separados por «;» o
+        # en líneas distintas) -> UNA vista previa y UNA confirmación (lote).
+        segmentos = [x.strip() for x in re.split(r"[;\n]+", str(texto)) if x.strip()]
+        if len(segmentos) > 1:
+            return self._revision_varios_datos(estado, conversacion_id, decision, segmentos, texto)
+        # Requisito 1: la tarjeta de una discrepancia corrige o confirma
+        # CUALQUIERA de sus guías; nunca asume cuál tiene el error.
+        nombrada, sin_mencion = separar_guia_mencionada(decision, texto)
+        if nombrada and nombrada != _guia_revision(decision):
+            decision = vista_de_documento(decision, nombrada) or decision
+        if (decision.get("tipo") == "LECTURA_INCONSISTENTE" and not nombrada
+                and _CONFIRMA_LECTURA.match(_limpio(texto)[1].strip(" .!"))
+                and len(guias_sin_respaldo(decision)) > 1):
+            self._fijar_pendiente(estado, conversacion_id, None)
+            guias = guias_sin_respaldo(decision)
+            return {"estado": "ACLARACION_REQUERIDA", "candidatos": [], "mensaje": (
+                f"Esta discrepancia es entre las guías {', '.join(guias)}. Indica cuál es correcta "
+                f"(por ejemplo «la guía {guias[0]} es correcta») o, si la diferencia es legítima, escribe "
+                "«ambas son correctas». No se corrigió nada.")}
+        confirmacion = _confirmacion_lectura(decision, sin_mencion if nombrada else texto, exacta=bool(nombrada))
         if confirmacion is not None:
             return self._instruccion(estado, conversacion_id, texto, intencion_revision=confirmacion)
+        documento_vista = decision.get("documento") or {}
+        retencion = intencion_retencion(sin_mencion if nombrada else texto, _guia_revision(decision),
+                                        str(documento_vista.get("archivo") or ""))
+        if retencion is not None:
+            if not _guia_revision(decision).isdigit():
+                self._fijar_pendiente(estado, conversacion_id, None)
+                return {"estado": "ACLARACION_REQUERIDA", "candidatos": [],
+                        "mensaje": aclaracion_revision(decision)}
+            return self._instruccion(estado, conversacion_id, texto, intencion_revision=retencion)
         otra = re.search(r"\bGUIA\s+(?:N[°O]?\s*)?(\d{3,12})", _limpio(texto)[1])
         if otra and otra.group(1) != _guia_revision(decision):
             self._fijar_pendiente(estado, conversacion_id, None)
@@ -3405,6 +3623,74 @@ class OperadorB1:
                 f"{respuesta.get('mensaje', '')} Al confirmar se actualizan los datos y la bandeja: esta tarjeta "
                 "se cierra si el problema queda resuelto; si no, te diré qué falta.").strip()}
         return respuesta
+
+    def _revision_varios_datos(self, estado: dict, conversacion_id: str, decision: Mapping[str, object],
+                               segmentos: list[str], texto: str) -> dict:
+        """P-036 fase 2 (requisito 10): varios datos de una o más guías de la
+        tarjeta en UNA instrucción. Cada dato se traduce con las mismas
+        reglas de la tarjeta y el conjunto pasa por el lote de la ficha B1
+        (``edicion_ficha_b1.previsualizar_cambios``): una vista previa, una
+        confirmación, todo o nada, con la auditoría de cada acción canónica."""
+        from atlas_core.edicion_ficha_b1 import CAMPOS_EDITABLES, previsualizar_cambios
+        cambios, errores = [], []
+        for segmento in segmentos:
+            vista = decision
+            nombrada, _ = separar_guia_mencionada(decision, segmento)
+            if nombrada and nombrada != _guia_revision(decision):
+                vista = vista_de_documento(decision, nombrada) or decision
+            documento = vista.get("documento") or {}
+            guia, archivo = _guia_revision(vista), str(documento.get("archivo") or "").strip()
+            dato = dato_en_revision(vista, segmento)
+            if dato is not None and dato[0] == "@texto":
+                try:
+                    explicita = interpretar_determinista(segmento)
+                except ErrorContratoInterpretacion:
+                    explicita = None
+                p = explicita.parametros if explicita is not None else {}
+                dato = ((str(p.get("campo")), str(p.get("valor")))
+                        if explicita is not None and explicita.accion == "DOCUMENTO_CORREGIR_CAMPO"
+                        and str(p.get("numero_guia")) == guia else None)
+            if dato is None or not guia.isdigit() or not archivo:
+                errores.append(segmento)
+                continue
+            clave, valor = dato
+            if clave == "@folio":
+                cambios.append({"archivo": archivo, "numero_guia": guia, "campo": "numero_guia", "valor": valor})
+                continue
+            if clave in {"despachar_a_crudo", "destino_entrega"}:
+                direccion, _, comuna = valor.rpartition(",")
+                if direccion.strip() and comuna.strip():
+                    cambios.append({"archivo": archivo, "numero_guia": guia, "campo": "direccion_entrega",
+                                    "valor": direccion.strip()})
+                    cambios.append({"archivo": archivo, "numero_guia": guia, "campo": "localidad_entrega",
+                                    "valor": comuna.strip()})
+                else:
+                    cambios.append({"archivo": archivo, "numero_guia": guia, "campo": "direccion_entrega",
+                                    "valor": valor.strip()})
+                continue
+            campo = {"rut_chofer": "chofer", "planta_origen": "planta_origen_nombre"}.get(clave, clave)
+            if campo == "fecha":
+                valor = _fecha_emision_declarada(valor) or valor
+            elif campo == "peso_kg":
+                valor = _peso_kg_declarado(valor) or valor
+            elif campo == "numero_transporte":
+                valor = re.sub(r"[\s.\-]", "", valor)
+            if campo not in CAMPOS_EDITABLES:
+                errores.append(segmento)
+                continue
+            cambios.append({"archivo": archivo, "numero_guia": guia, "campo": campo, "valor": valor})
+        repetidos = {(c["archivo"], c["campo"]) for c in cambios
+                     if sum((o["archivo"], o["campo"]) == (c["archivo"], c["campo"]) for o in cambios) > 1}
+        if errores or repetidos or not cambios:
+            self._fijar_pendiente(estado, conversacion_id, None)
+            detalle = (f"no entendí: «{'», «'.join(errores)}»" if errores
+                       else "un mismo dato aparece dos veces" if repetidos else "no hay datos que corregir")
+            return {"estado": "ACLARACION_REQUERIDA", "candidatos": [], "mensaje": (
+                f"No preparé ningún cambio ({detalle}). Escribe un dato por parte, separados por «;», por ejemplo "
+                "«la fecha es 14-10-2026; el transporte es 0000364243». No se corrigió nada.")}
+        return previsualizar_cambios(
+            self, estado, conversacion_id, cambios, actor=ACTOR_B1, origen=ORIGEN_B1,
+            referencia=f"Revisión de Atlas: {' '.join(str(texto).split())}"[:500])
 
     def _ajustar_revision(self, intencion: Intencion, revision: tuple[Mapping[str, object], str]) -> str:
         filas = self.capa._ctx.filas()

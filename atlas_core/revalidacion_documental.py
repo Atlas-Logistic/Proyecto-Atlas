@@ -8177,6 +8177,16 @@ def reconciliar_bandeja_decisiones(
     # Un alcance explicito nunca amplia el contexto causal heredado.
     with alcance_guias(dataset, guias_objetivo):
         guias_objetivo = guias_en_alcance(dataset)
+    if guias_objetivo is not None:
+        # P-036 fase 2 (482263/482264): una discrepancia entre guías se
+        # re-evalúa entera si cualquiera de sus guías está en alcance; si no,
+        # corregir 482264 dejaba publicada la tarjeta anclada en 482263.
+        try:
+            _bandeja_previa = json.loads(artefacto_ruta.read_text(encoding="utf-8")).get("decisiones", [])
+        except (OSError, json.JSONDecodeError, AttributeError):
+            _bandeja_previa = []
+        from atlas_core.visibilidad_documentos import ampliar_alcance
+        guias_objetivo = ampliar_alcance(guias_objetivo, [d for d in _bandeja_previa if isinstance(d, dict)])
     # Bloque P0 SHORT-CIRCUIT -- `relaciones_historicas` (ver más abajo,
     # después de conocer `pendientes_actuales`) sólo se calcula si de
     # verdad hay una decisión que la use (`VEHICULO_DESCONOCIDO`, la
