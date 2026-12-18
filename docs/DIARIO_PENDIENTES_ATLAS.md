@@ -89,6 +89,8 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 | P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
 | P-035 | Abrir `Atlas Viajes.exe` directamente elude las protecciones del lanzador (actualizador, guardia de kits, sello del par) | ✗ | — | — | — | — | ABIERTO (pendiente de seguridad; requiere evaluación previa; fuera del alcance de la distribución del lanzador) | P1 |
+| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (diagnosticado 18/12; corrección general desarrollada en `fix/p0-guias-invisibles-20261218`, sin instalar) | P0 |
+| P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ✗ | — | — | — | — | ABIERTO (registrado por Javier en uso real; sin diagnosticar) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -895,6 +897,46 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 
   Medir el efecto sobre la recuperación manual, que hoy usa justamente esa vía.
 
+### P-036 · Guías ingresadas que no aparecen en ninguna pantalla (494023)
+
+- **Alta:** 18/12/2026, P0 por decisión de Javier. Detectado durante la validación operativa de `P0-20261219-AD3D28A` en CASA: de dos fotos de Andrés Torres del 18/12 ingresadas desde Desktop, 494024 se reconoció y 494023 no. Javier: «una guía procesada y almacenada que no aparece en ninguna pantalla representa un riesgo operativo y económico para MBT».
+- **Diagnóstico (solo lectura).**
+  - Desktop recibió y procesó las dos imágenes en el lote `20261218_144731_9a55c581`. 494023 está en el dataset con folio y en `REQUIERE_REVISION`. No hay error de deduplicación, persistencia ni sincronización: el dataset es idéntico en `C:\AtlasTrabajo` y en G:.
+  - El OCR leyó el transporte como `000037729`: 9 dígitos, perdió el último. En el papel dice `0000377298`.
+  - La regla P-028 lo descartó, y está bien: nunca se completa una lectura. La fila quedó «No encontrado» y el valor leído quedó solo en las métricas.
+  - Sin transporte, la guía cae en `documentos_sin_transporte.csv`, y esa lista no la muestra ninguna pantalla:
+    - Desktop eliminó la pestaña «Sin número de transporte» en `92f3204` (21/08). La justificación fue que la cubrían Revisión e Incidencias, pero eso nunca se cumplió para este motivo.
+    - No existía tarjeta para `TRANSPORTE_AUSENTE`.
+    - `TRANSPORTE_INVALIDO` sólo miraba el valor guardado.
+    - Incidencias sólo cubre el transporte no impreso.
+    - El mensaje de ingreso remitía a la pestaña inexistente.
+  - 494024 llegó con un OCR igual de pobre, pero con 10 dígitos (`0000379298`, probablemente `0000377298` en el papel): formó un viaje y Javier lo corrigió por B1.
+  - Hay 4 guías históricas en la misma situación: 472126, 482187 (folio leído 82187), 482813 y 492111.
+  - **Relación con 377119:** sólo de código. El descarte de lecturas incompletas entró en el mismo paquete P-028 (`3c10547`); los datos son independientes.
+- **Corrección general (desarrollada, sin instalar).** Motor `fix/p0-guias-invisibles-20261218`, módulos `atlas_core/visibilidad_documentos.py` y `atlas_core/sugerencias_transporte.py`:
+  - Toda guía vigente sin transporte canónico tiene una tarjeta `TRANSPORTE_INVALIDO`, sin corte de fecha, en cualquiera de estos casos:
+    - ausente;
+    - incompleto;
+    - con la lectura descartada;
+    - no impreso.
+  - La tarjeta muestra la lectura OCR original y el texto OCR junto a las etiquetas, y avisa si la guía es de un período anterior.
+  - Sugiere viajes candidatos explicados, sin asociarlos nunca.
+  - `LECTURA_INCONSISTENTE` avisa cuando dos guías correlativas del mismo tracto tienen transportes que difieren en un dígito o fechas contradictorias. Se cierra corrigiendo con B1 o con «es correcto» (`DOCUMENTO_CONFIRMAR_LECTURA`, en el ledger).
+  - Una red de seguridad sin alcance cierra cada ingreso.
+  - El invariante `documentos_sin_representacion` es comprobable.
+  - El ingreso desde Desktop da un resultado por imagen: correcto, revisión, duplicado o error. Una imagen ilegible ya no invalida el lote.
+- **Pendiente.** Certificación sobre copias, con 494023/494024, las 4 históricas y la no regresión de 377119. Después, distribución, instalación y verificación en Desktop. Las guías históricas no se incorporan a informes ni períodos sin la corrección confirmada por una persona.
+
+### P-037 · B1 no informa que está procesando ni confirma con claridad el resultado
+
+- **Alta:** 18/12/2026, a pedido de Javier, por el uso real del 18/12: B1 «no informa cuando está procesando una instrucción ni confirma claramente su resultado».
+- **Observación inicial (sin diagnóstico).**
+  - La zona «Corregir con B1» de las tarjetas ya muestra «B1 está procesando…» mientras espera.
+  - Falta identificar con Javier en qué lugar ocurrió: el panel de conversación, la ficha o la tarjeta.
+  - Falta medir cuánto tarda una confirmación, que espera el turno de escritor, la aplicación, el informe y la custodia.
+  - Falta ver qué mensaje final recibe cuando la acción termina, falla o queda en vista previa.
+- **Pendiente.** Reproducirlo con Javier y definir un estado visible y uniforme en los tres lugares: enviado, procesando con tiempo transcurrido, aplicado (qué cambió), rechazado (por qué) y vista previa pendiente.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -946,3 +988,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 18/12/2026 | Versión unificada `P0-20261218-D0DEC55` (P-026, P-028, 493929, 377119 y actualizador seguro de Codex `e98d630`) instalada en CASA a las 10:34 con kit `c61584f`; simulación previa correcta, respaldo de COORDINACION.md en `D:\Atlas-archivo\CASA\coordinacion-antes-unificada-20261218`. Verificado: Motor `d0dec55`, asar `D6BFAFE0`, puente `36B58BD4`, PULL 10:36 y 10:38 sin errores, 13 tarjetas DESTINO_NO_RESUELTO con bloqueo de ruta y acción propia, 377119 corregible desde Revisión (493927/493929 REQUIERE_REVISION, evento activo en 493928), fichas y consultas operativas sobre copia. **Incidencia P0:** el acceso directo «Atlas Viajes» no abre Desktop (el lanzador leía `$LASTEXITCODE` local con `-Command`); se abrió el ejecutable directamente. Corrección `99809cc` (rama `fix/lanzador-acceso-directo-20261218`) sin instalar. Pendientes: verificación en interfaz con sesión de Javier, instalar la corrección del lanzador, OFICINA y Cloud no autorizados | Claude Code (CASA), a pedido de Javier |
 | 18/12/2026 | Distribución `P0-20261219-AD3D28A` (corrección del lanzador sobre `D0DEC55`) instalada en CASA a las 12:54 con kit `8b10c09`, autorizada por Javier. Certificado `a2659f8`, Drive `2026-12-19` verificado por descarga, simulación previa correcta (PULL FIN 0, custodia v4561 con 0 distintos, 9145 exacto, Desktop cerrado). El kit selló el par (`version_instalada.json`) y abrió Desktop por el acceso directo oficial con `explorer.exe`: registro `motor_antes ad3d28a`, `SIN_VERSION_PUBLICADA`, ventana «Atlas — Acceso», asar `D6BFAFE0`. Reapertura independiente por el acceso directo: el mismo resultado. PULL 12:56 FIN 0. Funciones: el código funcional es idéntico a `d0dec55`; la reconciliación sobre una copia de las 13:00 da 18 tarjetas idénticas con `d0dec55` y con `ad3d28a` (13 de destino, 12 con diagnóstico de ruta); 377119 con evento ACTIVO y 493928 ASOCIADO; fichas, B1, consultas e incidencias operativos sobre la copia. Kit 75/75 en CASA y OFICINA. Regla nueva: ningún kit se certifica sin la prueba de arranque por el acceso directo (`docs/DISTRIBUCION.md`). Pendiente de seguridad P-035. **No cerrada** hasta la verificación de Javier en su sesión de Desktop. OFICINA y Cloud sin cambios. |
 | 18/12/2026 | Infraestructura. [Cierre del actualizador y auditoría pública](infra_20261218/README.md) de Codex. Corte e98d630 sobre 011d98e, 268 pruebas y cinco subpruebas más cuatro del lanzador con -File. El ensayo inicial omitió -Command. Conservar las correcciones posteriores d77b92f, 2bcbd3c y ad3d28a, ya incorporadas según 12da63c. P-035 abierto. Sin cambios en el estado de CASA, OFICINA, Cloud o validación operativa por este cierre. Pendientes la custodia de anclajes independientes y la revisión de exposición del historial. | Codex |
+| 18/12/2026 | P-036 (P0, guías ingresadas invisibles, caso 494023) diagnosticado y con corrección general desarrollada en `fix/p0-guias-invisibles-20261218` (sin instalar). P-037 (B1 sin estado de procesamiento ni confirmación clara) registrado. | Claude Code (CASA), a pedido de Javier |
