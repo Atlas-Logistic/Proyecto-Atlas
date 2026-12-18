@@ -208,7 +208,12 @@ def test_resumen_de_jpeg_sigue_igual(con_guias_existentes, tmp_path) -> None:
     _, dataset = con_guias_existentes
     viajes = [{"numero_transporte": "0000357595", "documentos": "473523.jpeg", "estado": "CONFIRMADO", "numeros_guia": "473523"}]
     (resultado,) = _resumen(dataset, ["473523.jpeg"], viajes, tmp_path)
+    # P0 18/12 (494023): el resumen agrega la clasificación por imagen; lo
+    # anterior sigue exactamente igual.
+    clasificacion = {k: resultado.pop(k) for k in
+                     ("categoria", "numero_guia", "estado_documental", "motivos_revision", "tarjetas_revision")}
     assert resultado == {
         "archivo": "473523.jpeg", "encontrado": True, "sin_transporte": False,
         "numero_transporte": "0000357595", "es_nuevo": False, "estado": "CONFIRMADO", "numeros_guia": "473523",
     }
+    assert clasificacion["categoria"] == "CORRECTO" and clasificacion["tarjetas_revision"] == []

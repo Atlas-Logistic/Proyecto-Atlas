@@ -113,6 +113,12 @@ def aviso_transporte(fila: Mapping[str, object]) -> dict | None:
     if es_canonico(valor):
         return None
     if valor.upper() not in _AUSENTES:
+        # Mismo criterio que P-028: sólo lecturas NUMÉRICAS incompletas. El OCR
+        # sólo lee dígitos y B1/la capa rechazan letras, así que un valor con
+        # letras no llega desde la operación (sólo existe en datos sintéticos).
+        numerico = re.sub(r"[\s.\-]", "", valor)
+        if not (numerico.isdigit() and numerico.isascii()):
+            return None
         return {"motivo": MOTIVO_TRANSPORTE_INCOMPLETO, "valor_documental": valor, "lectura_ocr": valor}
     descartada = str(_metricas(fila).get("transporte_leido_no_valido") or "").strip()
     if descartada:

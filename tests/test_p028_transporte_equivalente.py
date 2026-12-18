@@ -532,9 +532,9 @@ def _fila_480728(**extra):
 
 
 # P0 18/12 (494023): toda guía vigente sin transporte canónico tiene tarjeta
-# (también ausente o no numérico); antes quedaba invisible.
+# (también ausente); antes quedaba invisible. Con letras no llega de la operación.
 @pytest.mark.parametrize("transporte, alerta", [
-    ("000036042", True), ("37253", True), ("00002617521105", True), ("T-1", True),
+    ("000036042", True), ("37253", True), ("00002617521105", True), ("T-1", False),
     ("0000377119", False), ("No encontrado", True), ("", True),
 ])
 def test_transporte_guardado_invalido_se_detecta_sin_tocar_la_fila(transporte, alerta):

@@ -86,7 +86,7 @@ HOY = __import__("datetime").date(2026, 12, 18)
     ({"metricas_procesamiento_json": "{}", "motivos_revision_documento": "TRANSPORTE_AUSENTE_SIN_ETIQUETA"},
      vis.MOTIVO_TRANSPORTE_SIN_ETIQUETA),
     ({"numero_transporte": "000036042"}, vis.MOTIVO_TRANSPORTE_INCOMPLETO),
-    ({"numero_transporte": "T-1"}, vis.MOTIVO_TRANSPORTE_INCOMPLETO),
+    ({"numero_transporte": "T-1"}, None),                # letras: sólo datos sintéticos (P-028)
     ({"numero_transporte": "0000377298"}, None),
     ({"estado_procesamiento": "SUPERADO"}, None),
     ({"estado_procesamiento": "ERROR"}, None),          # es de DOCUMENTO_SIN_LECTURA
