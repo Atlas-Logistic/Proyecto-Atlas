@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 import json
 import os
 import platform
+from pathlib import Path
 import re
 import subprocess
 
@@ -58,6 +59,50 @@ def certificado(motor, d):
            and m["commit_kit_casa"] == m["equipos"]["CASA"]["commit"]
            and "OFICINA" in m["equipos"], "par o custodia no certificado")
     return m
+
+
+# Estados finales de los kits de instalación (LOCALAPPDATA\Atlas\actualizacion_*.json): el equipo
+# quedó en un par conocido. Cualquier otro (PREPARADA, EN_CURSO, MOTOR_VERIFICADO,
+# RECUPERACION_FALLIDA, desconocido o ilegible) es una instalación sin cerrar.
+KIT_CERRADO = frozenset({"INSTALADA", "RECUPERADA", "ABORTADA_SIN_CAMBIOS"})
+
+
+def kits_cerrados(base):
+    """El lanzador no abre Desktop sobre una instalación de kit a medias o con recuperación fallida."""
+    for ruta in sorted(Path(base).glob("actualizacion_*.json")):
+        try:
+            estado = json.loads(ruta.read_text(encoding="utf-8-sig")).get("estado")
+        except (OSError, ValueError, AttributeError):
+            estado = None
+        exigir(estado in KIT_CERRADO, f"kit de instalación sin cerrar: {ruta.name} ({estado or 'ilegible'})")
+
+
+def sellar(app, manifiesto, sha):
+    """Kit: registra el par instalado (Motor + Desktop) contra su certificado, como lo hace el
+    actualizador al instalar. Desde entonces el arranque se bloquea si Motor o Desktop divergen."""
+    exigir(re.fullmatch("[0-9a-f]{64}", sha or ""), "huella inválida")
+    datos = Path(manifiesto).read_bytes()
+    exigir(aa._sha(datos) == sha, "certificado distinto")
+    m = json.loads(datos.decode("utf-8-sig"))
+    exigir(app.recursos is not None and re.fullmatch("[0-9a-f]{40}", m["commit_motor"])
+           and aa.commit_actual(app.motor) == m["commit_motor"], "Motor distinto del certificado")
+    exigir(not aa._git(app.motor, "status", "--porcelain", "--untracked-files=no").stdout.strip(),
+           "el Motor instalado tiene cambios sin commit")
+    cotejar(app.recursos, m)
+    paquete = aa.empaquetar_desktop(app.recursos)
+    with exclusivo(app.estado):
+        exigir(not app._diario.exists(), "queda una transacción pendiente")
+        previo = app._leer(app._instalado, None) or {}
+        registro = {"version": m["version"], "motor_commit": m["commit_motor"],
+                    "desktop_paquete_sha256": aa._sha(paquete),
+                    "desktop_puente_sha256": aa._sha((app.recursos / aa.PUENTE).read_bytes()),
+                    "desktop_asar_sha256": aa._sha((app.recursos / aa.ASAR).read_bytes()),
+                    "instalado_en": aa._ahora(), "par_verificado": True,
+                    "retirado": previo.get("retirado"), "rama_retirada": previo.get("rama_retirada"),
+                    "permiso": None, "instalado_por": "kit", "certificado_sha256": sha}
+        app._escribir(app._instalado, registro)
+    return {"estado": "SELLADA", "version": m["version"], "motor": m["commit_motor"],
+            "desktop_paquete_sha256": registro["desktop_paquete_sha256"]}
 
 
 def componentes(recursos):

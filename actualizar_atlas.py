@@ -6,8 +6,14 @@ Al iniciar Atlas (scripts/iniciar_atlas.ps1, antes de abrir Desktop):
 
 compara Motor y Desktop instalados con la versión publicada en la custodia
 Cloud de la empresa y, si difiere, actualiza con respaldo y vuelta atrás
-automática (ver atlas_core/actualizacion_atlas.py). Siempre termina con
-código 0 salvo error de uso: Atlas arranca con lo que quede instalado.
+automática (ver atlas_core/actualizacion_atlas.py). Termina con código 0 si
+Desktop puede abrirse con lo instalado y con 2 (ARRANQUE_BLOQUEADO) si no debe:
+transacción o recuperación pendiente, kit de instalación sin cerrar
+(LOCALAPPDATA\\Atlas\\actualizacion_*.json) o par instalado distinto del sellado.
+
+Kit de instalación, tras instalar un par certificado (sella Motor + Desktop):
+
+    python actualizar_atlas.py --sellar-instalacion <manifiesto.json> --sha256 SHA --desktop-recursos <resources>
 
 Validar sin publicar ni instalar (añadir --manifiesto-drive ID para cotejar la copia remota):
 
@@ -72,6 +78,8 @@ def main(argv=None) -> int:
     modo.add_argument("--retorno-autorizado", metavar="SHA256", help="Permiso local certificado de un solo uso")
     modo.add_argument("--publicar", action="store_true")
     modo.add_argument("--cerrar-distribucion", action="store_true")
+    modo.add_argument("--sellar-instalacion", metavar="MANIFIESTO",
+                      help="Kit: sella el par instalado contra el manifiesto certificado (con --sha256)")
     parser.add_argument("--manifiesto-drive")
     parser.add_argument("--fecha")
     parser.add_argument("--sha256")
@@ -86,8 +94,8 @@ def main(argv=None) -> int:
         parser.error("Los parámetros de publicación requieren --publicar")
     if args.manifiesto_drive is not None and not (args.validar_distribucion or args.publicar):
         parser.error("--manifiesto-drive requiere validación o publicación")
-    if not (args.publicar or args.cerrar_distribucion) and args.sha256 is not None:
-        parser.error("--sha256 requiere publicación o cierre")
+    if not (args.publicar or args.cerrar_distribucion or args.sellar_instalacion) and args.sha256 is not None:
+        parser.error("--sha256 requiere publicación, cierre o sellado")
     if args.version is not None and not (args.validar_distribucion or args.publicar or args.cerrar_distribucion):
         parser.error("Indicar la operación de distribución")
     from atlas_core import actualizacion_atlas as aa
@@ -136,6 +144,14 @@ def main(argv=None) -> int:
 
     if recursos is None and not args.sin_desktop:
         recursos = _recursos_por_defecto()
+    from atlas_core import control_actualizacion as control
+    if args.sellar_instalacion:
+        if recursos is None or not args.sha256:
+            parser.error("--sellar-instalacion exige Desktop y --sha256 del manifiesto")
+        sellador = aa.Actualizador(motor=Path(args.motor), recursos=recursos, cliente=None,
+                                   estado=Path(args.estado) if args.estado else base_local() / "actualizacion")
+        print(json.dumps(control.sellar(sellador, args.sellar_instalacion, args.sha256)))
+        return 0
     token = os.environ.get("ATLAS_CLOUD_MOTOR_TOKEN", "").strip()
     from atlas_core.estado_confirmado import ClienteEstado
     cliente = ClienteEstado(os.environ.get("ATLAS_CLOUD_MOBILE_URL", "").strip() or URL_CLOUD_POR_DEFECTO,
@@ -145,9 +161,12 @@ def main(argv=None) -> int:
                                    python=config.get("python") or sys.executable, raiz=Path(raiz) if raiz else None,
                                    proceso_desktop=args.proceso_desktop, desktop_exe=_ejecutable(args, recursos))
     try:
+        # Antes que el actualizador: un kit a medias deja un par desconocido (no se abre Desktop).
+        control.kits_cerrados(base_local())
         resultado = actualizador.actualizar(retorno_autorizado=args.retorno_autorizado)
     except Exception as error:
-        print(json.dumps({"estado": "ARRANQUE_BLOQUEADO", "error": type(error).__name__}))
+        print(json.dumps({"estado": "ARRANQUE_BLOQUEADO", "error": type(error).__name__,
+                          "detalle": str(error)[-300:]}))
         return 2
     print(json.dumps(resultado, ensure_ascii=False))
     if args.retorno_autorizado is not None and resultado["estado"] != "ACTUALIZADA":
