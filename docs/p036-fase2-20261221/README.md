@@ -7,9 +7,9 @@
 | Motor | `a1068315d24f4695139b123cb2d733262152ebe4` · `entrega/p0-invisibles-20261220/motor` | `8d378d7` · `entrega/p036-fase2-20261221/motor` |
 | Desktop | `2b72f68` · ASAR `e9f14749…` · puente `36b58bd4…` | `c104a0e` · ASAR `a57709f4…` · mismo puente |
 | ZIP | `desktop-2b72f68-e9f14749.zip` · `f412646f…` (Drive `2026-12-20/`) | `desktop-c104a0e-a57709f4.zip` · `19d53e9e…` (Drive `2026-12-21/`) |
-| Kit | `kit/p0-invisibles-20261220` · `b747a79` | `kit/p036-fase2-20261221` |
+| Kit | `kit/p0-invisibles-20261220` · `b747a79` | `kit/p036-fase2-20261221` · `a0d5505` |
 
-Manifiesto: `manifiesto.json`, registrado en `atlas_core/distribucion.CERTIFICADOS`.
+Manifiesto: `manifiesto.json` · sha256 `8406394aab23f792182e760a0064d5ab0adb156b0dcc95922880bf221a2106eb`, registrado en `atlas_core/distribucion.CERTIFICADOS`. Drive `2026-12-21/`: manifiesto `1tfwrvOJA70J5h1efJfPA7_or_poL3Z6t`, ZIP `1hqlbmNzMVh0e13JEBFcUuFx_i8El9psV`, kit `16KM6J3PYWRRCiKInR6M7elmBZQR5HnfL` (`689c7234…`), bundle `13J_0JFfcpkR9oNz5ZU9mK5ePD7czkU1S` (`31fe898c…`) y `SHA256SUMS.txt`. Todos verificados por descarga. Prueba: `tests/test_certificado_p036_fase2_20261221.py`.
 
 ## 1. Arquitectura revisada antes de desarrollar
 
@@ -92,7 +92,9 @@ La compuerta del Motor agrega las marcas de la fase 2.
 | Suites Motor relacionadas (82 archivos) | 1599 aprobadas, 14 fallos, **los 14 también fallan en `a106831`**. |
 | Regresión completa del Motor (P-023) | 9.571 aprobadas, 55 fallos y 1 error. Contra `linea_base_2dfb400.json`: **1 nuevo**, 0 resueltos, 0 cambios de categoría. El nuevo es `test_mobile_historial_por_lote::test_hermano_que_converge_en_la_misma_pasada_cuenta_para_los_siguientes`, un fallo intermitente anterior al cambio. `mobile.py` y la prueba no están en el diff. En aislamiento falla 1/15 en el destino y **2/30 en la base `a106831`**. Causa: `historial()` ordena solo por `recibido_en`, y los empates siguen el orden del listado de carpetas (uuid). El `test_alta_empresa_proceso` intermitente de la fase 1 pasa. |
 | Desktop (`node --test`) | Los mismos 9 fallos que la base. Un décimo fallo (`contadores_viajes_accionables`) venía de un CRLF perdido en la copia de trabajo, no en el contenido versionado; con la copia restaurada desde git pasa. |
-| `validar.ps1` | Pendiente: requiere el Desktop real cerrado. |
+| `validar.ps1` (18/12, Desktop real cerrado) | **CASA 76/76 y OFICINA 76/76**, en mundos sintéticos aislados. La instalación real queda intacta. Evidencia en `evidencia/` del kit. El ensayo del Cloud con el descriptor anterior tiene dos pasos. Sin aprobación local, el Motor rechaza el descriptor en la compuerta de certificado: el certificado A106831 no está en la historia de 8d378d7. Con el certificado anclado en `refs/atlas/certificados`, lo rechaza el control de retroceso (merge-base). Hubo dos corridas fallidas antes de las definitivas, documentadas en el LEEME del kit: la del ensayo anterior y una en que explorer no lanzó el acceso directo. |
+| `validar_candidato` (GitHub real; Drive con copias verificadas por descarga) | **VALIDADA**, manifiesto remoto VERIFICADO. Paquete sellado `1accd880…`, Motor `8d378d7`. |
+| Certificados (`test_certificado*`, `test_distribucion*`) | 65 aprobadas. |
 
 ## 4. Pendiente
 

@@ -14,6 +14,10 @@ from . import actualizacion_atlas as aa
 
 # La autorización procede del certificado revisado en Git, nunca de los argumentos del publicador.
 CERTIFICADOS = {
+    "P0-20261221-8D378D7": (
+        Path(__file__).resolve().parents[1] / "docs/p036-fase2-20261221/manifiesto.json",
+        "8406394aab23f792182e760a0064d5ab0adb156b0dcc95922880bf221a2106eb",
+    ),
     "P0-20261220-A106831": (
         Path(__file__).resolve().parents[1] / "docs/p0-invisibles-20261220/manifiesto.json",
         "28ee8f855b6dd98cd40c960954b7eb7f0d9fe9a75237b06909f072365310f500",

@@ -89,8 +89,8 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 | P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
 | P-035 | Abrir `Atlas Viajes.exe` directamente elude las protecciones del lanzador (actualizador, guardia de kits, sello del par) | ✗ | — | — | — | — | ABIERTO (pendiente de seguridad; requiere evaluación previa; fuera del alcance de la distribución del lanzador) | P1 |
-| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (`P0-20261220-A106831` instalada en CASA 18/12 16:53; fase 2 por el defecto 482263/482264 certificada como `P0-20261221-8D378D7`, sin instalar; no se cierra hasta la validación de Javier en Desktop) | P0 |
-| P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ◐ | ◐ | — | — | — | EN CURSO (corregido en las tarjetas de Revisión por P-036 fase 2, requisito 9, en `P0-20261221-8D378D7`; sin instalar ni validar) | P1 |
+| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (`P0-20261220-A106831` instalada en CASA 18/12 16:53; fase 2 por el defecto 482263/482264 certificada como `P0-20261221-8D378D7` y publicada en Drive `2026-12-21/` (kit validado CASA 76/76 y OFICINA 76/76), **sin instalar**; pendiente de instalación y validación operativa de Javier; no se cierra hasta entonces) | P0 |
+| P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ◐ | ◐ | — | — | — | EN CURSO (corregido en las tarjetas de Revisión por P-036 fase 2, requisito 9, en `P0-20261221-8D378D7`, publicada en Drive; pendiente de instalación y validación operativa) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -949,7 +949,20 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - 377119 idéntico.
 
     La certificación encontró dos defectos, corregidos en `8d378d7`: un dato sin guía se aplicaba a la titular, y el «;» desviaba la espera con motivo. La validación visual encontró el encabezado anclado en la titular, corregido en `c104a0e`.
-  - **Pendiente.** Instalación en CASA (Desktop cerrado, ventana y confirmación de Javier) y validación de Javier en Desktop. **P-036 no se cierra hasta entonces.**
+  - **Distribución (18/12, sin instalar).**
+    - Kit `kit/p036-fase2-20261221` @ `a0d5505`. `validar.ps1` con el Desktop real cerrado: **CASA 76/76 y OFICINA 76/76**. La instalación real quedó intacta.
+    - Manifiesto `docs/p036-fase2-20261221/manifiesto.json`, sha256 `8406394a…`, registrado en `CERTIFICADOS`. `validar_candidato`: VALIDADA (paquete sellado `1accd880…`).
+    - Drive `Atlas_plataforma/distribucion/desktop/2026-12-21/`: `desktop-c104a0e-a57709f4.zip`, `manifiesto.json`, `kit-p036-fase2-20261221-a0d5505.zip`, `motor-a106831-8d378d7.bundle` y `SHA256SUMS.txt`, verificados por descarga. Manifiesto en Drive: id `1tfwrvOJA70J5h1efJfPA7_or_poL3Z6t`; `validar_candidato` lo da por VERIFICADO.
+    - El ensayo del Cloud con el descriptor anterior se dividió en dos: sin aprobación local y con aprobación local. El certificado A106831 no está en la historia de `8d378d7`. Detalle en el LEEME del kit.
+  - **Pendiente.** Instalación en CASA y validación operativa de Javier en Desktop. **P-036 no se cierra hasta entonces.**
+  - **PUNTO EXACTO PARA RETOMAR (lunes 21/12/2026).** Nada está instalado. CASA sigue en `P0-20261220-A106831` (Motor `a106831` + ASAR `E9F14749`).
+    1. Javier autoriza la ventana con Desktop cerrado, y el último PULL termina con FIN 0.
+    2. Comprobar la base: Motor `a106831`, `app.asar` `E9F14749` y `actualizacion_p0_invisibles_20261220.json` en INSTALADA. Si no coincide, no seguir.
+    3. Bajar de Drive `2026-12-21/` el ZIP nuevo, el manifiesto y el kit, y de `2026-12-20/` el ZIP de recuperación. Cotejar con `SHA256SUMS.txt`. El kit debe estar en el commit `a0d5505`.
+    4. Desde `scripts/migracion_p0/p036_fase2_20261221`, correr `.\actualizar.ps1 @p`, que es la simulación, y luego `.\actualizar.ps1 @p -Aplicar -Confirmo ACTUALIZAR-P036-FASE2`. Los parámetros están en el LEEME del kit.
+    5. Desktop se abre por el acceso directo oficial. Esperar un PULL con FIN 0, que reformatea las tarjetas (en la copia, 22 → 21 decisiones).
+    6. Javier valida en Revisión los requisitos 1 a 10 y P-037. Las decisiones sobre las tarjetas son suyas: 475723/475724, las históricas y 480728/484649.
+    7. Si algo falla, el kit vuelve solo a la base. La reversión manual es `-Operacion Revertir -Aplicar -Confirmo RECUPERAR-P036-FASE2`.
 
 ### P-037 · B1 no informa que está procesando ni confirma con claridad el resultado
 
@@ -964,7 +977,7 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - mientras B1 trabaja, la tarjeta dice «B1 está aplicando el cambio y actualizando Revisión… N s (no vuelvas a enviar)» o «…preparando la vista previa…»;
   - un segundo clic o Enter no reenvía;
   - al terminar una confirmación o un error, el resultado («✓ B1 aplicó el cambio (hora)» o «✗ B1 no aplicó el cambio») queda en un aviso arriba de Revisión, aunque la tarjeta se cierre al refrescar.
-- **Pendiente.** El panel de conversación de B1 y la ficha no cambian en esta distribución. Falta la validación de Javier.
+- **Pendiente.** El panel de conversación de B1 y la ficha no cambian en esta distribución. La corrección se instala con `P0-20261221-8D378D7` (ver «Punto exacto para retomar» en P-036). Después falta la validación operativa de Javier.
 
 ## Validaciones positivas registradas
 
@@ -1019,3 +1032,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 18/12/2026 | Infraestructura. [Cierre del actualizador y auditoría pública](infra_20261218/README.md) de Codex. Corte e98d630 sobre 011d98e, 268 pruebas y cinco subpruebas más cuatro del lanzador con -File. El ensayo inicial omitió -Command. Conservar las correcciones posteriores d77b92f, 2bcbd3c y ad3d28a, ya incorporadas según 12da63c. P-035 abierto. Sin cambios en el estado de CASA, OFICINA, Cloud o validación operativa por este cierre. Pendientes la custodia de anclajes independientes y la revisión de exposición del historial. | Codex |
 | 18/12/2026 | P-036 (P0, guías ingresadas invisibles, caso 494023) diagnosticado y con corrección general desarrollada en `fix/p0-guias-invisibles-20261218` (sin instalar). P-037 (B1 sin estado de procesamiento ni confirmación clara) registrado. | Claude Code (CASA), a pedido de Javier |
 | 18/12/2026 | P-036: `P0-20261220-A106831` instalada en CASA a las 16:53, pendiente de la verificación de Javier. Diagnóstico solo lectura del aumento de 15 a 21 tarjetas: problemas antes invisibles, sin duplicados. Fase 2 por el defecto 482263/482264 (requisitos 1 a 10 de Javier) desarrollada (Motor `8d378d7`, Desktop `c104a0e`), certificada sobre copias con casos reales como `P0-20261221-8D378D7` y sin instalar. P-037 corregido en las tarjetas de Revisión dentro de esa fase. P-036 no se cierra hasta la validación de Javier | Claude Code (CASA), a pedido de Javier |
+| 18/12/2026 | P-036 fase 2 cerrada en distribución, sin instalar. Kit `a0d5505` validado en mundos aislados: CASA 76/76 y OFICINA 76/76. Manifiesto `8406394a…` certificado y `validar_candidato` VALIDADA. Drive `2026-12-21/` completo y verificado. P-036 y P-037 quedan pendientes de instalación y validación operativa. El punto para retomar el lunes está en la sección P-036 | Claude Code (CASA), a pedido de Javier |
