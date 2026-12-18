@@ -300,6 +300,56 @@ def test_red_de_seguridad_publica_sin_alcance_y_retira_lo_resuelto(con_494023):
     vis.reconciliar_bandeja(raiz_atlas=e["raiz"])
     assert not _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE, "494023.jpeg")
 
+def _pull_visibilidad(raiz, monkeypatch, reintento=lambda **k: {}):
+    import sincronizar_mobile_cloud as smc
+    monkeypatch.setattr(smc, "sincronizar_envios_cloud", lambda *a, **k: {"confirmados": []})
+    for funcion in ("sincronizar_licencias_cloud", "extraer_licencias_pendientes", "identificar_patentes_documentos",
+                    "extraer_vencimientos_vehiculos", "publicar_asignaciones_cloud"):
+        monkeypatch.setattr(smc, funcion, lambda *a, **k: {"ok": True})
+    # Por ruta de importación: el PULL importa estas funciones al vuelo.
+    monkeypatch.setattr("atlas_core.recuperacion_incremental.ejecutar_en_ciclo_pull", lambda **k: {})
+    monkeypatch.setattr("atlas_core.reintento_rutas_pendientes.ejecutar_en_ciclo_pull", reintento)
+    monkeypatch.delenv("ATLAS_PULL_AUTORIZACION", raising=False)
+    escritor = type("E", (), {"vigente": True, "__init__": lambda s, **k: None, "__enter__": lambda s: s,
+                              "__exit__": lambda s, *a: None, "adquirir": lambda s: True})
+    repositorio = type("Repositorio", (), {"raiz_atlas": raiz})()
+    return smc.ejecutar_pull_con_escritor(
+        base_url="https://cloud.falsa", token_motor="x", consumidor="pc", repositorio=repositorio, timeout=1,
+        procesar=True, dataset=None, carpeta_catalogos=None, fabrica_escritor=escritor)
+
+
+def test_ciclo_pull_publica_las_tarjetas_de_guias_ya_existentes(con_494023, monkeypatch):
+    """Al instalar, las guías invisibles ya existentes (472126, 482187, …)
+    reciben tarjeta en el siguiente ciclo PULL, sin esperar un ingreso."""
+    e = con_494023
+    assert not _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE)
+    resultado = _pull_visibilidad(e["raiz"], monkeypatch)
+    assert resultado["visibilidad_documentos"]["cambio"] is True
+    assert _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE, "494023.jpeg")
+    assert vis.documentos_sin_representacion(_filas(e), _bandeja(e)) == []
+    # Sin cambios el ciclo no reescribe la bandeja ni informa nada.
+    assert "visibilidad_documentos" not in _pull_visibilidad(e["raiz"], monkeypatch)
+
+
+def test_ciclo_pull_cede_la_fase_de_visibilidad_al_operador(con_494023, monkeypatch):
+    from atlas_core import exclusion_local as el
+    e = con_494023
+    solicitud = el.SolicitudTurno(e["raiz"])
+    try:
+        # El operador Desktop pide el turno durante la fase anterior.
+        resultado = _pull_visibilidad(e["raiz"], monkeypatch, reintento=lambda **k: (solicitud.registrar(), {})[1])
+    finally:
+        solicitud.retirar()
+    assert "visibilidad_documentos" not in resultado
+    assert resultado["cedido_a_operador"] == {"fase": "visibilidad_documentos"}
+    assert not _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE)
+
+
+def test_falla_de_visibilidad_no_corta_el_ciclo_pull(con_494023, monkeypatch):
+    monkeypatch.setattr(vis, "reconciliar_bandeja", lambda **k: (_ for _ in ()).throw(OSError("disco")))
+    resultado = _pull_visibilidad(con_494023["raiz"], monkeypatch)
+    assert "OSError" in resultado["visibilidad_documentos"]["motivo"]
+
 
 # ------------------------------------------------------------- B1 en la tarjeta
 

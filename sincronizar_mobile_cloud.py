@@ -242,6 +242,16 @@ def ejecutar_pull_con_escritor(
                 except Exception as error:  # noqa: BLE001 -- nunca corta el PULL
                     logging.getLogger(__name__).warning("Reintento de rutas pendientes omitido: %s", error)
                     resultado["reintento_rutas_pendientes"] = {"error": str(error)}
+            # P0 18/12 (494023): ninguna guía ingresada queda invisible. Red
+            # de seguridad de cada ciclo: toda fila que requiere revisión y no
+            # está en Viajes recibe su tarjeta en Revisión (también las ya
+            # existentes al instalar). Sólo escribe la bandeja si algo cambió;
+            # mismo lease y guardia; un fallo no corta el PULL.
+            if raiz is not None and continuar_fase("visibilidad_documentos"):
+                from atlas_core.visibilidad_documentos import reconciliar_bandeja_segura
+                visibilidad = reconciliar_bandeja_segura(raiz_atlas=raiz)
+                if visibilidad.get("cambio") or visibilidad.get("motivo"):
+                    resultado["visibilidad_documentos"] = visibilidad
             if cedido["en"] is not None:
                 resultado["cedido_a_operador"] = {"fase": cedido["en"]}
             return resultado
