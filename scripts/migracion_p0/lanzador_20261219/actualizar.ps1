@@ -278,7 +278,7 @@ function Verificar-AccesoDirecto {
  if (-not (Test-Path -LiteralPath $lnk -PathType Leaf)) { throw "Acceso directo oficial ausente: $lnk" }
  $l=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
  $lanzador=Join-Path $Motor 'scripts\iniciar_atlas.ps1'
- if ($l.TargetPath -notmatch '(?i)\\powershell\.exe$' -or $l.Arguments -notmatch '(?i)-Command' -or $l.Arguments.IndexOf("& '$lanzador'",[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw "El acceso directo no invoca el lanzador del Motor instalado: $($l.TargetPath) $($l.Arguments)" }
+ if ((Split-Path -Leaf $l.TargetPath) -ine 'powershell.exe' -or $l.Arguments -notmatch '(?i)-Command' -or $l.Arguments.IndexOf("& '$lanzador'",[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw "El acceso directo no invoca el lanzador del Motor instalado: $($l.TargetPath) $($l.Arguments)" }
  return $lnk
 }
 # Prueba obligatoria (18/12/2026): abrir Desktop por el acceso directo oficial con el Shell de Windows

@@ -137,7 +137,7 @@ s = sust(s, [
      " if (-not (Test-Path -LiteralPath $lnk -PathType Leaf)) { throw \"Acceso directo oficial ausente: $lnk\" }\r\n"
      " $l=(New-Object -ComObject WScript.Shell).CreateShortcut($lnk)\r\n"
      " $lanzador=Join-Path $Motor 'scripts\\iniciar_atlas.ps1'\r\n"
-     " if ($l.TargetPath -notmatch '(?i)\\\\powershell\\.exe$' -or $l.Arguments -notmatch '(?i)-Command' -or $l.Arguments.IndexOf(\"& '$lanzador'\",[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw \"El acceso directo no invoca el lanzador del Motor instalado: $($l.TargetPath) $($l.Arguments)\" }\r\n"
+     " if ((Split-Path -Leaf $l.TargetPath) -ine 'powershell.exe' -or $l.Arguments -notmatch '(?i)-Command' -or $l.Arguments.IndexOf(\"& '$lanzador'\",[StringComparison]::OrdinalIgnoreCase) -lt 0) { throw \"El acceso directo no invoca el lanzador del Motor instalado: $($l.TargetPath) $($l.Arguments)\" }\r\n"
      " return $lnk\r\n"
      "}\r\n"
      "# Prueba obligatoria (18/12/2026): abrir Desktop por el acceso directo oficial con el Shell de Windows\r\n"
