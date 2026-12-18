@@ -23,9 +23,11 @@ try {
     Push-Location -LiteralPath $motor
     try {
         $ErrorActionPreference = 'Continue'
-        $LASTEXITCODE = -1
+        # $global: obligatorio: invocado con -Command "& 'script'" (acceso directo oficial), una
+        # asignacion sin ambito crea una variable local que oculta el codigo real de Python.
+        $global:LASTEXITCODE = -1
         $salida = (& $python -B (Join-Path $motor 'actualizar_atlas.py') 2>&1 | Out-String).Trim()
-        $codigo = $LASTEXITCODE
+        $codigo = $global:LASTEXITCODE
     } finally { $ErrorActionPreference = 'Stop'; Pop-Location }
     Anotar "Actualización: $salida"
     if ($codigo -ne 0 -or -not $salida) { throw 'Recuperación pendiente o actualizador no disponible' }
