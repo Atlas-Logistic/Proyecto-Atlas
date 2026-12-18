@@ -89,8 +89,8 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 | P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
 | P-035 | Abrir `Atlas Viajes.exe` directamente elude las protecciones del lanzador (actualizador, guardia de kits, sello del par) | ✗ | — | — | — | — | ABIERTO (pendiente de seguridad; requiere evaluación previa; fuera del alcance de la distribución del lanzador) | P1 |
-| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (certificada `P0-20261220-A106831`; instalación en CASA autorizada 18/12, pendiente la verificación de Javier) | P0 |
-| P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ✗ | — | — | — | — | ABIERTO (registrado por Javier en uso real; sin diagnosticar) | P1 |
+| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (`P0-20261220-A106831` instalada en CASA 18/12 16:53; fase 2 por el defecto 482263/482264 certificada como `P0-20261221-8D378D7`, sin instalar; no se cierra hasta la validación de Javier en Desktop) | P0 |
+| P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ◐ | ◐ | — | — | — | EN CURSO (corregido en las tarjetas de Revisión por P-036 fase 2, requisito 9, en `P0-20261221-8D378D7`; sin instalar ni validar) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -931,6 +931,25 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - Regresión: 1 fallo nuevo intermitente, ajeno al cambio (§3 del README).
 - **Pendiente.** Instalación en CASA (autorizada), PULL con FIN 0 y verificación de Javier en Desktop. Las guías históricas no se incorporan a informes ni períodos sin la corrección confirmada por una persona.
 - **Deuda de pruebas detectada.** `test_alta_empresa_proceso` no comprueba el código de salida del proceso hijo del alta. El arnés P-023 adopta punteros de sesión vencidos si se reutiliza su PID (código 70 en hijos de la suite Desktop).
+- **Instalación (18/12).** `P0-20261220-A106831` se instaló en CASA a las 16:53. El PULL de las 16:54 terminó con FIN 0, con 15 tarjetas y 0 guías sin representación en los datos reales. Falta la verificación de Javier.
+- **Diagnóstico del aumento de tarjetas (18/12, solo lectura).** Revisión pasó de 15 a 21 tarjetas. No hubo duplicados ni reaparecieron tarjetas resueltas: eran problemas que antes no se veían, y cada discrepancia entre dos guías se publicaba como dos decisiones.
+- **Fase 2 (18/12, autorizada por Javier).**
+  - **Origen.** En la discrepancia de fecha 482263/482264, la fecha errónea era la de 482264, pero «Corregir fecha de emisión» dirigía B1 a 482263. Javier pidió una solución general (requisitos 1 a 10), sin parches por tarjeta ni sistemas paralelos.
+  - **Corrección.** Motor `8d378d7` (`fix/p036-fase2-20261218`) y Desktop `c104a0e`. Detalle en `docs/p036-fase2-20261221/README.md`.
+    - **Discrepancias.** Una tarjeta por discrepancia, con todas sus guías. Cada guía tiene su original, «Es correcta», «Corregir …» y «Corregir N° de guía». Un dato escrito sin nombrar la guía recibe la pregunta «¿cuál?». Corregir cualquiera de las guías cierra la tarjeta común, y «ambas son correctas» confirma todas en el ledger.
+    - **Exclusión de la operación.** Explícita, con motivo, auditada en el ledger y en el registro de investigación (`EXCLUIDA_DE_OPERACION`). Se revierte con «reincorpora la guía N» y no borra nada.
+    - **Otras correcciones.** El folio es corregible desde la tarjeta (82187→482187). La espera de información externa para un transporte no impreso registra la incidencia `TRANSPORTE_AUSENTE_DOCUMENTAL` y no acepta lecturas OCR parciales.
+    - **Sugerencias.** Tienen un nivel y el detalle a favor / en contra, incluida la contradicción con la lectura OCR.
+    - **Navegación y contadores.** La navegación distingue casos de decisiones, y los contadores muestran casos y decisiones.
+    - **B1 en la tarjeta (P-037).** Muestra el tiempo, no admite un segundo envío y deja el resultado visible en Revisión.
+    - **Varios datos.** Varios datos de una guía en una instrucción dan una vista previa y una confirmación, mediante el lote de la ficha.
+  - **Certificación.** Sobre copias aisladas del estado real, de las 16:51 y de las 18:34, con los programas de Desktop y el usuario `CERTIFICACION_COPIA`:
+    - casos 482263/482264, 475723/475724, 82187, 484649, 472126 y 480728;
+    - 0 guías sin representación;
+    - 377119 idéntico.
+
+    La certificación encontró dos defectos, corregidos en `8d378d7`: un dato sin guía se aplicaba a la titular, y el «;» desviaba la espera con motivo. La validación visual encontró el encabezado anclado en la titular, corregido en `c104a0e`.
+  - **Pendiente.** Instalación en CASA (Desktop cerrado, ventana y confirmación de Javier) y validación de Javier en Desktop. **P-036 no se cierra hasta entonces.**
 
 ### P-037 · B1 no informa que está procesando ni confirma con claridad el resultado
 
@@ -941,6 +960,11 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - Falta medir cuánto tarda una confirmación, que espera el turno de escritor, la aplicación, el informe y la custodia.
   - Falta ver qué mensaje final recibe cuando la acción termina, falla o queda en vista previa.
 - **Pendiente.** Reproducirlo con Javier y definir un estado visible y uniforme en los tres lugares: enviado, procesando con tiempo transcurrido, aplicado (qué cambió), rechazado (por qué) y vista previa pendiente.
+- **Corrección en las tarjetas de Revisión (P-036 fase 2, requisito 9, 18/12).** Desktop `c104a0e`:
+  - mientras B1 trabaja, la tarjeta dice «B1 está aplicando el cambio y actualizando Revisión… N s (no vuelvas a enviar)» o «…preparando la vista previa…»;
+  - un segundo clic o Enter no reenvía;
+  - al terminar una confirmación o un error, el resultado («✓ B1 aplicó el cambio (hora)» o «✗ B1 no aplicó el cambio») queda en un aviso arriba de Revisión, aunque la tarjeta se cierre al refrescar.
+- **Pendiente.** El panel de conversación de B1 y la ficha no cambian en esta distribución. Falta la validación de Javier.
 
 ## Validaciones positivas registradas
 
@@ -994,3 +1018,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 18/12/2026 | Distribución `P0-20261219-AD3D28A` (corrección del lanzador sobre `D0DEC55`) instalada en CASA a las 12:54 con kit `8b10c09`, autorizada por Javier. Certificado `a2659f8`, Drive `2026-12-19` verificado por descarga, simulación previa correcta (PULL FIN 0, custodia v4561 con 0 distintos, 9145 exacto, Desktop cerrado). El kit selló el par (`version_instalada.json`) y abrió Desktop por el acceso directo oficial con `explorer.exe`: registro `motor_antes ad3d28a`, `SIN_VERSION_PUBLICADA`, ventana «Atlas — Acceso», asar `D6BFAFE0`. Reapertura independiente por el acceso directo: el mismo resultado. PULL 12:56 FIN 0. Funciones: el código funcional es idéntico a `d0dec55`; la reconciliación sobre una copia de las 13:00 da 18 tarjetas idénticas con `d0dec55` y con `ad3d28a` (13 de destino, 12 con diagnóstico de ruta); 377119 con evento ACTIVO y 493928 ASOCIADO; fichas, B1, consultas e incidencias operativos sobre la copia. Kit 75/75 en CASA y OFICINA. Regla nueva: ningún kit se certifica sin la prueba de arranque por el acceso directo (`docs/DISTRIBUCION.md`). Pendiente de seguridad P-035. **No cerrada** hasta la verificación de Javier en su sesión de Desktop. OFICINA y Cloud sin cambios. |
 | 18/12/2026 | Infraestructura. [Cierre del actualizador y auditoría pública](infra_20261218/README.md) de Codex. Corte e98d630 sobre 011d98e, 268 pruebas y cinco subpruebas más cuatro del lanzador con -File. El ensayo inicial omitió -Command. Conservar las correcciones posteriores d77b92f, 2bcbd3c y ad3d28a, ya incorporadas según 12da63c. P-035 abierto. Sin cambios en el estado de CASA, OFICINA, Cloud o validación operativa por este cierre. Pendientes la custodia de anclajes independientes y la revisión de exposición del historial. | Codex |
 | 18/12/2026 | P-036 (P0, guías ingresadas invisibles, caso 494023) diagnosticado y con corrección general desarrollada en `fix/p0-guias-invisibles-20261218` (sin instalar). P-037 (B1 sin estado de procesamiento ni confirmación clara) registrado. | Claude Code (CASA), a pedido de Javier |
+| 18/12/2026 | P-036: `P0-20261220-A106831` instalada en CASA a las 16:53, pendiente de la verificación de Javier. Diagnóstico solo lectura del aumento de 15 a 21 tarjetas: problemas antes invisibles, sin duplicados. Fase 2 por el defecto 482263/482264 (requisitos 1 a 10 de Javier) desarrollada (Motor `8d378d7`, Desktop `c104a0e`), certificada sobre copias con casos reales como `P0-20261221-8D378D7` y sin instalar. P-037 corregido en las tarjetas de Revisión dentro de esa fase. P-036 no se cierra hasta la validación de Javier | Claude Code (CASA), a pedido de Javier |
