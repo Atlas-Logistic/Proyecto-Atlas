@@ -89,7 +89,7 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 | P-034 | Importes mal interpretados en observaciones de choferes («30.OOO» registrado como adicional confirmado de $30) | ◐ | — | — | — | — | ABIERTO (diagnosticado; sin desarrollar por decisión de Javier) | P1 |
 | P-035 | Abrir `Atlas Viajes.exe` directamente elude las protecciones del lanzador (actualizador, guardia de kits, sello del par) | ✗ | — | — | — | — | ABIERTO (pendiente de seguridad; requiere evaluación previa; fuera del alcance de la distribución del lanzador) | P1 |
-| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (diagnosticado 18/12; corrección general desarrollada en `fix/p0-guias-invisibles-20261218`, sin instalar) | P0 |
+| P-036 | Guías ingresadas invisibles: procesadas y guardadas, pero sin viaje ni tarjeta (494023 y 4 históricas) | ◐ | ◐ | — | — | — | EN CURSO (certificada `P0-20261220-A106831`; instalación en CASA autorizada 18/12, pendiente la verificación de Javier) | P0 |
 | P-037 | B1 no informa que está procesando una instrucción ni confirma con claridad su resultado | ✗ | — | — | — | — | ABIERTO (registrado por Javier en uso real; sin diagnosticar) | P1 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
@@ -910,7 +910,7 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - `TRANSPORTE_INVALIDO` sólo miraba el valor guardado.
     - Incidencias sólo cubre el transporte no impreso.
     - El mensaje de ingreso remitía a la pestaña inexistente.
-  - 494024 llegó con un OCR igual de pobre, pero con 10 dígitos (`0000379298`, probablemente `0000377298` en el papel): formó un viaje y Javier lo corrigió por B1.
+  - 494024 llegó con un OCR igual de pobre, pero con 10 dígitos (`0000379298`, probablemente `0000377298` en el papel): formó un viaje. Javier corrigió por B1 su cliente, RUT y obra; el transporte sigue en `0000379298` (lo decide Javier, la tarjeta `LECTURA_INCONSISTENTE` lo señala).
   - Hay 4 guías históricas en la misma situación: 472126, 482187 (folio leído 82187), 482813 y 492111.
   - **Relación con 377119:** sólo de código. El descarte de lecturas incompletas entró en el mismo paquete P-028 (`3c10547`); los datos son independientes.
 - **Corrección general (desarrollada, sin instalar).** Motor `fix/p0-guias-invisibles-20261218`, módulos `atlas_core/visibilidad_documentos.py` y `atlas_core/sugerencias_transporte.py`:
@@ -925,7 +925,12 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - Una red de seguridad sin alcance cierra cada ingreso.
   - El invariante `documentos_sin_representacion` es comprobable.
   - El ingreso desde Desktop da un resultado por imagen: correcto, revisión, duplicado o error. Una imagen ilegible ya no invalida el lote.
-- **Pendiente.** Certificación sobre copias, con 494023/494024, las 4 históricas y la no regresión de 377119. Después, distribución, instalación y verificación en Desktop. Las guías históricas no se incorporan a informes ni períodos sin la corrección confirmada por una persona.
+- **Certificación (18/12).** `P0-20261220-A106831` (Motor `a106831` + Desktop `2b72f68`/ASAR E9F14749, kit `b747a79`), detalle en `docs/p0-invisibles-20261220/README.md`:
+  - En copias aisladas, con los mismos programas que Desktop, las 5 guías invisibles reales reciben tarjeta y quedan 0 sin representación. 494023 se corrige desde su tarjeta, se reingresa como DUPLICADO y entra por OCR real como REVISION. 377119 queda idéntico.
+  - `validar.ps1` 75/75 en CASA y en OFICINA, con el acceso directo oficial.
+  - Regresión: 1 fallo nuevo intermitente, ajeno al cambio (§3 del README).
+- **Pendiente.** Instalación en CASA (autorizada), PULL con FIN 0 y verificación de Javier en Desktop. Las guías históricas no se incorporan a informes ni períodos sin la corrección confirmada por una persona.
+- **Deuda de pruebas detectada.** `test_alta_empresa_proceso` no comprueba el código de salida del proceso hijo del alta. El arnés P-023 adopta punteros de sesión vencidos si se reutiliza su PID (código 70 en hijos de la suite Desktop).
 
 ### P-037 · B1 no informa que está procesando ni confirma con claridad el resultado
 
