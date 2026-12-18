@@ -3482,6 +3482,7 @@ def _plan_documento_confirmar_lectura(ctx: _Contexto, p: dict) -> Plan:
             f"el valor vigente es {valor}, no {escrito}: para cambiarlo, corrígelo en vez de confirmarlo"))
     respaldado = vis.respaldado_por_persona(_ledger_aplicaciones(ctx), archivo, campo, valor)
     nombre = "el transporte" if campo == "numero_transporte" else "la fecha de emisión"
+    correcto = "correcto" if nombre == "el transporte" else "correcta"
     return Plan(
         entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "campo": campo,
                  "numero_transporte": str(fila.get("numero_transporte", ""))},
@@ -3489,7 +3490,7 @@ def _plan_documento_confirmar_lectura(ctx: _Contexto, p: dict) -> Plan:
         estado_base={"fila": {campo: valor, "archivo": archivo}}, sin_cambios=respaldado,
         afectados={"guias": [guia], "archivo": archivo},
         consecuencias=[
-            f"Se deja constancia de que {nombre} {valor} de la guía {guia} es correcto según el original.",
+            f"Se deja constancia de que {nombre} {valor} de la guía {guia} es {correcto} según el original.",
             "El dato no cambia; la alerta de guía correlativa de esta guía se cierra.",
             "La confirmación queda en el ledger con quien la confirmó.",
         ],

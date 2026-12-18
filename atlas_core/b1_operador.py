@@ -1992,8 +1992,9 @@ def _describir_preview(preview: Mapping[str, object]) -> str:
         return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
     elif accion == "DOCUMENTO_CONFIRMAR_LECTURA":
         nombre = "el transporte" if entidad.get("campo") == "numero_transporte" else "la fecha de emisión"
+        correcto = "correcto" if nombre == "el transporte" else "correcta"
         valor = (actual or {}).get(entidad.get("campo")) or ""
-        texto = (f"Confirmar que {nombre} {valor} de la guía {entidad.get('numero_guia')} es correcto según el "
+        texto = (f"Confirmar que {nombre} {valor} de la guía {entidad.get('numero_guia')} es {correcto} según el "
                  "original (no se cambia el dato).")
     elif accion == "DOCUMENTO_IDENTIFICAR_SIN_LECTURA":
         modo = propuesto.get("modo")

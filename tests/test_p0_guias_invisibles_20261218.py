@@ -382,6 +382,7 @@ def test_b1_confirma_una_lectura_correlativa_sin_cambiar_el_dato(entorno):
     previo = b1.atender("p0conf", f"@revision:{tarjeta['decision_id']} es correcto")
     assert previo["estado"] == "PREVIEW_PENDIENTE", previo
     assert "no se cambia el dato" in previo["mensaje"]
+    assert "el transporte 0000900011 de la guía 500003 es correcto" in previo["mensaje"]
     assert b1.atender("p0conf", "si")["estado"] == "EJECUTADA"
     assert next(f for f in _filas(e) if f["numero_guia"] == "500003")["numero_transporte"] == "0000900011"
     [confirmacion] = [a for a in _ledger(e) if a.get("tipo") == vis.TIPO_LEDGER_CONFIRMACION]
