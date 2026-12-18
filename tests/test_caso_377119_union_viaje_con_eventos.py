@@ -182,6 +182,36 @@ def test_evento_cambiado_tras_la_vista_previa_no_aplica_nada(entorno, monkeypatc
     assert ruta.read_bytes() == antes_eventos and _sha(entorno["dataset"]) == antes_dataset
 
 
+def test_fallo_al_ampliar_el_evento_tras_escribir_el_dataset_restaura_todo(entorno, monkeypatch):
+    """Interrupción entre escrituras: el dataset y el ledger ya se escribieron
+    cuando falla la ampliación del evento. La capa restaura los cuatro archivos
+    declarados; no queda una guía unida con el evento sin ampliar."""
+    import atlas_core.registro_eventos_operacionales as registro
+
+    _entorno_transporte(entorno)
+    _misma_fecha(entorno)
+    ruta = _con_eventos(entorno, _evento())
+    _sin_mantenimiento_real(monkeypatch)
+    capa = CapaAccionesOperacionales(entorno["raiz"])
+    p = _preview_transporte(capa)
+    assert p["estado"] == "PREVIEW", p
+    ledger = entorno["actual"] / "decisiones_aplicadas.json"
+    bandeja = entorno["actual"] / "decisiones_pendientes.json"
+    antes = {r: (r.read_bytes() if r.exists() else None) for r in (entorno["dataset"], ruta, ledger, bandeja)}
+    escrito = {}
+
+    def falla(**kwargs):
+        escrito["dataset"] = _filas_dataset(entorno)["500001.jpeg"]["numero_transporte"]
+        raise OSError("corte simulado entre escrituras")
+
+    monkeypatch.setattr(registro, "ampliar_vinculo_eventos", falla)
+    r = capa.ejecutar(p["token"], actor="JAVIER", confirmado_por="JAVIER")
+    assert r["estado"] != "APLICADA", r
+    assert escrito["dataset"] == T_NUEVO  # el fallo ocurrió con el dataset ya escrito
+    for archivo, contenido in antes.items():
+        assert (archivo.read_bytes() if archivo.exists() else None) == contenido, archivo.name
+
+
 def test_agrupacion_activa_del_viaje_destino_sigue_bloqueando_aunque_el_evento_sea_consistente(entorno):
     from atlas_core.agrupacion_viajes import SCHEMA_VERSION as SCHEMA_AGRUPACION
     _entorno_transporte(entorno)
