@@ -855,6 +855,10 @@ MOTIVOS_DOCUMENTALES_TECNICOS_NO_ELEGIBLES = frozenset({
     # ahora, no una falla estructural sin sustrato -- se marca no
     # elegible deliberadamente, no por descuido.
     "RUT_CLIENTE_CONTRADICE_CATALOGO",
+    # P-026 (17/12/2026): ningún razonamiento reconstruye una fecha de
+    # emisión que el OCR no leyó; la escribe una persona mirando el original
+    # desde la tarjeta FECHA_NO_LEIDA (sin IA, por diseño).
+    "FECHA_EMISION_ILEGIBLE",
 })
 
 

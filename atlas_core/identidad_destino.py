@@ -116,6 +116,35 @@ def _calle(texto: str) -> str:
     return normalizar_nombre_destino(calle_de_direccion_catalogo(texto))
 
 
+def _comuna_de_destino(destino) -> str:
+    """P-028: comuna oficial del registro; si el campo está vacío (registros
+    históricos que la llevan sólo escrita al final de la dirección, p. ej.
+    «INTERIOR NUEVA O1148 SAN BERNARDO»), la única comuna impresa allí.
+    Nunca adivina: ninguna o varias comunas impresas -> ""."""
+    comuna = comuna_oficial(getattr(destino, "comuna", "") or "")
+    if comuna:
+        return comuna
+    impresas = _efectivas(_comunas_impresas(getattr(destino, "direccion", "") or ""))
+    return next(iter(impresas)) if len(impresas) == 1 else ""
+
+
+def _calle_de_registro(texto: str, comuna: str) -> str:
+    """Calle comparable de un REGISTRO del catálogo: sin la comuna repetida
+    al final y con su numeración OCR mixta («O1148», «S85») leída como el
+    número que es. La misma regla que ya se aplica al texto documental
+    (`_LETRAS_OCR_COMO_DIGITO`), aplicada al registro: un número guardado
+    con ruido OCR no impide reconocer la dirección confirmada."""
+    from atlas_core.catalogo_destinos import _LETRAS_OCR_COMO_DIGITO, _TOKEN_NUMERACION_MIXTA
+    calle = _calle(texto)
+    tokens = calle.split()
+    sufijo = normalizar_nombre_destino(comuna).split() if comuna else []
+    if sufijo and len(tokens) > len(sufijo) and tokens[-len(sufijo):] == sufijo:
+        tokens = tokens[:-len(sufijo)]
+    while len(tokens) > 1 and (tokens[-1] in _REGIONES or tokens[-1] in _GENERICOS):
+        tokens = tokens[:-1]
+    return _TOKEN_NUMERACION_MIXTA.sub(lambda m: m.group(0).translate(_LETRAS_OCR_COMO_DIGITO), " ".join(tokens))
+
+
 class IndiceIdentidadDestinos:
     """Destinos ACTIVOS y CONFIRMADOS del catálogo con calle numerada,
     agrupados por identidad física."""
@@ -129,18 +158,18 @@ class IndiceIdentidadDestinos:
             if (getattr(destino, "estado_vigencia", "") != "ACTIVO"
                     or getattr(destino, "estado_calidad", "") != "CONFIRMADO"):
                 continue
-            comuna = comuna_oficial(getattr(destino, "comuna", ""))
-            calle = _calle(getattr(destino, "direccion", ""))
+            comuna = _comuna_de_destino(destino)
+            calle = _calle_de_registro(getattr(destino, "direccion", ""), comuna)
             if not comuna or not any(ch.isdigit() for ch in calle):
                 continue
             clave = _clave_fisica_destino(destino)
             self._destinos.setdefault(clave, []).append(destino)
             representaciones.setdefault(clave, Counter())[
                 (calle_de_direccion_catalogo(getattr(destino, "direccion", "")).strip(),
-                 str(getattr(destino, "comuna", "")).strip())] += 1
+                 str(getattr(destino, "comuna", "")).strip() or comuna)] += 1
             vistas = {calle}
             for alias in getattr(destino, "aliases", ()) or ():
-                alias_calle = _calle(alias)
+                alias_calle = _calle_de_registro(alias, comuna)
                 if any(ch.isdigit() for ch in alias_calle):
                     vistas.add(alias_calle)
             self._calles.extend((c, comuna, clave) for c in sorted(vistas))

@@ -50,7 +50,7 @@ def _procesar_guia(repo, envio_id, dataset, guia, transporte):
     """Procesa una guía con el MISMO `procesar_envio_mobile` (OCR simulado)."""
     return procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": guia, "numero_transporte": transporte},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": guia, "numero_transporte": transporte},
     )
 
 
@@ -59,7 +59,7 @@ def _asegurar_transportes(dataset, *transportes):
     with dataset.open("a", newline="", encoding="utf-8-sig") as archivo:
         escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS, delimiter=";")
         for t in transportes:
-            escritor.writerow({**{c: "" for c in COLUMNAS}, "archivo": f"previo-{t}.jpg", "numero_guia": "1" + t[-5:], "numero_transporte": t})
+            escritor.writerow({**{c: "" for c in COLUMNAS}, "rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": f"previo-{t}.jpg", "numero_guia": "1" + t[-5:], "numero_transporte": t})
 
 
 def _filas(dataset):

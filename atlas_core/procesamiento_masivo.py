@@ -1357,6 +1357,11 @@ class MotivoRevisionDocumento(str, Enum):
     # aceptado, y la relectura focal con consenso no logró confirmar cuál
     # de los dos es correcto -- ninguno se descarta a ciegas.
     FECHA_SIN_CORROBORAR = "FECHA_SIN_CORROBORAR"
+    # P-026 (guía 493836): la fecha a la derecha de FECHA DE EMISIÓN está
+    # truncada y la relectura focal no alcanzó consenso. La guía se lee
+    # completa; la fecha queda vacía (nunca la de salida ni una adivinada)
+    # y se pide a una persona con la tarjeta FECHA_SOSPECHOSA y B1.
+    FECHA_EMISION_ILEGIBLE = "FECHA_EMISION_ILEGIBLE"
     PATENTE_SIN_HOMOLOGAR = "PATENTE_SIN_HOMOLOGAR"
     # Ambigüedad real (ALIAS con >1 candidato, o corrección OCR con >1
     # candidato igual de plausible) -- nunca se resuelve arbitrariamente.
@@ -3527,6 +3532,25 @@ def procesar_archivo(
         except Exception as exc:  # El OCR secundario nunca invalida el procesamiento principal.
             logger.warning("Corroboración geométrica de fecha omitida: %s: %s", type(exc).__name__, exc)
 
+    # P-026: si el proveedor manual descartó una fecha de emisión truncada
+    # sin consenso, ninguna recuperación posterior (lineal, geométrica o
+    # focal genérica) puede reemplazarla: la fecha queda en revisión.
+    fecha_emision_sin_consenso = None
+    _consulta_fecha = getattr(proveedor, "fecha_emision_sin_consenso", None)
+    if callable(_consulta_fecha):
+        try:
+            fecha_emision_sin_consenso = _consulta_fecha(ruta_ocr) or _consulta_fecha(ruta)
+        except Exception as exc:  # observabilidad: nunca invalida el documento
+            logger.warning("Consulta de fecha sin consenso omitida: %s: %s", type(exc).__name__, exc)
+    if not isinstance(fecha_emision_sin_consenso, Mapping):
+        fecha_emision_sin_consenso = None  # sólo el proveedor manual responde una evidencia
+    if fecha_emision_sin_consenso:
+        fecha_emision_sin_consenso = dict(fecha_emision_sin_consenso)
+        if fecha_actual != "No encontrado":
+            fecha_emision_sin_consenso["fecha_descartada"] = fecha_actual
+        fecha_actual = "No encontrado"
+        _motivo(MotivoRevisionDocumento.FECHA_EMISION_ILEGIBLE)
+
     descripcion = extraer_descripcion_material(textos)
     # Barrera antes de publicar: un material que el mismo evaluador
     # declara contaminado (otras secciones de la guía) no se registra como
@@ -3705,6 +3729,20 @@ def procesar_archivo(
             _motivo(MotivoRevisionDocumento.OBRA_DESTINO_SIN_CORROBORAR)
 
     numero_transporte_actual = datos.get("número de transporte")
+    # P-028 (480728, «000036042»): el patrón OCR admite de 8 a 14 dígitos. Una
+    # lectura que no es un transporte completo de 10 dígitos nunca pasa a ser
+    # un transporte operativo (formaría su propio viaje): se conserva como
+    # evidencia en las métricas y el documento va a Revisión como transporte
+    # no leído, con su vía de resolución de siempre (original + corrección).
+    # Nunca se completa ni se normaliza una lectura OCR.
+    from atlas_core.numero_transporte import es_canonico as _transporte_completo
+    if (numero_transporte_actual and numero_transporte_actual != "No encontrado"
+            and not _transporte_completo(numero_transporte_actual)):
+        datos["_transporte_leido_no_valido"] = str(numero_transporte_actual)
+        datos["número de transporte"] = "No encontrado"
+        numero_transporte_actual = "No encontrado"
+        if datos.get("_etiqueta_transporte_documental") == "NO":
+            datos["_etiqueta_transporte_documental"] = "SI"  # algo se leyó: no es omisión del mandante
     chofer_actual_final = datos.get("chofer")
     cliente_actual_final = datos.get("cliente")
     documento_degradado = _documento_degradado(datos, descripcion)
@@ -4242,6 +4280,9 @@ def procesar_archivo(
         metricas["material_items"] = [item.como_dict() for item in items_material]
     if material_descartado is not None:
         metricas["material_contaminado_descartado"] = material_descartado
+    if fecha_emision_sin_consenso:
+        # P-026: lecturas focales de la fecha descartada (antes sólo en memoria).
+        metricas["fecha_emision_sin_consenso"] = fecha_emision_sin_consenso
 
     # Bloque C1 -- peso: se calcula aquí (antes del `return`, no dentro
     # del propio diccionario) para poder evaluar su credibilidad y
@@ -4281,6 +4322,8 @@ def procesar_archivo(
     if evaluar_credibilidad_peso(peso_kg_final).nivel != NivelCredibilidad.CONFIABLE:
         _motivo(MotivoRevisionDocumento.PESO_OPERACIONALMENTE_ATIPICO)
 
+    if datos.get("_transporte_leido_no_valido"):
+        metricas["transporte_leido_no_valido"] = str(datos["_transporte_leido_no_valido"])
     resultado = {
         "numero_guia": str(datos.get("número de guía", "No encontrado")),
         "numero_transporte": str(datos.get("número de transporte", "No encontrado")),
@@ -5220,6 +5263,15 @@ def corroborar_campos_viaje_entre_guias_hermanas(
                 fila, consenso, textos_ocr_por_archivo.get(archivo, ()),
                 [str(h.get(c, "")) for h in hermanas for c in ("despachar_a_crudo", "direccion_entrega")],
             )
+            # P-028: regla única de integridad. La fecha ya coincide (grupo);
+            # el chofer debe quedar comprobado por la propia guía: su RUT
+            # legible o leído en su propio texto OCR. Una contradicción nunca
+            # califica.
+            from atlas_core.integridad_viaje import verificar_pertenencia
+            if not verificar_pertenencia(fila, hermanas, numero_transporte=transporte).admitida:
+                continue
+            if "rut_chofer" not in senales:
+                continue
             if len(senales & _SENALES_IDENTIDAD_VIAJE) >= 2 and len(senales) >= 3:
                 calificados.append((transporte, hermanas, consenso, senales))
         if len(calificados) != 1:

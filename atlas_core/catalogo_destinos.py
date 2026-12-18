@@ -383,7 +383,7 @@ def _anclas_fuertes_conservadas(calle: str, texto: str, comuna_confirmada: str) 
 # Sólo cambian la escritura, nunca los números: la numeración confirmada
 # sigue siendo un ancla exacta.
 _ABREVIATURAS_VIA = {
-    "CAM": "CAMINO", "AV": "AVENIDA", "AVDA": "AVENIDA", "AVE": "AVENIDA", "PDTE": "PRESIDENTE",
+    "CAM": "CAMINO", "AV": "AVENIDA", "AVDA": "AVENIDA", "AVE": "AVENIDA", "PDTE": "PRESIDENTE", "PDETE": "PRESIDENTE",
     "PSJE": "PASAJE", "PJE": "PASAJE", "GRAL": "GENERAL", "STA": "SANTA", "STO": "SANTO",
 }
 _MARCADORES_NUMERO = frozenset({"N", "NO", "NRO", "NUM", "NUMERO"})

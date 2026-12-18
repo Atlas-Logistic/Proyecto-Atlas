@@ -905,11 +905,21 @@ def test_corregir_transporte_agrupacion_activa_del_transporte_nuevo_bloquea(ento
     assert _sha(entorno["dataset"]) == huella
 
 
-@pytest.mark.parametrize("valor", ["000090002", "00009000021", "00009A0002", "0000 900002"])
+# P-028 (493929): sólo se completan ceros a la izquierda y se ignoran los
+# separadores. Lo incompleto, con dígitos de más o con letras se rechaza.
+@pytest.mark.parametrize("valor", ["000090002", "00009000021", "00009A0002"])
 def test_corregir_transporte_exige_exactamente_diez_digitos(entorno, valor):
     _entorno_transporte(entorno)
     r = _preview_transporte(CapaAccionesOperacionales(entorno["raiz"]), valor=valor)
     assert r["codigo"] == "PARAMETRO_INVALIDO", r
+
+
+@pytest.mark.parametrize("valor", ["0000 900002", "900002", "00900002"])
+def test_corregir_transporte_admite_separadores_y_ceros_omitidos(entorno, valor):
+    _entorno_transporte(entorno)
+    r = _preview_transporte(CapaAccionesOperacionales(entorno["raiz"]), valor=valor)
+    assert r["estado"] == "PREVIEW", r
+    assert r["valor_propuesto"] == {"numero_transporte": "0000900002"}
 
 
 def test_corregir_transporte_preview_obsoleto_si_cambia_el_viaje_destino(entorno):
@@ -1224,3 +1234,35 @@ def test_corregir_folio_digito_inicial_omitido_focal_y_auditable(entorno, monkey
     assert despues["500002.jpeg"] == antes["500002.jpeg"]
     ledger = json.loads((entorno["actual"] / "decisiones_aplicadas.json").read_text(encoding="utf-8"))["aplicaciones"]
     assert any(a.get("accion") == "CORREGIR_NUMERO_GUIA" and a.get("valor_documental") == "83315" and a.get("valor_corregido") == "483315" for a in ledger)
+
+
+def test_b1_confirma_transporte_que_aun_no_existe_p028(entorno, monkeypatch):
+    """P-028 (17/12): una persona confirma un transporte que todavía no
+    tiene ninguna guía en la operación. No depende de que exista: se
+    aplica con vista previa y queda en forma canónica, como viaje nuevo."""
+    _entorno_transporte(entorno)
+    _sin_mantenimiento_real(monkeypatch)
+    capa = CapaAccionesOperacionales(entorno["raiz"])
+    p = _preview_transporte(capa, valor="912345")
+    assert p["estado"] == "PREVIEW", p
+    assert p["valor_propuesto"] == {"numero_transporte": "0000912345"}
+    assert p["afectados"]["viaje_destino"]["guias_existentes"] == []
+    r = capa.ejecutar(p["token"], actor="JAVIER", confirmado_por="JAVIER")
+    assert r["estado"] == "APLICADA", r
+    assert _filas_dataset(entorno)["500001.jpeg"]["numero_transporte"] == "0000912345"
+
+
+def test_b1_transporte_no_toma_lectura_ocr_incompleta_como_viaje_destino_p028(entorno, monkeypatch):
+    """Una fila OCR «000900002» (9 dígitos) no es el viaje 0000900002."""
+    _entorno_transporte(entorno, _fila("500004", numero_transporte="000900002"))
+    _sin_mantenimiento_real(monkeypatch)
+    p = _preview_transporte(CapaAccionesOperacionales(entorno["raiz"]), valor="900002")
+    assert p["estado"] == "PREVIEW", p
+    assert p["afectados"]["viaje_destino"]["guias_existentes"] == ["500003"]
+
+
+def test_b1_no_encontrado_no_es_un_transporte_p028(entorno):
+    _entorno_transporte(entorno)
+    p = _preview_transporte(CapaAccionesOperacionales(entorno["raiz"]), valor="No encontrado")
+    assert p["estado"] == "RECHAZADA" and p["codigo"] == "PARAMETRO_INVALIDO"
+

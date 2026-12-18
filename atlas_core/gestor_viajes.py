@@ -1323,6 +1323,11 @@ def agrupar_viajes(
     }
 
     for fila in _deduplicar_filas(filas):
+        # P-026: un documento SUPERADO por otro del mismo documento físico se
+        # conserva en el dataset (con su original y su error) pero no es un
+        # viaje ni un documento sin transporte pendiente.
+        if str(fila.get("estado_procesamiento", "")).strip() == "SUPERADO":
+            continue
         transporte = str(fila.get("numero_transporte", "")).strip()
         if not transporte_valido(transporte):
             sin_transporte.append(dict(fila))

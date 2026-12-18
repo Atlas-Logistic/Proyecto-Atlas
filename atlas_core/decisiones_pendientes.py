@@ -90,6 +90,10 @@ TIPOS_SOPORTADOS = frozenset({
     "OBRA_DESCONOCIDA", "DESTINO_SIN_CONFIRMAR", "ALIAS_CANDIDATO",
     "ORIGEN_NO_CONFIRMADO", "DESTINO_NO_RESUELTO", "CLIENTE_AUSENTE",
     "PESO_VIAJE_IMPLAUSIBLE", "PESO_NO_DISPONIBLE", "FECHA_SOSPECHOSA",
+    # P-026: documento que no se pudo leer o sin folio (por archivo).
+    "DOCUMENTO_SIN_LECTURA",
+    # P-028 (480728): transporte guardado incompleto o no válido; se corrige con B1.
+    "TRANSPORTE_INVALIDO",
 })
 _AUSENTES = {"", "No encontrado", "REVISAR", "Ilegible"}
 # Peso total del viaje > 30 t (`credibilidad_campos`): Javier confirma que
@@ -3304,7 +3308,17 @@ def regenerar_decisiones_persistidas(
         # desde el estado efectivo y se retira cuando hay una ruta valida.
         resultado = [d for d in resultado if not (d.get("contexto") or {}).get("revision_ruta_destino_confirmado")]
         resultado.extend(_revisiones_ruta_destino_confirmado(
-            ruta_dataset=Path(ruta_dataset), archivos_excluidos=archivos, guias_alcance=guias))
+            ruta_dataset=Path(ruta_dataset), archivos_excluidos=archivos, guias_alcance=guias,
+            carpeta_catalogos=carpeta_catalogos))
+        # P-026: un documento sin lectura (ERROR o sin folio) siempre tiene su
+        # tarjeta, reconstruida desde el dataset en cada regeneración: ninguna
+        # regeneración posterior la pierde y se retira sola cuando la fila se
+        # identifica o se marca SUPERADO. Con alcance por guías se conservan
+        # las existentes (van en `ajenas`: no tienen folio en alcance).
+        if guias is None:
+            from atlas_core import documentos_sin_lectura as _dsl
+            resultado = [d for d in resultado if d.get("tipo") != _dsl.TIPO_DECISION]
+            resultado.extend(_dsl.detectar_decisiones_dataset(Path(ruta_dataset), archivos_excluidos=archivos))
         # Chofer operacional ya fijado por un humano para el documento: la
         # tarjeta de chofer no vuelve aunque una relectura la regenere.
         from atlas_core.chofer_operacional import retirar_decisiones_chofer_operacional
@@ -3332,7 +3346,8 @@ def regenerar_decisiones_persistidas(
     return ajenas + resultado if guias is not None else resultado
 
 
-def _revisiones_ruta_destino_confirmado(*, ruta_dataset: Path, archivos_excluidos, guias_alcance):
+def _revisiones_ruta_destino_confirmado(*, ruta_dataset: Path, archivos_excluidos, guias_alcance,
+                                        carpeta_catalogos=None):
     """Revision de ruta separada de la confirmacion humana del destino."""
     from atlas_core.destino_operacional import (
         archivos_con_destino_decidido, destino_vigente, proyectar_destino,
@@ -3386,6 +3401,10 @@ def _revisiones_ruta_destino_confirmado(*, ruta_dataset: Path, archivos_excluido
                     "cliente_canonico": str(fila.get("cliente") or ""),
                     "identidad_destino_confirmada": True, "falta": "UBICACION_RUTEABLE",
                     "revision_ruta_destino_confirmado": True, "ultimo_motivo_ruta": motivo, "comuna_sugerida": vigente["comuna"]}
+        # P-028: qué bloquea realmente la ruta y qué se puede hacer desde la tarjeta.
+        from atlas_core.ubicacion_destino_humano import clasificar_bloqueo_ruta
+        contexto["bloqueo_ruta"] = clasificar_bloqueo_ruta(
+            fila, vigente, motivo, carpeta_catalogos=carpeta_catalogos, intento=intento)
         resultado.append(crear_decision(
             tipo="DESTINO_NO_RESUELTO", entidad="DESTINO", archivo=archivo, numero_guia=guia,
             numero_transporte=str(fila.get("numero_transporte") or ""), campo="despachar_a_crudo",

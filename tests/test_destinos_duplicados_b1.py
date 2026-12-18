@@ -456,3 +456,49 @@ def test_lote_pide_cada_recorrido_una_sola_vez_al_proveedor():
         assert rutas.calcular_ruta((1, 2), (3, 4), "driving-hgv").estado == EstadoRuta.RUTA_CALCULADA
     rutas.calcular_ruta((1, 2), (5, 6), "driving-hgv")
     assert Proveedor.llamadas == 3 and rutas.consultas == 3
+
+
+def test_p028_lote_espacia_las_consultas_reales_en_tramos_por_minuto():
+    """P-028: más de 60 consultas no se rechazan; se espacian (límite del proveedor)."""
+    from atlas_core.destinos_duplicados_b1 import _RutasDelLote
+    from atlas_core.rutas.modelos import EstadoRuta
+
+    class Resultado:
+        estado = EstadoRuta.RUTA_CALCULADA
+
+    class Proveedor:
+        llamadas = 0
+
+        def calcular_ruta(self, origen, destino, perfil):
+            Proveedor.llamadas += 1
+            instantes.append(ahora[0])
+            return Resultado()
+
+    instantes = []
+    ahora = [0.0]
+    esperas = []
+
+    def dormir(segundos):
+        esperas.append(segundos)
+        ahora[0] += segundos
+
+    rutas = _RutasDelLote(Proveedor(), maximo_por_minuto=60, reloj=lambda: ahora[0], dormir=dormir)
+    for i in range(130):
+        rutas.calcular_ruta((1, 2), (3, i), "driving-hgv")
+        ahora[0] += 0.1
+    assert Proveedor.llamadas == 130
+    # Nunca más de 60 consultas reales dentro de una ventana de 60 s.
+    assert max(sum(1 for t in instantes if i <= t < i + 60) for i in instantes) <= 60
+    assert instantes[-1] >= 120 and esperas and all(0 <= s <= 60.1 for s in esperas)
+
+
+def test_p028_eleccion_con_mas_rutas_que_el_tramo_se_propone_completa(santa_isabel, monkeypatch):
+    """P-028: el impacto completo se muestra y se confirma una sola vez."""
+    import atlas_core.destinos_duplicados_b1 as duplicados
+    monkeypatch.setattr(duplicados, "MAXIMO_RECALCULOS", 2)
+    preview = santa_isabel["b1"].atender(CONV, "la ubicación correcta de SANTA ISABEL 585 es la 1")
+    assert preview["estado"] == "PREVIEW_PENDIENTE", preview
+    assert len(preview["preview"]["guias_recalcular"]) == 5
+    assert "todo junto o nada" in preview["mensaje"] and "3 tramos" in preview["mensaje"]
+    hecho = santa_isabel["b1"].atender(CONV, "sí")
+    assert hecho["estado"] == "EJECUTADA", hecho

@@ -130,12 +130,21 @@ _CAMPOS_DOC = {
     "TRACTO": "patente_tracto",
     "PATENTE": "patente_tracto", "PATENTE DEL TRACTO": "patente_tracto", "RAMPLA": "patente_rampla",
     "PATENTE DE LA RAMPLA": "patente_rampla", "CODIGO CLIENTE": "codigo_cliente",
+    # P-028: el equipo de arrastre se nombra de varias formas en operación;
+    # todas identifican inequívocamente la rampla (nunca el tracto).
+    "CARRO": "patente_rampla", "PATENTE DEL CARRO": "patente_rampla",
+    "SEMIRREMOLQUE": "patente_rampla", "SEMI REMOLQUE": "patente_rampla",
+    "PATENTE DEL SEMIRREMOLQUE": "patente_rampla", "PATENTE DEL SEMI REMOLQUE": "patente_rampla",
     "CODIGO DE CLIENTE": "codigo_cliente", "COD DESTINATARIO": "cod_destinatario",
 }
 _DOCUMENTO = re.compile(
     r"^(?:CORRIGE|CORREGIR|CAMBIA|CAMBIAR)\s+(?:EL|LA)\s+(?P<campo>"
     + "|".join(sorted(_CAMPOS_DOC, key=len, reverse=True))
     + r")\s+DE\s+LA\s+GUIA\s+(?:N[°O]?\s*)?(?P<guia>\d{3,12})\s+(?:A|POR|AL VALOR)\s+(?P<valor>.+)$")
+# P-028: «carro» y «semirremolque» son sinónimos de rampla en la forma
+# imperativa («corrige el carro de la guía N a X»). La forma declarativa
+# «la patente de la rampla de la guía N es X» NO se interpreta: es ambigua
+# con el error documental AZA (patente impresa vs. equipo operacional).
 # Lecturas de CATÁLOGO acotadas: las preguntas sobre la operación ("qué
 # choferes trabajaron", "estadías pendientes", "qué obras tuvieron más
 # viajes") pertenecen a Consultas/Incidencias, nunca a B1 operador.
@@ -387,7 +396,8 @@ _REVISION_CAMPOS = {
                 "el peso", "el peso correcto es 12.450 kg"),
     "patente_tracto": (r"PATENTE(?:\s+DEL\s+TRACTO)?|TRACTO", "Corrige el tracto de la guía {guia} a {valor}",
                        _PATENTE_SUELTA, "la patente del tracto", "la patente correcta es AB1234"),
-    "patente_rampla": (r"PATENTE(?:\s+DE\s+LA\s+RAMPLA)?|RAMPLA", "Corrige la rampla de la guía {guia} a {valor}",
+    "patente_rampla": (r"PATENTE(?:\s+DE(?:\s+LA|L)\s+(?:RAMPLA|CARRO|SEMI\s?RREMOLQUE))?|RAMPLA|CARRO|SEMI\s?RREMOLQUE",
+                       "Corrige la rampla de la guía {guia} a {valor}",
                        _PATENTE_SUELTA, "la patente de la rampla", "la patente correcta es JC4173"),
     "cliente": (r"CLIENTE", "Corrige el cliente de la guía {guia} a {valor}", None,
                 "el cliente", "el cliente es CONSTRUCTORA EJEMPLO SPA"),
@@ -405,12 +415,44 @@ _REVISION_CAMPOS["destino_entrega"] = _REVISION_CAMPOS["despachar_a_crudo"]
 _REVISION_CAMPOS["planta_origen"] = (
     r"PLANTA(?:\s+DE\s+ORIGEN)?|ORIGEN", "La planta de origen de la guía {guia} es {valor}", None,
     "la planta de origen", "la planta es AZA COLINA")
+# P-028: una tarjeta revisa un DOCUMENTO; toda corrección que B1 ya sabe
+# hacer sobre ese documento se admite desde la tarjeta, nombre el dato que
+# nombre (no sólo el campo que originó la tarjeta).
+_REVISION_CAMPOS["numero_transporte"] = (
+    # P-028 (493929): el número suelto se admite con o sin ceros iniciales
+    # y con separadores; su validez la decide atlas_core.numero_transporte.
+    r"(?:NUMERO\s+DE\s+)?TRANSPORTE", "El transporte de la guía {guia} es {valor}",
+    re.compile(r"^\d[\d .\-]{4,}\d$"),
+    "el número de transporte", "el transporte es 377119 (o 0000377119)")
+_REVISION_CAMPOS["descripcion_material"] = (
+    r"MATERIAL", "El material de la guía {guia} es {valor}", None,
+    "el material", "el material es B HORMIGON 12MM 12M A630-420H")
+# Dato nombrado al inicio de lo escrito -> campo (orden: lo más específico primero).
+_REVISION_DATO_NOMBRADO = (
+    (re.compile(r"^(?:LA\s+)?(?:PLANTA(?:\s+DE\s+ORIGEN)?|ORIGEN)\b"), "planta_origen"),
+    (re.compile(r"^(?:EL\s+)?(?:NUMERO\s+DE\s+)?TRANSPORTE\b"), "numero_transporte"),
+    (re.compile(r"^(?:EL\s+)?MATERIAL\b"), "descripcion_material"),
+    (re.compile(r"^(?:LA\s+)?FECHA\b"), "fecha"),
+    (re.compile(r"^(?:EL\s+)?PESO\b"), "peso_kg"),
+    (re.compile(r"^(?:LA\s+|EL\s+)?(?:PATENTE\s+DEL?\s+)?TRACTO\b"), "patente_tracto"),
+    (re.compile(r"^(?:LA\s+|EL\s+)?(?:PATENTE\s+DE(?:L|\s+LA)\s+)?(?:RAMPLA|CARRO|SEMI\s?RREMOLQUE)\b"), "patente_rampla"),
+    (re.compile(r"^(?:EL\s+)?CLIENTE\b"), "cliente"),
+    (re.compile(r"^(?:EL\s+)?(?:RUT\s+DEL\s+)?(?:CHOFER|CONDUCTOR(?:A)?)\b"), "chofer"),
+)
 _REVISION_CAMPOS_CHOFER = {"chofer", "rut_chofer"}
 _REVISION_NO_SOPORTADO: dict[str, str] = {}
 _REVISION_TIPOS_DESTINO = {"DESTINO_NO_RESUELTO"}
 # Únicas acciones de B1 que una tarjeta puede usar (correcciones ya existentes).
+# P-028: acciones de B1 sobre UN documento (identificado por su guía) que una
+# tarjeta de ese documento admite tal cual (misma vista previa y confirmación).
+_REVISION_ACCIONES_DOCUMENTO = {"DOCUMENTO_UBICAR_DESTINO", 
+    "DOCUMENTO_CORREGIR_PLANTA_ORIGEN", "DOCUMENTO_CORREGIR_IDENTIDAD_CHOFER", "DOCUMENTO_RECUPERAR_MATERIAL",
+    "DOCUMENTO_RECALCULAR_RUTA", "DOCUMENTO_NORMALIZAR_COMUNA_DESTINO", "DOCUMENTO_UBICAR_DESTINO",
+    "DOCUMENTO_CONFIRMAR_ERROR_DOCUMENTAL_AZA",
+}
 _REVISION_ACCIONES = {"DOCUMENTO_CORREGIR_CAMPO", "DOCUMENTO_ASIGNAR_OBRA", "DECISION_APLICAR",
-                      "DOCUMENTO_CORREGIR_CHOFER_OPERACIONAL", "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL"}
+                      "DOCUMENTO_CORREGIR_CHOFER_OPERACIONAL", "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL",
+                      *_REVISION_ACCIONES_DOCUMENTO}
 
 
 _ENLACE_CORRECCION = r"(?:\s+(?:ES|A|POR|DEBE\s+SER)\s+|\s*:\s*|\s+)"
@@ -512,7 +554,11 @@ _FALTA_POR_MOTIVO = {
     "DESTINO_CONTRADICE_CATALOGO_CONFIRMADO": "la dirección difiere de la ya confirmada para la obra; falta indicar cuál es la correcta.",
     "CORRECCION_MANUAL_LOGISTICA": "falta la dirección correcta del destino.",
     "PESO_NO_DISPONIBLE": "no se leyó el peso; falta el peso en kilos.",
+    "TRANSPORTE_INCOMPLETO": "el transporte guardado está incompleto o no es válido; falta el número de transporte del original (por ejemplo 377119).",
     "FECHA_ALEJADA_RECEPCION": "la fecha leída está muy alejada de la recepción; falta confirmar o corregir la fecha de emisión.",
+    "FECHA_NO_LEIDA": "no se pudo leer la fecha de emisión; falta la fecha (día-mes-año) de la guía original.",
+    "DOCUMENTO_NO_PROCESADO": "Atlas no pudo leer este documento; falta el folio de la guía original (o sus datos si ya lo tiene).",
+    "GUIA_AUSENTE": "no se leyó el folio; falta el número de guía del original.",
     "CLIENTE_AUSENTE": "la guía no trae cliente legible; falta la razón social.",
     "OBRA_SIN_RELACION_CONFIRMADA_UNICA": "la obra se conoce, pero falta confirmar este destino.",
 }
@@ -623,12 +669,15 @@ def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str |
     folio = re.match(r"^(?:EL\s+)?(?:FOLIO|NUMERO\s+DE\s+GUIA)(?:\s+CORRECTO)?\s+(?:ES|:|CORRESPONDE\s+A)\s*(\d{6})$", plano)
     if folio:
         return "@folio_revision:" + folio.group(1)
+    nombrado = next((campo for patron, campo in _REVISION_DATO_NOMBRADO if patron.match(plano)), None)
     if re.match(r"^(?:LA\s+)?OBRA\b", plano):
         regla = _REVISION_CAMPOS["obra_destino"]
     elif re.match(r"^(?:EL\s+|LA\s+)?(?:DESTINO|DIRECCION)\b", plano):
         regla = _REVISION_CAMPOS["despachar_a_crudo"]
     elif not guia.isdigit():
         return None
+    elif nombrado is not None:
+        regla = _REVISION_CAMPOS[nombrado]
     else:
         regla = _REVISION_CAMPOS.get(str(decision.get("campo") or ""))
     if regla is None or not plano:
@@ -713,21 +762,27 @@ def ajustar_a_revision(intencion: Intencion, decision: Mapping[str, object], ins
     if intencion.accion == "DOCUMENTO_CORREGIR_NUMERO_GUIA":
         guia_orden, admitida = guia, True
     elif intencion.accion == "DOCUMENTO_CORREGIR_CAMPO":
-        guia_orden, admitida = str(p.get("numero_guia") or ""), p.get("campo") == campo and campo in _REVISION_CAMPOS
+        # P-028: cualquier campo documental que B1 corrige, no sólo el de la tarjeta.
+        guia_orden, admitida = str(p.get("numero_guia") or ""), p.get("campo") in _REVISION_CAMPOS
+    elif intencion.accion in _REVISION_ACCIONES_DOCUMENTO:
+        guia_orden, admitida = str(p.get("numero_guia") or ""), True
     elif intencion.accion == "DOCUMENTO_ASIGNAR_OBRA":
-        guia_orden, admitida = str(p.get("numero_guia") or ""), campo in {"obra_destino", "despachar_a_crudo", "destino_entrega"}
+        guia_orden, admitida = str(p.get("numero_guia") or ""), True  # P-028: mismo documento
     elif intencion.accion == "DOCUMENTO_CORREGIR_DESTINO_OPERACIONAL":
         guia_orden, admitida = str(p.get("numero_guia") or ""), True
     elif intencion.accion == "DOCUMENTO_CORREGIR_CHOFER_OPERACIONAL":
-        guia_orden, admitida = str(p.get("numero_guia") or ""), campo in _REVISION_CAMPOS_CHOFER
+        guia_orden, admitida = str(p.get("numero_guia") or ""), True  # P-028: mismo documento
     elif intencion.accion == "DECISION_APLICAR" and p.get("accion_decision") == "REGISTRAR_DIRECCION":
         guia_orden = str(intencion.menciones.get("guia_destino") or "")
         admitida = decision.get("tipo") in _REVISION_TIPOS_DESTINO and "REGISTRAR_DIRECCION" in (
             decision.get("acciones_permitidas") or [])
     elif intencion.accion == "DECISION_APLICAR" and p.get("accion_decision") == "SELECCIONAR_OTRA_PLANTA":
         guia_orden = str(intencion.menciones.get("guia_origen") or "")
-        admitida = decision.get("tipo") == "ORIGEN_NO_CONFIRMADO" and "SELECCIONAR_OTRA_PLANTA" in (
-            decision.get("acciones_permitidas") or [])
+        propia_origen = decision.get("tipo") == "ORIGEN_NO_CONFIRMADO"
+        # P-028: desde otra tarjeta del MISMO documento (p. ej. la de ruta de
+        # un destino confirmado cuyo bloqueo es el origen) la planta se corrige
+        # con la acción focal de origen, sin aplicar esa otra tarjeta.
+        admitida = (not propia_origen) or "SELECCIONAR_OTRA_PLANTA" in (decision.get("acciones_permitidas") or [])
     else:
         return aclaracion_revision(decision)
     if not guia.isdigit() and guia_orden == "999999999999":
@@ -737,10 +792,13 @@ def ajustar_a_revision(intencion: Intencion, decision: Mapping[str, object], ins
         return f"Esta tarjeta es de la guía {guia}; la instrucción menciona la guía {guia_orden}. No se corrigió nada."
     if not admitida:
         return aclaracion_revision(decision)
-    if intencion.accion == "DECISION_APLICAR":
+    if intencion.accion == "DECISION_APLICAR" and (
+            p.get("accion_decision") != "SELECCIONAR_OTRA_PLANTA" or decision.get("tipo") == "ORIGEN_NO_CONFIRMADO"):
         # La tarjeta identifica la revisión exacta: sin adivinar entre varias.
         p["decision_id"] = str(decision["decision_id"])
         intencion.menciones.pop("guia_destino", None)
+    elif intencion.accion == "DECISION_APLICAR":
+        pass  # planta desde otra tarjeta del documento: la resuelve `_planta_origen`
     else:
         if archivo and (archivos_dataset is None or archivo in archivos_dataset):
             p["archivo"] = archivo
@@ -807,7 +865,8 @@ _CLIENTE_GUIA = [
 # NÚMERO DE TRANSPORTE y PLANTA DE ORIGEN de una guía, con las mismas formas
 # naturales que el cliente («el X de la guía N es V», «en la guía N, el X es
 # V», «corrige el X de la guía N a V»). El transporte usa la ruta oficial
-# DOCUMENTO_CORREGIR_CAMPO (10 dígitos exactos, ceros iniciales incluidos);
+# DOCUMENTO_CORREGIR_CAMPO (forma canónica de 10 dígitos: con o sin ceros
+# iniciales es el mismo transporte, ver atlas_core.numero_transporte);
 # la planta, la revisión de origen pendiente (DECISION_APLICAR).
 _TRANSPORTE_DOC = r"(?:EL\s+)?(?:NUMERO\s+DE\s+)?TRANSPORTE(?:\s+(?:CORRECTO|REAL|VERDADERO))?"
 _PLANTA_DOC = (r"(?:(?:LA|EL)\s+)?(?:PLANTA(?:\s+DE\s+ORIGEN)?|ORIGEN)"
@@ -1318,8 +1377,8 @@ def interpretar_determinista(texto: str) -> Intencion | None:
         for patron in _TRANSPORTE_GUIA:
             m = patron.match(plano)
             if m:
-                # El número tal como se escribió: nunca se rellenan ni quitan
-                # ceros (se valida después, con su explicación).
+                # El número tal como se escribió; se lleva a su forma canónica
+                # (ceros iniciales) al validarlo, con su explicación si no vale.
                 return Intencion("DOCUMENTO_CORREGIR_CAMPO", {
                     "numero_guia": m.group("guia"), "campo": "numero_transporte",
                     "valor": re.sub(r"[\s.\-]", "", original[m.start("v"):m.end("v")]).strip(" ,:"),
@@ -1905,6 +1964,17 @@ def _describir_preview(preview: Mapping[str, object]) -> str:
     elif accion == "DOCUMENTO_CORREGIR_NUMERO_GUIA":
         texto = (f"Corregir el folio del documento {entidad.get('id')} (transporte {entidad.get('numero_transporte')}): "
                  f"{_folio_legible((actual or {}).get('numero_guia'))} -> {propuesto.get('numero_guia')!r}.")
+    elif accion == "DOCUMENTO_UBICAR_DESTINO":
+        texto = (f"Ubicar el destino confirmado {propuesto.get('direccion')} ({propuesto.get('comuna')}) de la guía "
+                 f"{entidad.get('numero_guia')} en el punto {float(propuesto.get('latitud')):.6f}, "
+                 f"{float(propuesto.get('longitud')):.6f} (ver en Google Maps: {propuesto.get('enlace')}).")
+        return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
+    elif accion == "DOCUMENTO_IDENTIFICAR_SIN_LECTURA":
+        modo = propuesto.get("modo")
+        texto = (f"Marcar como SUPERADO el documento {entidad.get('id')}, que no se pudo leer."
+                 if modo == "SUPERAR" else
+                 f"Identificar el documento {entidad.get('id')}, que no se pudo leer, como la guía "
+                 f"{propuesto.get('numero_guia')}.")
     elif accion == "DOCUMENTO_ASIGNAR_OBRA":
         texto = (f"Asignar la obra del documento {entidad.get('id')}, guía {entidad.get('numero_guia')} (transporte "
                  f"{entidad.get('numero_transporte')}): actual {(actual or {}).get('obra_destino')!r} -> "
@@ -3040,7 +3110,12 @@ class OperadorB1:
         if pedido is None:
             return None
         transporte, folio = pedido
-        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == transporte]
+        from atlas_core import numero_transporte as transporte_aza
+        # P-028: lo escrito, con o sin ceros iniciales, se lleva a su forma
+        # canónica y se compara EXACTO con el dato guardado (una lectura OCR
+        # incompleta nunca se toma como ese viaje).
+        buscado = transporte_aza.canonico(transporte) or str(transporte).strip()
+        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == buscado]
         if any(str(f.get("numero_guia") or "").strip() == folio for f in filas):
             self._fijar_pendiente(estado, conversacion_id, None)
             return {"estado": "SIN_CAMBIOS", "mensaje": (
@@ -3105,7 +3180,12 @@ class OperadorB1:
         direccion_sola = _obra_suelta(resto, _DIRECCION_SUELTA)
         if partes is None and material is None and not obra_sola and not direccion_sola:
             return None
-        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == transporte]
+        from atlas_core import numero_transporte as transporte_aza
+        # P-028: lo escrito, con o sin ceros iniciales, se lleva a su forma
+        # canónica y se compara EXACTO con el dato guardado (una lectura OCR
+        # incompleta nunca se toma como ese viaje).
+        buscado = transporte_aza.canonico(transporte) or str(transporte).strip()
+        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == buscado]
         propias = [f for f in filas if str(f.get("numero_guia") or "").strip() == guia]
         if not propias and (partes is not None or obra_sola or direccion_sola):
             propias = [f for f in filas if not str(f.get("numero_guia") or "").strip().isdigit()]
@@ -3152,9 +3232,98 @@ class OperadorB1:
             from atlas_core.destinos_duplicados_b1 import responder_consulta
             alternativas = responder_consulta(self.capa._ctx, respuesta["mensaje"])
             if archivo:
-                alternativas["mensaje"] += " Si verificas una ubicación, indica tu elección en el chat general de B1."
+                alternativas["mensaje"] += (" Cuando verifiques cuál es la correcta, escribe aquí «es la 1» o «es la 2»"
+                                            " (o pega el enlace de Google Maps del punto correcto si no es ninguna).")
             return alternativas
         return respuesta
+
+    def _revision_ruta_ubicacion(self, estado: dict, conversacion_id: str, decision: Mapping[str, object],
+                                 texto: str, archivo: str, fila: Mapping[str, object]) -> dict | None:
+        """P-028: tarjeta de ruta de un destino YA confirmado. Desde la propia
+        tarjeta la persona puede (a) pegar el enlace de Google Maps o la
+        coordenada del punto que verificó, o (b) elegir una de las
+        ubicaciones registradas («es la 2») cuando hay varias. None si el
+        texto no es ninguna de las dos (sigue la interpretación general)."""
+        import json
+        from atlas_core import destinos_duplicados_b1 as duplicados
+        from atlas_core import ubicacion_destino_humano as udh
+        from atlas_core.destino_operacional import destino_vigente
+        guia = _guia_revision(decision)
+        referencia = f"B1, tarjeta {decision.get('decision_id')}: {' '.join(str(texto).split())}"[:500]
+        punto = udh.coordenada_escrita(texto)
+        if punto is not None:
+            intencion = Intencion("DOCUMENTO_UBICAR_DESTINO", {
+                "numero_guia": guia, "archivo": archivo, "latitud": punto[0], "longitud": punto[1],
+                "referencia": referencia})
+            return self._instruccion(estado, conversacion_id, texto, intencion_revision=intencion)
+        if punto is None and re.search(r"(?:maps\.app\.goo\.gl|goo\.gl/maps)/", str(texto), re.I):
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "mensaje": (
+                "Ese enlace corto de Google Maps no trae el punto escrito. Ábrelo, copia la dirección completa de la "
+                "barra del navegador (la que contiene «@-33…») o mantén presionado el punto y copia sus coordenadas. "
+                "No se corrigió nada.")}
+        if udh.coordenada_imprecisa(texto):
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "mensaje": (
+                "Esa coordenada tiene muy pocos decimales para ubicar una entrega. Pega el enlace de Google Maps del "
+                "punto (Compartir → Copiar enlace) o una coordenada con al menos 4 decimales, por ejemplo "
+                "«-33.4569, -70.6483». No se corrigió nada.")}
+        eleccion = duplicados.interpretar_eleccion(texto)
+        if eleccion is None:
+            m = re.fullmatch(r"\s*(?:(?:LA\s+)?UBICACION\s+(?:CORRECTA\s+)?(?:ES\s+)?(?:LA\s+)?(?:NUMERO\s+)?"
+                             r"|(?:ES|ELIJO|USA)\s+LA\s+(?:UBICACION\s+)?(?:NUMERO\s+)?)(\d{1,2})\s*\.?\s*",
+                             _limpio(texto)[1])
+            if m is None:
+                return None
+            try:
+                ledger = json.loads(self.capa._ctx.archivos["ledger_decisiones"].read_text(encoding="utf-8-sig"))
+            except (OSError, ValueError):
+                ledger = {"aplicaciones": []}
+            vigente = destino_vigente(fila, ledger if isinstance(ledger, dict) else {"aplicaciones": []})
+            if not vigente:
+                self._fijar_pendiente(estado, conversacion_id, None)
+                return {"estado": "ACLARACION_REQUERIDA", "mensaje": (
+                    f"La guía {guia} no tiene un destino confirmado del cual elegir ubicación. No se corrigió nada.")}
+            eleccion = (vigente["direccion"], int(m.group(1)))
+        self._olvidar_investigacion(estado, conversacion_id)
+        self._fijar_pendiente(estado, conversacion_id, None)
+        return duplicados.proponer(self, estado, conversacion_id, *eleccion, texto, actor=ACTOR_B1, origen=ORIGEN_B1)
+
+    def _revision_sin_lectura(self, estado: dict, conversacion_id: str, decision: Mapping[str, object],
+                              texto: str) -> dict:
+        """P-026: tarjeta de un documento sin lectura o sin folio. La persona
+        escribe el folio que lee en el original («es la guía 493836», «el
+        folio es 493836»). Nunca lee con OCR ni elige entre documentos."""
+        from atlas_core import documentos_sin_lectura as dsl
+        archivo = str((decision.get("documento") or {}).get("archivo") or "").strip()
+        filas = [f for f in self.capa._ctx.filas() if str(f.get("archivo") or "").strip() == archivo]
+        if not archivo or len(filas) != 1:
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "mensaje": "La tarjeta no identifica un documento único y vigente. No se corrigió nada."}
+        fila = filas[0]
+        folio_actual = str(fila.get("numero_guia") or "").strip()
+        if folio_actual.isdigit():
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "mensaje": (
+                f"El documento ya es la guía {folio_actual}, pero no se pudo leer: completa sus datos (transporte, "
+                f"fecha, chofer, patentes, peso…) con la ficha de la guía {folio_actual} en B1. No se corrigió nada.")}
+        plano = _limpio(texto)[1]
+        m = (re.search(r"\b(?:GUIA|FOLIO|NUMERO\s+DE\s+(?:LA\s+)?GUIA)\b\D{0,25}?\b([1-9][0-9]{5})\b", plano)
+             or re.fullmatch(r"\s*(?:N[°O]?\s*)?([1-9][0-9]{5})\s*\.?\s*", plano))
+        if m is None:
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "candidatos": [], "mensaje": (
+                f"Abre el original de {archivo} y escribe su folio, por ejemplo «es la guía 493836». "
+                "No se corrigió nada.")}
+        folio = m.group(1)
+        referencia = f"B1, tarjeta {decision.get('decision_id')}: {' '.join(str(texto).split())}"[:500]
+        if str(fila.get("estado_procesamiento") or "").strip() == dsl.ESTADO_ERROR:
+            intencion = Intencion(dsl.ACCION, {"archivo": archivo, "numero_guia": folio, "referencia": referencia})
+        else:
+            intencion = Intencion("DOCUMENTO_CORREGIR_NUMERO_GUIA", {
+                "numero_guia": folio_actual or "No encontrado", "numero_guia_corregido": folio,
+                "archivo": archivo, "referencia": referencia})
+        return self._instruccion(estado, conversacion_id, texto, intencion_revision=intencion)
 
     def _instruccion_revision(self, estado: dict, conversacion_id: str, decision_id: str, texto: str) -> dict:
         partes = separar_obra_y_direccion(texto)
@@ -3166,6 +3335,8 @@ class OperadorB1:
             self._fijar_pendiente(estado, conversacion_id, None)
             return {"estado": "RECHAZADA", "codigo": "REVISION_NO_PENDIENTE",
                     "mensaje": "Esta revisión ya no está pendiente; actualiza Revisión de Atlas. No se corrigió nada."}
+        if decision.get("tipo") == "DOCUMENTO_SIN_LECTURA":
+            return self._revision_sin_lectura(estado, conversacion_id, decision, texto)
         otra = re.search(r"\bGUIA\s+(?:N[°O]?\s*)?(\d{3,12})", _limpio(texto)[1])
         if otra and otra.group(1) != _guia_revision(decision):
             self._fijar_pendiente(estado, conversacion_id, None)
@@ -3183,6 +3354,10 @@ class OperadorB1:
         es_ruta = (decision.get("contexto") or {}).get("revision_ruta_destino_confirmado")
         if orden and es_ruta and orden[1] in (None, _guia_revision(decision)):
             return self._proponer_ruta(estado, conversacion_id, _guia_revision(decision), texto, archivo, bool(orden[2]))
+        if es_ruta:
+            ubicada = self._revision_ruta_ubicacion(estado, conversacion_id, decision, texto, archivo, filas[0])
+            if ubicada is not None:
+                return ubicada
         canonica = instruccion_en_revision(decision, texto)
         if canonica is None:
             self._fijar_pendiente(estado, conversacion_id, None)
@@ -3300,11 +3475,16 @@ class OperadorB1:
         if "guia_origen" in intencion.menciones:
             return self._planta_origen(estado, conversacion_id, intencion, parametros, texto)
         if intencion.accion == "DOCUMENTO_CORREGIR_CAMPO" and parametros.get("campo") == "numero_transporte":
-            if not re.fullmatch(r"\d{10}", str(parametros.get("valor") or "")):
-                return {"estado": "ACLARACION_REQUERIDA", "accion": intencion.accion, "candidatos": [], "mensaje": (
-                    f"El número de transporte debe tener exactamente 10 dígitos, con sus ceros iniciales "
-                    f"(por ejemplo 0000371852); recibí «{parametros.get('valor')}». No completo ni quito ceros. "
-                    "No se corrigió nada.")}
+            # P-028 (493929): «377119» y «0000377119» son el mismo transporte.
+            # Sólo se completan ceros a la IZQUIERDA; un número incompleto o
+            # demasiado largo se explica y no se corrige nada.
+            from atlas_core import numero_transporte as transporte_aza
+            escrito = str(parametros.get("valor") or "")
+            canonico = transporte_aza.canonico(escrito)
+            if not canonico:
+                return {"estado": "ACLARACION_REQUERIDA", "accion": intencion.accion, "candidatos": [],
+                        "mensaje": transporte_aza.explicar_invalido(escrito) + " No se corrigió nada."}
+            parametros["valor"] = canonico
         if intencion.accion == "DOCUMENTO_CORREGIR_CAMPO" and parametros.get("campo") == "cliente":
             from atlas_core.catalogo_clientes import CatalogoClientes
             mencion = str(parametros.get("valor") or "")

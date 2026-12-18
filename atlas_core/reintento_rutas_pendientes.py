@@ -53,7 +53,11 @@ from typing import Callable, Iterable, Mapping
 # primera coma y el catálogo se consulta con la dirección confirmada antes del
 # texto recortado; los intentos fallidos con la normalización anterior se
 # repiten una vez (la huella del entorno incluye esta versión).
-VERSION = 2
+# 3 (17/12/2026, P-028): la identidad de un destino confirmado tolera la comuna
+# impresa al final de la dirección del catálogo y la numeración OCR mixta
+# («INTERIOR NUEVA O1148 SAN BERNARDO» = «INTERIOR NUEVA 01148»): se repite una
+# vez cada intento fallido para que use el punto confirmado del catálogo.
+VERSION = 3
 CLAVE_INTENTOS = "reintento_ruta_destino_humano"
 METODO = "REINTENTO_AUTOMATICO_DESTINO_HUMANO"
 INTERVALO_PULL_SEGUNDOS = 30 * 60

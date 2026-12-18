@@ -115,11 +115,34 @@ _MOTIVO_DOCUMENTO_DEGRADADO = MotivoRevisionDocumento.DOCUMENTO_DEGRADADO.value
 # degradación reportada y cuya reparación queda fuera de este bloque
 # focal (ver informe). Extensible: agregar una entrada aquí nunca
 # requiere tocar la lógica de reparación misma.
+def _transporte_canonico_ocr(valor: str) -> bool:
+    from atlas_core.numero_transporte import es_canonico
+    return es_canonico(valor)
+
+
+def _transporte_integro_automatico(fila: Mapping[str, str], filas: list[Mapping[str, str]],
+                                   transporte: str) -> bool:
+    """P-028: regla única de integridad, forma AUTOMÁTICA. Unir sola una
+    guía a un viaje existente exige chofer Y fecha comprobados; transporte
+    sin otras guías: nada que contrastar."""
+    from atlas_core.integridad_viaje import verificar_pertenencia
+    archivo = str(fila.get("archivo", ""))
+    guia = str(fila.get("numero_guia", "")).strip()
+    viaje = [f for f in filas if str(f.get("numero_transporte", "")).strip() == transporte
+             and str(f.get("archivo", "")) != archivo]
+    if guia and any(str(f.get("numero_guia", "")).strip() == guia for f in viaje):
+        return False  # la misma guía ya está en ese viaje: sería un duplicado
+    return verificar_pertenencia(fila, viaje, numero_transporte=transporte).completa
+
+
 CAMPOS_REPARABLES: dict[str, tuple[tuple[str, ...], object]] = {
     "numero_guia": ((_MOTIVO_GUIA,), lambda v: bool(re.fullmatch(r"\d{5,9}", v))),
+    # P-028: una relectura OCR sólo aporta un transporte YA completo (10
+    # dígitos, forma canónica). Nunca se completa ni se normaliza una lectura:
+    # «000377119» podría ser otro transporte con un dígito perdido.
     "numero_transporte": (
         (_MOTIVO_TRANSPORTE, _MOTIVO_TRANSPORTE_SIN_ETIQUETA),
-        lambda v: bool(re.fullmatch(r"\d{6,}", v)),
+        lambda v: _transporte_canonico_ocr(v),
     ),
     "chofer": (
         (MotivoRevisionDocumento.CHOFER_AUSENTE.value, MotivoRevisionDocumento.CHOFER_SIN_CORROBORAR.value),
@@ -473,6 +496,7 @@ def _minutos(hora: str) -> int | None:
 def _reparar_campos_documento(
     fila: Mapping[str, str], extraido: Mapping[str, object], aplicaciones: list[Mapping[str, object]],
     *, documento_degradado: bool, evidencia_ocr: EvidenciaOCR | None = None,
+    filas_dataset: list[Mapping[str, str]] | None = None,
 ) -> list[CambioCampo]:
     """Compara `fila` (persistida) contra `extraido` (reextracción real vía
     `procesar_archivo`) y devuelve sólo los cambios seguros -- misma lógica
@@ -586,6 +610,14 @@ def _reparar_campos_documento(
         if not _valor_con_procedencia(campo, valor_nuevo, evidencia_ocr):
             continue  # caso real 482580: 12624 sin PESO KG. ni BRUTO - TARA que lo sostenga
         cambios.append(CambioCampo(archivo_id, str(fila.get("numero_guia", "")), campo, valor_actual, valor_nuevo))
+    # P-028: un transporte nuevo por relectura une la guía a ese viaje; con la
+    # misma regla de integridad que todo camino automático (chofer y fecha
+    # FINALES comprobados). Si no, el transporte no se toca: queda en Revisión.
+    transporte_nuevo = next((c.valor_nuevo for c in cambios if c.campo == "numero_transporte"), None)
+    if transporte_nuevo is not None and filas_dataset is not None:
+        final = {**fila, **{c.campo: c.valor_nuevo for c in cambios}}
+        if not _transporte_integro_automatico(final, list(filas_dataset), transporte_nuevo):
+            cambios = [c for c in cambios if c.campo != "numero_transporte"]
     return cambios
 
 
@@ -913,6 +945,10 @@ def reprocesar_lote_reparador(
                     and CAMPOS_REPARABLES["numero_guia"][1](guia_nueva)
                     and CAMPOS_REPARABLES["numero_transporte"][1](transporte_nuevo)
                     and identidad not in identidades_existentes
+                    and _transporte_integro_automatico(
+                        {**{c: str(extraido.get(c, "")) for c in COLUMNAS}, "archivo": archivo_id},
+                        filas + filas_nuevas, transporte_nuevo,
+                    )
                 ):
                     nueva_fila = {columna: str(extraido.get(columna, "")) for columna in COLUMNAS}
                     nueva_fila["archivo"] = archivo_id
@@ -946,7 +982,7 @@ def reprocesar_lote_reparador(
             documento_degradado = _MOTIVO_DOCUMENTO_DEGRADADO in motivos_actuales or relectura_ocr_principal
             cambios = _reparar_campos_documento(
                 fila, extraido, aplicaciones, documento_degradado=documento_degradado,
-                evidencia_ocr=evidencia_ocr,
+                evidencia_ocr=evidencia_ocr, filas_dataset=filas,
             )
             guia_antes = str(fila.get("numero_guia", ""))
             _aplicar_cambios_a_fila(
@@ -1099,11 +1135,16 @@ _MOTIVOS_POR_CAMPO_FOCAL_CONOCIDO: dict[str, tuple[str, ...]] = {
         MotivoRevisionDocumento.PATENTE_SIN_HOMOLOGAR.value,
         MotivoRevisionDocumento.PATENTE_AMBIGUA.value,
     ),
-    "numero_transporte": (_MOTIVO_TRANSPORTE, _MOTIVO_TRANSPORTE_SIN_ETIQUETA),
+    # P-026: un documento identificado por una persona (DOCUMENTO_NO_PROCESADO)
+    # se completa al darle su transporte: desde ahí es un viaje con sus
+    # propias tarjetas de campo.
+    "numero_transporte": (_MOTIVO_TRANSPORTE, _MOTIVO_TRANSPORTE_SIN_ETIQUETA, "DOCUMENTO_NO_PROCESADO"),
     # Sólo se retiran motivos que describen exactamente el campo corregido.
     # En particular, DOCUMENTO_DEGRADADO y cualquier otro motivo crítico
     # independiente se conservan y mantienen el documento en revisión.
-    "fecha": (MotivoRevisionDocumento.FECHA_SIN_CORROBORAR.value,),
+    # P-026: la fecha de emisión ilegible también describe sólo la fecha.
+    "fecha": (MotivoRevisionDocumento.FECHA_SIN_CORROBORAR.value,
+              MotivoRevisionDocumento.FECHA_EMISION_ILEGIBLE.value),
     # Ambos describen el peso anterior (atípico / autocorregido por OCR). Un
     # peso nuevo atípico vuelve a marcarse abajo, igual que CORREGIR_PESO.
     "peso_kg": (MotivoRevisionDocumento.PESO_OPERACIONALMENTE_ATIPICO.value,
@@ -1586,7 +1627,7 @@ def revalidar_documentos_por_transporte(
             documento_degradado = _MOTIVO_DOCUMENTO_DEGRADADO in motivos_actuales or relectura_ocr_principal
             cambios = _reparar_campos_documento(
                 fila, extraido, aplicaciones, documento_degradado=documento_degradado,
-                evidencia_ocr=evidencia_ocr,
+                evidencia_ocr=evidencia_ocr, filas_dataset=filas,
             )
             guia_antes = str(fila.get("numero_guia", ""))
             _aplicar_cambios_a_fila(

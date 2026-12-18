@@ -90,7 +90,10 @@ def test_rutas_absolutas_no_pueden_tocar_configuracion_heredada():
                    lambda: os.open(politica, os.O_WRONLY | os.O_TRUNC)]:
         with pytest.raises(PermissionError, match='configuracion real de Atlas protegida'):
             accion()
-    assert 'conservar' in politica.read_text(encoding='utf8')
+    # P-023: tampoco se puede LEER el perfil real (guarda sesión de identidad y
+    # escritor); que el contenido no cambió lo comprueba el test exterior.
+    with pytest.raises(PermissionError, match=r'P-023 \[ARCHIVO\]'):
+        politica.read_text(encoding='utf8')
 ''', encoding='utf8')
     env = os.environ.copy()
     env.update(LOCALAPPDATA=str(local), APPDATA=str(perfil / 'AppData' / 'Roaming'),

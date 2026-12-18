@@ -1849,13 +1849,14 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     (eventos y agrupaciones viven fuera del dataset) y las filas de los dos
     viajes involucrados, que el preview muestra."""
     from atlas_core.agrupacion_viajes import agrupaciones_activas
+    from atlas_core.numero_transporte import clave as clave_aza
     anterior = _transporte(fila)
     # Misma protección para ambos extremos: sacar la guía de un viaje con
     # eventos/agrupación o meterla en uno los alteraría en silencio.
     for transporte in (t for t in (anterior, nuevo) if t):
         eventos = [e for e in _leer_json(ctx.actual / "eventos_operacionales.json", {}).get("eventos") or []
                    if isinstance(e, dict) and e.get("estado", "ACTIVO") == "ACTIVO"
-                   and str(e.get("numero_transporte", "")).strip() == transporte]
+                   and clave_aza(e.get("numero_transporte", "")) == clave_aza(transporte)]
         if eventos:
             raise ErrorAccionOperacional(
                 "PRECONDICION_FALLIDA",
@@ -1863,7 +1864,7 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
                 "resuélvalos primero",
             )
         agrupaciones = [a for a in agrupaciones_activas(ctx.actual)
-                        if transporte in {str(t).strip() for t in a.get("transportes") or []}]
+                        if clave_aza(transporte) in {clave_aza(t) for t in a.get("transportes") or []}]
         if agrupaciones:
             raise ErrorAccionOperacional(
                 "PRECONDICION_FALLIDA",
@@ -1873,8 +1874,22 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     filas = ctx.filas()
     archivo = str(fila.get("archivo", ""))
     origen = [f for f in filas if anterior and _transporte(f) == anterior and str(f.get("archivo", "")) != archivo]
+    # P-028: `nuevo` llega en forma canónica; el viaje destino se busca EXACTO
+    # (una lectura OCR incompleta nunca se toma como ese viaje).
     destino = [f for f in filas if _transporte(f) == nuevo and str(f.get("archivo", "")) != archivo]
-    return {"origen": origen, "destino": destino}
+    # P-028: regla única de integridad al unir la guía a un viaje existente.
+    # Contradicción de chofer o fecha: bloquea siempre. Datos faltantes: la
+    # vista previa lo advierte y sólo la confirmación explícita de la persona
+    # (este canal nunca aplica sin ella) une la guía.
+    from atlas_core.integridad_viaje import verificar_pertenencia
+    verificacion = verificar_pertenencia(fila, destino, numero_transporte=nuevo)
+    if not verificacion.admitida:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", verificacion.mensaje)
+    avisos = []
+    if verificacion.faltantes:
+        avisos = [f"ADVERTENCIA: {verificacion.mensaje}", *verificacion.avisos,
+                  f"Original de la guía: {archivo}. Confirme sólo si lo revisó y la guía pertenece a ese viaje."]
+    return {"origen": origen, "destino": destino, "avisos": avisos, "faltantes": list(verificacion.faltantes)}
 
 
 # Caso real 484396 (0000369573, SALOMÓN PIZARRO): desde una tarjeta de rampla,
@@ -1979,6 +1994,15 @@ def _plan_documento_campo(ctx: _Contexto, p: dict) -> Plan:
     if archivo in archivos_en_investigacion(ctx.raiz):
         raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el documento está en investigación (cuarentena)")
     campo, valor = str(p["campo"]).lower(), str(p["valor"])
+    if campo == "numero_transporte":
+        # P-028 (493929): todo canal (B1, ficha, Revisión, Envíos Mobile, lote)
+        # escribe la forma canónica. «377119» es 0000377119, y así el
+        # transporte coincide con su viaje y con sus duplicados.
+        from atlas_core import numero_transporte as transporte_aza
+        canonico = transporte_aza.canonico(valor)
+        if not canonico:
+            raise ErrorAccionOperacional("PARAMETRO_INVALIDO", transporte_aza.explicar_invalido(valor))
+        valor = p["valor"] = canonico
     # Antes de comparar con el valor actual: repetir una patente ya mal
     # ubicada debe explicar el tipo, no responder «sin cambios».
     _validar_tipo_patente_para_campo(ctx, campo, valor)
@@ -2295,6 +2319,7 @@ def _plan_documento_transporte(ctx: _Contexto, p: dict, fila: dict[str, str], *,
                                       "valor_documental": d.get("valor_documental")} for d in obsoletas],
         },
         consecuencias=[
+            *viajes.get("avisos", []),  # P-028: datos de la guía que no se pudieron comprobar
             f"La guía {guia} ({archivo}) pasa del transporte {anterior or '(vacío)'} al {nuevo}; "
             "ningún otro campo del documento cambia.",
             (f"El viaje {anterior} queda con {len(guias_origen)} guía(s)" if anterior else "Sin viaje de origen")
@@ -3172,6 +3197,210 @@ def _plan_documento_corregir_numero_guia(ctx: _Contexto, p: dict) -> Plan:
     )
 
 
+def _plan_documento_ubicar_destino(ctx: _Contexto, p: dict) -> Plan:
+    """P-028: punto verificado por una persona para el destino YA confirmado
+    de la guía (ver `atlas_core.ubicacion_destino_humano`)."""
+    from atlas_core import ubicacion_destino_humano as udh
+    from atlas_core.destino_operacional import destino_vigente
+    latitud, longitud = float(p["latitud"]), float(p["longitud"])
+    if not udh.en_chile(latitud, longitud):
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "el punto no está en Chile (revise el enlace o la coordenada)")
+    fila = _fila_documento(ctx, str(p["numero_guia"]), str(p.get("archivo", "")))
+    ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"aplicaciones": []})
+    vigente = destino_vigente(fila, ledger)
+    if not vigente:
+        raise ErrorAccionOperacional(
+            "PRECONDICION_FALLIDA", "la guía no tiene un destino confirmado; indica primero la dirección de entrega")
+    direccion, comuna = vigente["direccion"], vigente["comuna"]
+    registrados = udh.puntos_registrados(ctx.catalogos, direccion, comuna)
+    if len(registrados) > 1:
+        raise ErrorAccionOperacional(
+            "UBICACIONES_CONTRADICTORIAS",
+            f"{direccion} ({comuna}) ya tiene {len(registrados)} ubicaciones registradas; elige una de ellas "
+            "(«es la 1», «es la 2») en lugar de agregar otra")
+    reemplaza = None
+    if registrados:
+        previo = registrados[0]
+        distancia = udh.distancia_m(float(previo.latitud), float(previo.longitud), latitud, longitud)
+        if distancia <= udh.MISMO_PUNTO_M:
+            raise ErrorAccionOperacional(
+                "PRECONDICION_FALLIDA", f"{direccion} ({comuna}) ya está ubicado en ese punto; la ruta pendiente no se debe "
+                "a la ubicación (revisa la planta de origen)")
+        reemplaza = {"destino_id": previo.destino_id, "latitud": float(previo.latitud),
+                     "longitud": float(previo.longitud), "distancia_m": round(distancia)}
+    else:
+        resuelto = ctx.catalogo_destinos().buscar_reutilizable_global(direccion, comuna=comuna)
+        if getattr(resuelto.estado, "value", resuelto.estado) == "AMBIGUA":
+            raise ErrorAccionOperacional(
+                "ENTIDAD_AMBIGUA", f"el catálogo tiene varios destinos parecidos a {direccion} ({comuna}); "
+                "consolídalos antes de ubicarlo")
+    verificado = udh.territorio(ctx.raiz, comuna, latitud, longitud)
+    if verificado == udh.TERRITORIO_FUERA:
+        raise ErrorAccionOperacional(
+            "PRECONDICION_FALLIDA",
+            f"según la base territorial el punto no está en {comuna}; revisa el punto o corrige la comuna del destino")
+    pendientes, calculadas = udh.guias_mismo_destino(ctx.filas(), ledger, direccion=direccion, comuna=comuna)
+    if not any(d["archivo"] == str(fila.get("archivo") or "") for d in pendientes):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "la ruta de esta guía ya está calculada; no hay nada que ubicar")
+    guias = [d["guia"] for d in pendientes]
+    consecuencias = [
+        f"El destino confirmado {direccion} ({comuna}) se ubica en {latitud:.6f}, {longitud:.6f}; "
+        "la dirección y la comuna no cambian.",
+        f"Se calcula la ruta de {len(guias)} guía(s) con ese mismo destino: {', '.join(guias)}.",
+        ("El punto está en la comuna según la base territorial." if verificado == udh.TERRITORIO_DENTRO else
+         f"{comuna} está fuera de la cobertura de la base territorial: el punto queda registrado como verificado por usted."),
+        "El catálogo guarda el punto como coordenada confirmada: las guías futuras con este destino lo usarán sin preguntar.",
+    ]
+    if reemplaza:
+        consecuencias.insert(1, f"Reemplaza el punto que el catálogo tenía para este destino "
+                                f"({reemplaza['latitud']:.6f}, {reemplaza['longitud']:.6f}, a {reemplaza['distancia_m']} m); "
+                                "el punto anterior queda en el historial del catálogo.")
+    if calculadas:
+        consecuencias.append(f"No cambian {len(calculadas)} guía(s) con ruta ya calculada: "
+                             f"{', '.join(d['guia'] for d in calculadas[:20])}.")
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": str(fila.get("archivo") or ""), "numero_guia": str(fila.get("numero_guia") or ""),
+                 "numero_transporte": _transporte(fila), "campo": "UBICACION_DESTINO"},
+        valor_actual={"direccion": direccion, "comuna": comuna, "latitud": None, "longitud": None},
+        valor_propuesto={"direccion": direccion, "comuna": comuna, "latitud": latitud, "longitud": longitud,
+                         "territorio": verificado, "enlace": udh.enlace_google_maps(latitud, longitud)},
+        estado_base={"pendientes": [{k: d[k] for k in ("archivo", "guia")} for d in pendientes]},
+        sin_cambios=False, afectados=_afectados_por_guias(ctx, set(guias)), consecuencias=consecuencias,
+        revalidaciones=["RECONCILIAR_BANDEJA", "REGENERAR_REPORTE_VIAJES"],
+        archivos=("ledger_decisiones", "destinos_maestros", "bandeja"),
+        datos={"direccion": direccion, "comuna": comuna, "latitud": latitud, "longitud": longitud,
+               "territorio": verificado, "pendientes": [d["archivo"] for d in pendientes], "reemplaza": reemplaza},
+    )
+
+
+def _aplicar_documento_ubicar_destino(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core import ubicacion_destino_humano as udh
+    from atlas_core.catalogo_destinos import EstadoCalidadDestino
+    from atlas_core.destino_operacional import TIPO, ruta_hacia_ubicacion, ruta_valida
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"aplicaciones": []})
+    pendientes, _ = udh.guias_mismo_destino(ctx.filas(), ledger, direccion=d["direccion"], comuna=d["comuna"])
+    if sorted(x["archivo"] for x in pendientes) != sorted(d["pendientes"]):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "las guías de este destino cambiaron desde la vista previa")
+    ubicacion = udh.ubicacion_para(d["comuna"], d["latitud"], d["longitud"], d["territorio"])
+    # Rutas fuera del lock (proveedor externo); sólo se publican si son válidas.
+    rutas = {x["archivo"]: ruta_hacia_ubicacion(
+        str(x["fila"].get("planta_origen_id") or "").strip(), d["comuna"], ubicacion, carpeta_catalogos=ctx.catalogos,
+        proveedor_rutas=ctx.proveedor_rutas, pendiente_con_ubicacion=True) for x in pendientes}
+    referencia = f"ACCION_OPERACIONAL:{ctx.token}" + (f" {p['referencia']}" if p.get("referencia") else "")
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        for x in pendientes:
+            ledger.setdefault("aplicaciones", []).append({
+                "decision_id": f"ACCION_OPERACIONAL:{ctx.token}:{x['archivo']}", "tipo": TIPO,
+                "accion": "UBICAR_DESTINO_OPERACIONAL", "actor": actor, "confirmado_por": ctx.confirmado_por,
+                "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+                "documento": {"archivo": x["archivo"], "numero_guia": x["guia"], "numero_transporte": x["transporte"]},
+                "destino_operacional": {"direccion": d["direccion"], "comuna": d["comuna"]},
+                "destino_anterior": {"direccion": d["direccion"], "comuna": d["comuna"]},
+                "ubicacion_confirmada": {"latitud": d["latitud"], "longitud": d["longitud"], "territorio": d["territorio"],
+                                         "decision_destino_id": x["vigente"]["decision_id"]},
+                "referencia": str(p.get("referencia", "")), "ruta_operacional": rutas[x["archivo"]],
+                "conservar_estado_operacional": False,
+            })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    # Catálogo (su propio lock): la capa respalda destinos_maestros y ledger y
+    # los restaura juntos si algo falla.
+    catalogo = ctx.catalogo_destinos()
+    if d.get("reemplaza"):
+        destino = catalogo.obtener(d["reemplaza"]["destino_id"])
+    else:
+        destino = catalogo.crear_o_reutilizar_global(
+            nombre_destino=d["direccion"], direccion=d["direccion"], comuna=d["comuna"],
+            fuente=f"P028_UBICACION:{ctx.token}", estado_calidad=EstadoCalidadDestino.CONFIRMADO)
+    destino = catalogo.confirmar_coordenada_canonica(destino.destino_id, latitud=d["latitud"], longitud=d["longitud"],
+                                                     actor=f"{actor}/{ctx.confirmado_por}", referencia=referencia)
+    calculadas = sorted(x["guia"] for x in pendientes if ruta_valida(rutas[x["archivo"]], d["comuna"]))
+    return {"despues": {**plan.valor_propuesto, "destino_id": destino.destino_id, "guias_con_ruta": calculadas,
+                        "guias_sin_ruta": sorted(x["guia"] for x in pendientes if x["guia"] not in calculadas)},
+            "guias_revalidar": [], "omitir_convergencia_mobile": True, "regenerar_reporte": True}
+
+
+def _plan_documento_identificar_sin_lectura(ctx: _Contexto, p: dict) -> Plan:
+    """P-026 (493836): folio leído por una persona en el original de un
+    documento que Atlas no pudo leer (fila ERROR). Sin OCR. Si el folio ya
+    está vigente en otro documento, la fila ERROR queda SUPERADA (no se
+    borra); si está libre, la fila toma el folio y sigue en revisión."""
+    from atlas_core import documentos_sin_lectura as dsl
+    from atlas_core.evidencia_documental import resolver_ruta_evidencia
+
+    archivo = str(p["archivo"]).strip()
+    try:
+        plan = dsl.planificar_identificacion(ctx.filas(), archivo=archivo, folio=str(p["numero_guia"]))
+    except dsl.ErrorDocumentoSinLectura as error:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", str(error)) from error
+    evidencia = resolver_ruta_evidencia(ctx.raiz, archivo)
+    if evidencia.ruta is None:
+        # Sin original conservado no hay contra qué leer el folio.
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", f"original no disponible ({evidencia.ubicacion})")
+    folio = str(p["numero_guia"]).strip()
+    fila, valores = plan["fila"], plan["valores"]
+    if plan["modo"] == dsl.MODO_SUPERAR:
+        vigente = plan["vigente"]
+        consecuencias = [
+            f"La guía {folio} ya está vigente en {vigente.get('archivo')} (transporte "
+            f"{vigente.get('numero_transporte')}); el documento {archivo}, que no se pudo leer, queda SUPERADO.",
+            "No se borra nada: la fila conserva su error y el original sigue disponible; deja de figurar como "
+            "pendiente y como documento sin transporte.",
+            "La guía vigente y su viaje no cambian.",
+        ]
+    else:
+        consecuencias = [
+            f"El documento {archivo}, que no se pudo leer, pasa a la guía {folio} y sigue en revisión "
+            f"({dsl.MOTIVO_NO_PROCESADO}).",
+            f"Sus datos siguen vacíos: complétalos con la ficha de la guía {folio} en B1; no se inventa ninguno.",
+        ]
+    consecuencias.append("La identificación queda en el ledger con quien la confirmó; se regenera el reporte.")
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": "", "campo": "numero_guia",
+                 "numero_transporte": str(fila.get("numero_transporte", ""))},
+        valor_actual={c: str(fila.get(c, "")) for c in valores},
+        valor_propuesto={"modo": plan["modo"], **valores},
+        estado_base={"fila": fila}, sin_cambios=False,
+        afectados={"guias": [folio], "archivo": archivo},
+        consecuencias=consecuencias,
+        revalidaciones=["REGENERAR_REPORTE_VIAJES"],
+        archivos=("dataset", "ledger_decisiones", "bandeja"),
+        datos={"archivo": archivo, "fila": fila, "valores": valores, "modo": plan["modo"], "folio": folio,
+               "vigente": (plan["vigente"] or {}).get("archivo", "")},
+    )
+
+
+def _aplicar_documento_identificar_sin_lectura(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core import documentos_sin_lectura as dsl
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    try:
+        dsl.aplicar_en_dataset(ctx.archivos["dataset"], archivo=d["archivo"], fila_base=d["fila"],
+                               valores=d["valores"], modo=d["modo"], folio=d["folio"])
+    except dsl.ErrorDocumentoSinLectura as error:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", str(error)) from error
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        ledger.setdefault("aplicaciones", []).append({
+            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": TIPO_LEDGER_CORRECCION,
+            "accion": f"{d['modo']}_DOCUMENTO_SIN_LECTURA", "actor": actor, "confirmado_por": ctx.confirmado_por,
+            "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+            "documento": {"archivo": d["archivo"], "numero_guia": d["folio"] if d["modo"] == dsl.MODO_IDENTIFICAR else "",
+                          "numero_transporte": str(d["fila"].get("numero_transporte", ""))},
+            "campo": "numero_guia" if d["modo"] == dsl.MODO_IDENTIFICAR else "estado_procesamiento",
+            "valor_documental": "", "valor_corregido": d["folio"] if d["modo"] == dsl.MODO_IDENTIFICAR else dsl.ESTADO_SUPERADO,
+            "superado_por": d["vigente"], "referencia": str(p.get("referencia", "")),
+        })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    dsl.reconciliar_decisiones(raiz_atlas=ctx.raiz, reloj=ctx.reloj)
+    return {"despues": {"modo": d["modo"], **d["valores"]}, "guias_revalidar": [],
+            "omitir_convergencia_mobile": True, "regenerar_reporte": True}
+
+
 def _tarjetas_a_trasladar(pendientes: list[dict], decisiones: list[dict], *, archivo: str,
                           nuevo: str) -> list[dict[str, str]]:
     from atlas_core.decisiones_pendientes import _decision_id
@@ -3831,7 +4060,10 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
         raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "indica al menos una guía o un transporte")
     if any(not re.fullmatch(r"\d{3,12}", g) for g in guias + pedidos_transporte):
         raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "guias/transportes: sólo números")
-    clave = lambda t: str(t or "").lstrip("0")  # noqa: E731 -- 0000372894 == 372894
+    # P-028: lo pedido («372894» o «0000372894») se lleva a su forma canónica y
+    # se busca EXACTO en el dataset; una lectura OCR incompleta no es ese viaje.
+    from atlas_core.numero_transporte import canonico
+    clave = lambda t: canonico(t) or str(t or "").strip()  # noqa: E731
     try:
         grupos = agrupaciones_activas(ctx.actual)
     except (OSError, ValueError):
@@ -3846,11 +4078,11 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
                 principal_de[t] = principal
             transportes_de[principal] = miembros
     transportes_por_guia: dict[str, set[str]] = {}
-    conocidos: dict[str, str] = {}  # clave sin ceros -> transporte del dataset
+    conocidos: dict[str, str] = {}  # transporte del dataset, tal como está guardado
     for fila in ctx.filas():
         guia, transporte = str(fila.get("numero_guia", "")).strip(), _transporte(fila)
         if transporte:
-            conocidos.setdefault(clave(transporte), transporte)
+            conocidos.setdefault(transporte, transporte)
         if guia in guias:
             transportes_por_guia.setdefault(guia, set()).add(transporte)
     detalle = []
@@ -3865,6 +4097,13 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
             viaje_de_pedido[("guia", guia)] = viajes[0]
     for pedido in pedidos_transporte:
         transporte = conocidos.get(clave(pedido))
+        if not transporte:
+            # P-028: un transporte heredado no canónico («000036042») se
+            # encuentra escribiéndolo como se lee («36042»), sólo si es único.
+            # Encontrarlo no lo vuelve válido ni lo une a otro viaje.
+            from atlas_core.numero_transporte import coincide_en_busqueda
+            heredados = sorted(t for t in conocidos if coincide_en_busqueda(pedido, t))
+            transporte = heredados[0] if len(heredados) == 1 else None
         detalle.append({"numero_transporte_pedido": pedido, "numero_transporte": transporte or pedido,
                         "estado": "" if transporte else "NO_ENCONTRADO"})
         if transporte:
@@ -4393,6 +4632,18 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                       "archivo": _P("archivo_documento", max_largo=260), "confirmado_contra_original": _P("bool"),
                       "referencia": _REF},
                      _plan_documento_corregir_numero_guia, _aplicar_documento_corregir_numero_guia),
+    DefinicionAccion("DOCUMENTO_IDENTIFICAR_SIN_LECTURA", OPERACIONAL_REVERSIBLE,
+                     "Identifica con el folio leído por una persona un documento que Atlas no pudo leer; si la guía "
+                     "ya está vigente en otro documento, lo marca SUPERADO sin borrarlo.",
+                     {"archivo": _P("archivo_documento", True, max_largo=260), "numero_guia": _P("guia", True),
+                      "referencia": _REF},
+                     _plan_documento_identificar_sin_lectura, _aplicar_documento_identificar_sin_lectura),
+    DefinicionAccion("DOCUMENTO_UBICAR_DESTINO", OPERACIONAL_REVERSIBLE,
+                     "Ubica (persona, punto verificado) el destino YA confirmado de una guía y calcula la ruta de "
+                     "las guías con ese mismo destino; no cambia dirección ni comuna.",
+                     {"numero_guia": _P("guia", True), "archivo": _P("archivo_documento", max_largo=260),
+                      "latitud": _P("numero", True), "longitud": _P("numero", True), "referencia": _REF},
+                     _plan_documento_ubicar_destino, _aplicar_documento_ubicar_destino, escritor_global=True),
     DefinicionAccion("MOBILE_RECALCULAR_ESTADO", OPERACIONAL_REVERSIBLE,
                      "Recalcula sin OCR el estado del envío Mobile de una guía con su fila vigente.",
                      {"numero_guia": _P("guia", True), "referencia": _REF},

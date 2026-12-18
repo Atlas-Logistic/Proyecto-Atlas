@@ -70,12 +70,29 @@ def consensuar_fecha(lecturas):
     return None
 
 
+def resumen_fecha_sin_consenso(evidencia):
+    """Evidencia persistible (sin recortes ni rutas) de una fecha sin consenso."""
+    lecturas = [
+        {'texto': str(l.get('texto', '')), 'confianza': l.get('confianza'), 'variante': l.get('variante')}
+        for l in (evidencia.get('lecturas') or []) if isinstance(l, dict)
+    ]
+    return {'campo': 'fecha_emision', 'estado': 'SIN_CONSENSO', 'original': evidencia.get('original', ''),
+            'lecturas_focales': lecturas}
+
+
 class RapidOCRManualProvider(RapidOCRProvider):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self._manual_ruta = None
         self._manual_bloques = []
         self.evidencia_manual = []
+        # P-026: imagen -> evidencia de una fecha de emisión truncada sin
+        # consenso focal. La guía se sigue leyendo; la fecha queda en duda.
+        self._fechas_sin_consenso = {}
+
+    def fecha_emision_sin_consenso(self, ruta_imagen):
+        """Evidencia de la fecha de emisión descartada en esa imagen, o None."""
+        return self._fechas_sin_consenso.get(str(ruta_imagen))
 
     def _bloques_adaptados(self, ruta_imagen):
         if self._manual_ruta == str(ruta_imagen):
@@ -87,15 +104,25 @@ class RapidOCRManualProvider(RapidOCRProvider):
             caja = [fecha[k] for k in ('x1','y1','x2','y2')]
             focal = self._comando(op='focal_linea', ruta=str(ruta_imagen), caja=caja)
             valor = consensuar_fecha(focal['lecturas'])
-            self.evidencia_manual.append({'campo':'fecha_emision', 'original':fecha['texto'], 'valor':valor, **focal})
+            evidencia = {'campo':'fecha_emision', 'original':fecha['texto'], 'valor':valor, **focal}
+            self.evidencia_manual.append(evidencia)
+
+            def _es_fecha(b):
+                return (b.texto == fecha['texto'] and min(p[0] for p in b.bounding_box) == fecha['x1']
+                        and min(p[1] for p in b.bounding_box) == fecha['y1'])
             if valor is None:
-                raise ValueError('Fecha de emisión truncada sin consenso focal; requiere una captura más legible.')
-            bloques = [replace(b, texto=valor) if b.texto == fecha['texto'] and
-                       min(p[0] for p in b.bounding_box) == fecha['x1'] and
-                       min(p[1] for p in b.bounding_box) == fecha['y1'] else b for b in bloques]
+                # P-026 (guía 493836): sin consenso no se inventa la fecha,
+                # pero tampoco se aborta la guía. Se descarta la lectura
+                # truncada y `procesar_archivo` deja la fecha en revisión
+                # (FECHA_EMISION_ILEGIBLE) con esta evidencia.
+                self._fechas_sin_consenso[str(ruta_imagen)] = resumen_fecha_sin_consenso(evidencia)
+                bloques = [b for b in bloques if not _es_fecha(b)]
+            else:
+                bloques = [replace(b, texto=valor) if _es_fecha(b) else b for b in bloques]
         self._manual_ruta, self._manual_bloques = str(ruta_imagen), bloques
         return list(bloques)
 
     def cerrar(self):
         super().cerrar()
         self._manual_ruta, self._manual_bloques = None, []
+        self._fechas_sin_consenso = {}

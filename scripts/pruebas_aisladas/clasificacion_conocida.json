@@ -1,0 +1,17 @@
+{
+ "version": 1,
+ "fuente": "docs/auditoria_integral_20261216/DIAGNOSTICO_26_FALLOS_REGRESION.md (auditoría 16/12/2026, base 2dfb400). Sólo anota la causa comprobada; no cambia la categoría calculada.",
+ "casos": {
+  "tests/test_procesamiento_masivo.py::test_procesar_archivo_no_reemplaza_valores_lineales_correctos": {"clase": "C prueba desactualizada (bloques OCR para validación geométrica)", "pendiente": "P-017"},
+  "tests/test_procesamiento_masivo.py::test_procesar_archivo_preserva_chofer_lineal_limpio": {"clase": "C prueba desactualizada (bloques OCR para validación geométrica)", "pendiente": "P-017"},
+  "tests/test_procesamiento_masivo.py::test_procesar_archivo_fecha_global_valida_no_dispara_focal": {"clase": "C prueba desactualizada (bloques OCR para validación geométrica)", "pendiente": "P-017"},
+  "tests/test_procesamiento_masivo.py::test_procesar_archivo_fecha_no_corrige_si_bloques_no_se_cargaron_por_otro_campo": {"clase": "C prueba desactualizada (bloques OCR para validación geométrica)", "pendiente": "P-017"},
+  "tests/test_procesamiento_masivo.py::test_procesar_archivo_sin_proveedor_usa_easyocr_directo_como_antes": {"clase": "C prueba desactualizada (bloques OCR para validación geométrica)", "pendiente": "P-017"},
+  "tests/test_procesamiento_masivo.py::test_descubre_extensiones_permitidas_en_subcarpetas_y_ordena": {"clase": "C prueba desactualizada (ingesta PDF)", "pendiente": "P-017"},
+  "tests/test_b1_cierre_casos_p0.py::test_cierre_de_tarjeta_sobrevive_a_reconciliacion": {"clase": "C prueba desactualizada (tarjeta de ruta pendiente de destino confirmado)", "pendiente": "P-017"},
+  "tests/test_b1_destino_operacional.py::test_ruta_que_contradice_la_comuna_queda_pendiente": {"clase": "D introducido por 2dfb400 (texto)", "pendiente": "P-022"},
+  "tests/test_b1_destino_operacional.py::test_doble_confirmacion_y_reorden_no_duplican": {"clase": "D introducido por 2dfb400 (idempotencia / catálogo de plantas)", "pendiente": "P-021"},
+  "tests/test_m2_origen_mobile_b1_decisiones.py::test_ambiguedad_real_de_origen_desde_mobile_genera_decision_visible": {"clase": "E defecto probable desde d0f8bf2", "pendiente": "P-020"},
+  "tests/test_mobile_guias_v1.py::test_e2e_http_real_con_procesamiento_automatico_y_reintento_sin_duplicar": {"clase": "F instalación PaddleOCR por red y tiempo", "pendiente": "P-023"}
+ }
+}

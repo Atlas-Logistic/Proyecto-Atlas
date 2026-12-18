@@ -3,7 +3,7 @@ lenguaje natural, siempre por rutas oficiales existentes:
 
 - CLIENTE: DOCUMENTO_CORREGIR_CAMPO, sólo a un cliente ACTIVO del catálogo
   (razón social canónica); nunca se crea un cliente ni se acepta texto libre.
-- TRANSPORTE: DOCUMENTO_CORREGIR_CAMPO con 10 dígitos exactos (ceros
+- TRANSPORTE: DOCUMENTO_CORREGIR_CAMPO en forma canónica de 10 dígitos (P-028: con o sin ceros
   iniciales intactos, sin rellenar).
 - PLANTA DE ORIGEN: la revisión ORIGEN_NO_CONFIRMADO pendiente (DECISION_APLICAR
   con SELECCIONAR_OTRA_PLANTA) y una planta CONFIRMADA y ACTIVA; sin revisión
@@ -171,13 +171,34 @@ def test_transporte_con_ceros_iniciales_preview_confirmacion_y_ledger(con_aza):
     assert [a["confirmado_por"] for a in b1.capa.auditoria()] == ["JAVIER"]
 
 
-@pytest.mark.parametrize("valor", ["371852", "00000371852", "0000371852X"])
-def test_transporte_invalido_no_se_completa_ni_se_recorta(con_aza, valor):
+# P-028 (493929): «371852» es el mismo transporte que 0000371852 (sólo se
+# completan ceros a la izquierda). Lo incompleto o con dígitos de más sigue
+# sin completarse ni recortarse.
+def test_transporte_sin_ceros_iniciales_se_registra_en_forma_canonica(con_aza):
+    e, b1 = con_aza, con_aza["b1"]
+    r = b1.atender("t", "El transporte de la guía 500001 es 371852")
+    assert r["estado"] == "PREVIEW_PENDIENTE", r
+    assert r["preview"]["valor_propuesto"] == {"numero_transporte": "0000371852"}
+
+
+@pytest.mark.parametrize("valor, motivo", [("00000371852", "más de 10 dígitos"), ("37185", "parece incompleto")])
+def test_transporte_invalido_no_se_completa_ni_se_recorta(con_aza, valor, motivo):
     e, b1 = con_aza, con_aza["b1"]
     antes = _huellas(e["raiz"])
     r = b1.atender("t", f"El transporte de la guía 500001 es {valor}")
     assert r["estado"] == "ACLARACION_REQUERIDA", r
-    assert "10 dígitos" in r["mensaje"] and b1.pendiente("t") is None and _huellas(e["raiz"]) == antes
+    assert motivo in r["mensaje"] and b1.pendiente("t") is None and _huellas(e["raiz"]) == antes
+
+
+def test_transporte_con_letras_no_se_registra(con_aza):
+    """Protección original conservada (P-028): «0000371852X» nunca se
+    acepta ni se recorta a 0000371852."""
+    e, b1 = con_aza, con_aza["b1"]
+    antes = _huellas(e["raiz"])
+    r = b1.atender("t", "El transporte de la guía 500001 es 0000371852X")
+    assert r["estado"] == "ACLARACION_REQUERIDA", r
+    assert "0000371852" not in str(r.get("preview") or "")
+    assert b1.pendiente("t") is None and _huellas(e["raiz"]) == antes
 
 
 def test_transporte_fijado_por_decision_humana_no_se_pisa(con_aza):

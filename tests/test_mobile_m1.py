@@ -94,10 +94,10 @@ def test_pipeline_real_adaptado_asocia_guia_inequivoca(tmp_path: Path) -> None:
     )
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     dataset.parent.mkdir(parents=True)
-    dataset.write_text("numero_guia;numero_transporte\n464265;0000351135\n", encoding="utf-8-sig")
+    dataset.write_text("numero_guia;numero_transporte;rut_chofer;fecha\n464265;0000351135;13447789-K;17-12-2026\n", encoding="utf-8-sig")
     registro = procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "464265", "numero_transporte": "0000351135"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "464265", "numero_transporte": "0000351135"},
     )
     assert registro["estado"] == "ASOCIADO"
     assert registro["atlas_ia"]["llamadas"] == 0
@@ -113,7 +113,7 @@ def test_ambigua_o_sin_asociacion_va_a_bandeja(tmp_path: Path) -> None:
         metadata={"chofer_id": "c1", "tipo_novedad": "DOBLE_VUELTA", "guia_firmada_correo": False, "planta_origen_informada": "AZA_COLINA"},
     )
     registro = procesar_envio_mobile(
-        repo, envio_id, procesador=lambda ruta: {"numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
+        repo, envio_id, procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
     )
     assert registro["estado"] == "REQUIERE_REVISION"
     assert repo.pendientes()[0]["envio_id"] == envio_id

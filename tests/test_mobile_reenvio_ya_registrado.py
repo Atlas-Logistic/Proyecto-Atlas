@@ -39,6 +39,7 @@ def _fila_canonica(indicador: str, *, transporte: str = TRANSPORTE, envio: str =
     return {
         "archivo": f"mobile/{envio}/original.jpg", "numero_guia": GUIA,
         "numero_transporte": transporte, "indicador_revision": indicador,
+        "rut_chofer": "13447789-K", "fecha": "17-12-2026",
     }
 
 
@@ -51,7 +52,7 @@ def _reenvio_procesado(tmp_path: Path, dataset: Path, *, transporte_leido: str =
     )
     procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda r: {"numero_guia": GUIA, "numero_transporte": transporte_leido, "indicador_revision": "REVISAR"},
+        procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": GUIA, "numero_transporte": transporte_leido, "indicador_revision": "REVISAR"},
     )
     return repo, envio_id
 
@@ -123,7 +124,7 @@ def test_helper_ignora_filas_de_la_misma_guia_con_otro_transporte() -> None:
         "estado": "ASOCIADO_AUTOMATICAMENTE", "numero_guia": GUIA, "numero_transporte": TRANSPORTE,
         "documento_ya_existe": True,
     }
-    datos = {"numero_guia": GUIA, "numero_transporte": TRANSPORTE}
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": GUIA, "numero_transporte": TRANSPORTE}
     filas = [_fila_canonica("OK"), _fila_canonica("OK", transporte="0000362999", envio="otro")]
     assert _indicador_fila_canonica_de_reenvio(datos, asociacion, filas) == "OK"
     # Sin la fila del transporte leído, la de otro transporte no basta.
@@ -136,7 +137,7 @@ def test_helper_se_abstiene_sin_identificacion_o_sin_documento_existente() -> No
         "estado": "ASOCIADO_AUTOMATICAMENTE", "numero_guia": GUIA, "numero_transporte": TRANSPORTE,
         "documento_ya_existe": True,
     }
-    datos = {"numero_guia": GUIA, "numero_transporte": TRANSPORTE}
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": GUIA, "numero_transporte": TRANSPORTE}
     assert _indicador_fila_canonica_de_reenvio(datos, {**base, "documento_ya_existe": False}, filas) is None
     assert _indicador_fila_canonica_de_reenvio(datos, {**base, "estado": "SIN_ASOCIACION"}, filas) is None
     assert _indicador_fila_canonica_de_reenvio({**datos, "numero_transporte": "No encontrado"}, base, filas) is None

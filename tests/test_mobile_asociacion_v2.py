@@ -67,8 +67,8 @@ def _recibir(tmp_path: Path, chofer_id: str = "c1") -> tuple[RepositorioEnviosMo
 # ============================================================
 
 def test_transporte_con_coincidencia_existente_se_asocia_automaticamente() -> None:
-    datos = {"numero_guia": "999999", "numero_transporte": "0000355419"}
-    filas = [{"archivo": "desktop/otra.jpg", "numero_guia": "111111", "numero_transporte": "0000355419"}]
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999999", "numero_transporte": "0000355419"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "111111", "numero_transporte": "0000355419"}]
     resultado = asociar_documento(datos, filas)
     assert resultado["estado"] == "ASOCIADO_AUTOMATICAMENTE"
     assert resultado["numero_transporte"] == "0000355419"
@@ -78,7 +78,7 @@ def test_transporte_leido_sin_ninguna_coincidencia_no_inventa_asociacion() -> No
     """Caso 472593: transporte limpio, cero coincidencias -- nunca se
     inventa una asociación sólo porque el texto se leyó bien (Sección 3:
     "mismo texto -> asociación ciega" está prohibido; Sección 13.2)."""
-    datos = {"numero_guia": "472593", "numero_transporte": "0000355419"}
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "472593", "numero_transporte": "0000355419"}
     resultado = asociar_documento(datos, filas=[])
     assert resultado["estado"] == "SIN_ASOCIACION"
     assert resultado["numero_transporte"] == ""
@@ -94,10 +94,10 @@ def test_transporte_con_multiples_candidatos_no_asocia_ciegamente() -> None:
     """La misma guía ya aparece en el dataset con DOS transportes
     distintos (dato contradictorio) -- ambigüedad real, nunca se
     resuelve adivinando uno de los dos."""
-    datos = {"numero_guia": "472593", "numero_transporte": "0000355419"}
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "472593", "numero_transporte": "0000355419"}
     filas = [
-        {"archivo": "a.jpg", "numero_guia": "472593", "numero_transporte": "0000355419"},
-        {"archivo": "b.jpg", "numero_guia": "472593", "numero_transporte": "0000355420"},
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "472593", "numero_transporte": "0000355419"},
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "b.jpg", "numero_guia": "472593", "numero_transporte": "0000355420"},
     ]
     resultado = asociar_documento(datos, filas)
     assert resultado["estado"] == "PROPUESTA_REQUIERE_REVISION"
@@ -108,8 +108,8 @@ def test_transporte_con_multiples_candidatos_no_asocia_ciegamente() -> None:
 def test_reenvio_misma_guia_con_transporte_documental_distinto_no_reutiliza_historial() -> None:
     """482263: el folio previo no reemplaza el transporte impreso actual."""
     resultado = asociar_documento(
-        {"numero_guia": "482263", "numero_transporte": "0000364243"},
-        [{"archivo": "historico.jpg", "numero_guia": "482263", "numero_transporte": "0000564243"}],
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "482263", "numero_transporte": "0000364243"},
+        [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "historico.jpg", "numero_guia": "482263", "numero_transporte": "0000564243"}],
     )
     assert resultado["estado"] == "PROPUESTA_REQUIERE_REVISION"
     assert resultado["numero_transporte"] == ""
@@ -125,8 +125,8 @@ def test_transporte_con_ceros_iniciales_conserva_su_identidad_exacta() -> None:
     (nunca `int()`) -- el valor devuelto es carácter por carácter el
     mismo que llegó, ceros incluidos, igual que en el envío real 472593
     (0000355419, 10 dígitos)."""
-    datos = {"numero_guia": "999998", "numero_transporte": "0000355419"}
-    filas = [{"archivo": "a.jpg", "numero_guia": "111112", "numero_transporte": "0000355419"}]
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999998", "numero_transporte": "0000355419"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "111112", "numero_transporte": "0000355419"}]
     resultado = asociar_documento(datos, filas)
     assert resultado["numero_transporte"] == "0000355419"  # nunca "355419"
 
@@ -138,8 +138,8 @@ def test_transportes_con_distinta_cantidad_de_ceros_nunca_se_confunden() -> None
     reales que sólo COINCIDEN en valor numérico tras perder el padding
     real que trae la guía impresa. La comparación es exacta, nunca
     numérica."""
-    datos = {"numero_guia": "999997", "numero_transporte": "000355419"}
-    filas = [{"archivo": "a.jpg", "numero_guia": "111113", "numero_transporte": "0000355419"}]
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999997", "numero_transporte": "000355419"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "111113", "numero_transporte": "0000355419"}]
     resultado = asociar_documento(datos, filas)
     assert resultado["estado"] == "SIN_ASOCIACION"  # no matchea con el de 10 dígitos
 
@@ -166,13 +166,13 @@ def test_multiguia_dos_documentos_mismo_transporte_terminan_asociados_al_mismo_v
 
     registro_a = procesar_envio_mobile(
         repo, envio_a, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "700001", "numero_transporte": "0000700000"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "700001", "numero_transporte": "0000700000"},
     )
     assert registro_a["resultado_asociacion"]["estado"] == "SIN_ASOCIACION"  # primero, sin nada con qué asociarse todavía
 
     registro_b = procesar_envio_mobile(
         repo, envio_b, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "700002", "numero_transporte": "0000700000"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "700002", "numero_transporte": "0000700000"},
     )
     assert registro_b["resultado_asociacion"]["estado"] == "ASOCIADO_AUTOMATICAMENTE"
     assert registro_b["resultado_asociacion"]["numero_transporte"] == "0000700000"
@@ -204,8 +204,8 @@ def test_multiguia_dos_documentos_transportes_distintos_asociaciones_independien
     repo, envio_a = _recibir(tmp_path)
     _, envio_c = _recibir(tmp_path)
 
-    procesar_envio_mobile(repo, envio_a, dataset=dataset, procesador=lambda r: {"numero_guia": "800001", "numero_transporte": "0000800000"})
-    procesar_envio_mobile(repo, envio_c, dataset=dataset, procesador=lambda r: {"numero_guia": "800101", "numero_transporte": "0000800100"})
+    procesar_envio_mobile(repo, envio_a, dataset=dataset, procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "800001", "numero_transporte": "0000800000"})
+    procesar_envio_mobile(repo, envio_c, dataset=dataset, procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "800101", "numero_transporte": "0000800100"})
     revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
 
     registro_a = repo.cargar(envio_a)
@@ -234,10 +234,10 @@ def test_documento_sin_transporte_no_se_asocia_por_pertenecer_a_la_misma_tanda(t
     repo.guardar(envio_con, {**repo.cargar(envio_con), "lote_id": lote})
     repo.guardar(envio_sin, {**repo.cargar(envio_sin), "lote_id": lote})
 
-    procesar_envio_mobile(repo, envio_con, dataset=dataset, procesador=lambda r: {"numero_guia": "900001", "numero_transporte": "0000900000"})
+    procesar_envio_mobile(repo, envio_con, dataset=dataset, procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "900001", "numero_transporte": "0000900000"})
     registro_sin = procesar_envio_mobile(
         repo, envio_sin, dataset=dataset,
-        procesador=lambda r: {"numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
+        procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
     )
     revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
     registro_sin = repo.cargar(envio_sin)
@@ -264,6 +264,7 @@ def test_mismo_transporte_dos_origenes_asociados_conservan_ambas_evidencias(tmp_
         repo, envio_a, dataset=dataset,
         procesador=lambda r: {
             "numero_guia": "910001", "numero_transporte": "0000910000",
+            "rut_chofer": "13447789-K", "fecha": "17-12-2026",
             "planta_origen_nombre": "AZA COLINA", "planta_origen_id": "colina-id",
             "origen_determinado_por": "DOCUMENTO", "evidencia_origen": "ENCABEZADO_GUIA",
         },
@@ -272,6 +273,7 @@ def test_mismo_transporte_dos_origenes_asociados_conservan_ambas_evidencias(tmp_
         repo, envio_b, dataset=dataset,
         procesador=lambda r: {
             "numero_guia": "910002", "numero_transporte": "0000910000",
+            "rut_chofer": "13447789-K", "fecha": "17-12-2026",
             "planta_origen_nombre": "AZA RENCA", "planta_origen_id": "renca-id",
             "origen_determinado_por": "DOCUMENTO", "evidencia_origen": "ENCABEZADO_GUIA",
         },
@@ -297,9 +299,9 @@ def test_mismo_transporte_dos_origenes_asociados_conservan_ambas_evidencias(tmp_
 
 def test_revalidar_nunca_degrada_un_envio_ya_asociado(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "a.jpg", "numero_guia": "920001", "numero_transporte": "0000920000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "920001", "numero_transporte": "0000920000"}])
     repo, envio_id = _recibir(tmp_path)
-    registro = procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=lambda r: {"numero_guia": "920002", "numero_transporte": "0000920000"})
+    registro = procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "920002", "numero_transporte": "0000920000"})
     assert registro["resultado_asociacion"]["estado"] == "ASOCIADO_AUTOMATICAMENTE"
 
     # El dataset queda vaciado -- si revalidar volviera a evaluar un
@@ -390,7 +392,7 @@ def test_revalidar_no_toca_envios_con_captura_ilegible(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     _dataset_vacio(dataset)
     repo, envio_id = _recibir(tmp_path)
-    procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=lambda r: {"numero_guia": "No encontrado", "numero_transporte": "No encontrado"})
+    procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=lambda r: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "No encontrado", "numero_transporte": "No encontrado"})
     resumen = revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
     assert resumen["revisados"] == 0
     assert envio_id not in resumen["actualizados"]
@@ -466,9 +468,54 @@ def test_regresion_472593_fixture_fiel(tmp_path: Path) -> None:
     repo2, envio_id_2 = _recibir(tmp_path, chofer_id="JAVIER_PRUEBA")
     procesar_envio_mobile(
         repo2, envio_id_2, dataset=dataset,
-        procesador=lambda r: {"numero_guia": "472594", "numero_transporte": "0000355419"},
+        procesador=lambda r: {"rut_chofer": "18611137-0", "fecha": "17-12-2026", "numero_guia": "472594", "numero_transporte": "0000355419"},
     )
+    revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
+    registro_revisado = repo.cargar(envio_id)
+    # P-028: la lectura real de 472593 no trae fecha. Sin fecha comprobada la
+    # unión automática nunca ocurre: queda para una persona, con el motivo.
+    assert registro_revisado["resultado_asociacion"]["estado"] == "PROPUESTA_REQUIERE_REVISION"
+    assert "la fecha" in registro_revisado["resultado_asociacion"]["motivo"]
+    assert registro_revisado["resultado_asociacion"]["numero_transporte"] == ""
+
+    # Con la fecha legible (mismo chofer), la reevaluación sí lo asocia sola.
+    registro_con_fecha = repo.cargar(envio_id)
+    registro_con_fecha["datos_ocr"] = {**registro_con_fecha["datos_ocr"], "fecha": "17-12-2026"}
+    repo.guardar(envio_id, registro_con_fecha)
     revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
     registro_revisado = repo.cargar(envio_id)
     assert registro_revisado["resultado_asociacion"]["estado"] == "ASOCIADO_AUTOMATICAMENTE"
     assert registro_revisado["resultado_asociacion"]["numero_transporte"] == "0000355419"
+
+
+def test_lectura_ocr_sin_un_digito_nunca_se_asocia_sola_p028() -> None:
+    """P-028 (17/12/2026): la equivalencia «377119» = «0000377119» vale
+    para lo que ESCRIBE una persona (B1, ficha, confirmación Mobile en
+    Desktop), nunca para la asociación AUTOMÁTICA de una lectura OCR. Si el
+    OCR pierde el primer dígito significativo de un transporte futuro de 7
+    cifras («0001377119» leído «000377119»), equivaler por ceros lo uniría
+    a OTRO viaje real («0000377119»). La lectura incompleta queda para una
+    persona."""
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999995", "numero_transporte": "000377119"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "111116", "numero_transporte": "0000377119"}]
+    resultado = asociar_documento(datos, filas)
+    assert resultado["estado"] == "SIN_ASOCIACION"
+
+
+def test_lectura_con_un_digito_significativo_perdido_nunca_se_completa() -> None:
+    """«00035541» (5 significativos): perdió un dígito real; no se adivina."""
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999996", "numero_transporte": "00035541"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "111114", "numero_transporte": "0000355419"},
+             {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "b.jpg", "numero_guia": "111115", "numero_transporte": "0000035541"}]
+    resultado = asociar_documento(datos, filas)
+    assert resultado["estado"] == "SIN_ASOCIACION"
+
+
+def test_no_encontrado_nunca_asocia_ni_agrupa_p028() -> None:
+    """«No encontrado» es un marcador, nunca un transporte: dos documentos
+    con ese valor no se asocian entre sí."""
+    datos = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999994", "numero_transporte": "No encontrado"}
+    filas = [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "a.jpg", "numero_guia": "111117", "numero_transporte": "No encontrado"}]
+    resultado = asociar_documento(datos, filas)
+    assert resultado["estado"] == "SIN_ASOCIACION"
+    assert resultado["numero_transporte"] == ""

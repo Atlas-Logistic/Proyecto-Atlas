@@ -21,7 +21,7 @@ from atlas_core.almacenamiento_portable import SesionOcupadaError
 from atlas_core.mobile import RepositorioEnviosMobile, procesar_envio_mobile
 from atlas_core.procesamiento_masivo import COLUMNAS
 
-DATOS = {"numero_guia": "555111", "numero_transporte": "0000999888", "chofer": "PEREZ JUAN", "indicador_revision": "OK"}
+DATOS = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "555111", "numero_transporte": "0000999888", "chofer": "PEREZ JUAN", "indicador_revision": "OK"}
 
 
 def _preparar(tmp_path: Path):

@@ -1,0 +1,10 @@
+
+───────────────────────────────────────────────
+Resource location: remote 
+
+🚧 Time Traveling...
+⚠️ The current bookmark is '00002dac-00000004-00005144-73363cf449d8d709ef702a0984c09dfe'
+⚡️ To restore to this specific bookmark, run:
+ `wrangler d1 time-travel restore atlas-mobile-recepcion-prueba --bookmark=00002dac-00000004-00005144-73363cf449d8d709ef702a0984c09dfe`
+      
+2026-12-17 09:10:38 -0300

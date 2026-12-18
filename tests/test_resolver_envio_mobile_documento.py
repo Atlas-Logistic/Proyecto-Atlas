@@ -47,6 +47,10 @@ def _capa(e):
 def con_envio(entorno):  # noqa: F811
     filas = list(_filas(entorno).values())
     filas.append(_fila("500003", archivo=ARCHIVO, numero_transporte="No encontrado"))
+    # P-028: guía y viaje con chofer y fecha legibles (la confirmación de un
+    # clic exige comprobar ambos; si falta alguno pide una segunda confirmación).
+    for f in filas:
+        f["fecha"] = f.get("fecha") or "18-09-2026"
     _escribir(entorno, filas)
     entorno["carpeta"] = _envio(entorno)
     return entorno
@@ -107,10 +111,22 @@ def test_envio_sin_documento_conserva_la_asociacion_de_observacion(entorno):  # 
         def previsualizar(self, *a, **k):
             raise AssertionError("sin documento no se corrige nada")
 
+    # P-028: sin documento leído no se puede comprobar chofer ni fecha. La
+    # primera confirmación sólo muestra la advertencia y no une nada.
+    with pytest.raises(ValueError, match="Este envío no tiene documento leído") as aviso:
+        resolver_mod.resolver(entorno["raiz"], "2d8e88d3-e4d6-4109-9008-496e126751e6", "900001", capa=SinCapa())
+    assert "vuelva a confirmar con el mismo transporte (900001)" in str(aviso.value)
+    assert entorno["dataset"].read_bytes() == antes
+    assert json.loads((carpeta / "envio.json").read_text(encoding="utf-8"))["estado"] == "REQUIERE_REVISION"
+    # La segunda confirmación explícita, sobre la misma advertencia, une el envío.
     r = resolver_mod.resolver(entorno["raiz"], "2d8e88d3-e4d6-4109-9008-496e126751e6", "0000900001", capa=SinCapa())
     assert r["ok"] and not r["documento_incorporado"]
     assert entorno["dataset"].read_bytes() == antes
-    assert json.loads((carpeta / "envio.json").read_text(encoding="utf-8"))["estado"] == "ASOCIADO"
+    registro = json.loads((carpeta / "envio.json").read_text(encoding="utf-8"))
+    assert registro["estado"] == "ASOCIADO"
+    confirmada = registro["resultado_asociacion"]["advertencia_integridad_confirmada"]
+    assert "no tiene documento leído" in confirmada["advertencia"] and confirmada["confirmada_en"]
+    assert "advertencia_integridad_mostrada" not in registro
 
 
 def _sin_cambios(e):
@@ -148,10 +164,15 @@ def test_transporte_nuevo_con_espacios_se_normaliza(con_envio):
     assert r["transporte_nuevo"] and _filas(con_envio)[ARCHIVO]["numero_transporte"] == "0000999999"
 
 
-@pytest.mark.parametrize("transporte", ["376322", "00003763221", "0000000000", "ABCDEFGHIJ"])
-def test_transporte_nuevo_con_formato_no_confiable_se_rechaza_sin_tocar_nada(con_envio, transporte):
+# P-028 (493929): «376322» ya no se rechaza; es 0000376322 (ver
+# tests/test_p028_transporte_equivalente.py). Sigue sin aceptarse lo que no
+# es un número de transporte completo.
+@pytest.mark.parametrize("transporte, motivo", [
+    ("00003763221", "más de 10 dígitos"), ("0000000000", "no es un número de transporte válido"),
+    ("ABCDEFGHIJ", "sólo puede tener dígitos"), ("37632", "parece incompleto")])
+def test_transporte_nuevo_con_formato_no_confiable_se_rechaza_sin_tocar_nada(con_envio, transporte, motivo):
     antes = _sin_cambios(con_envio)
-    with pytest.raises(ValueError, match="10 dígitos"):
+    with pytest.raises(ValueError, match=motivo):
         resolver_mod.resolver(con_envio["raiz"], ENVIO, transporte, capa=_capa(con_envio))
     _assert_sin_cambios(con_envio, antes)
 

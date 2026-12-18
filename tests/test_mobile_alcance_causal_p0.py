@@ -64,21 +64,27 @@ def test_ingreso_preserva_482188_campos_tarjetas_ledger_y_ajenas(escenario,difer
     assert id in (raiz/estado['reporte_vigente']/'viajes.csv').read_text(encoding='utf-8-sig')
 
 
-def _registro(repo,id,guia,transporte,*,lote='',**extra):
+def _registro(repo,id,guia,transporte,*,lote='',datos=None,**extra):
     repo.recibir(envio_id=id,imagen=b'foto',mime='image/jpeg',metadata={'chofer_id':'c','lote_id':lote,'planta_origen_informada':'AZA_COLINA'})
-    r=repo.cargar(id);r.update(estado='REQUIERE_REVISION',datos_ocr={'numero_guia':guia,'numero_transporte':transporte},
+    r=repo.cargar(id);r.update(estado='REQUIERE_REVISION',datos_ocr={'numero_guia':guia,'numero_transporte':transporte,**(datos or {})},
         resultado_asociacion={'estado':'SIN_ASOCIACION'},**extra);repo.guardar(id,r)
     return r
 
 
 def test_asociacion_lote_transitiva_converge_hermanas_sin_escribir_ajena(escenario):
     raiz,actual,dataset,repo,_,filas=escenario
-    lider=_registro(repo,'lider-envio','910001','0000990099',lote='lote-explicito')
-    _registro(repo,'hermana-envio','910002','No encontrado',lote='lote-explicito')
+    # P-028: las guías de la tanda traen chofer y fecha del mismo viaje (la
+    # regla de integridad exige que algo corrobore la unión).
+    # El viaje 0000990099 tiene chofer y fecha propios (la regla automática
+    # exige comprobar ambos).
+    viaje={**filas[0],'rut_chofer':'13447789-K'}
+    mismo_viaje={'rut_chofer':viaje['rut_chofer'],'fecha':viaje['fecha']}
+    lider=_registro(repo,'lider-envio','910001','0000990099',lote='lote-explicito',datos=mismo_viaje)
+    _registro(repo,'hermana-envio','910002','No encontrado',lote='lote-explicito',datos=mismo_viaje)
     ajena=_registro(repo,'ajena-envio','482188','No encontrado')
-    filas += [dict(filas[0],archivo='desktop/test.jpg',numero_guia='910000',numero_transporte='0000990099'),
-              dict(filas[0],archivo='mobile/lider-envio/original.jpg',numero_guia='910001',numero_transporte='0000990099'),
-              dict(filas[0],archivo='mobile/hermana-envio/original.jpg',numero_guia='910002',numero_transporte='No encontrado')]
+    filas += [dict(viaje,archivo='desktop/test.jpg',numero_guia='910000',numero_transporte='0000990099'),
+              dict(viaje,archivo='mobile/lider-envio/original.jpg',numero_guia='910001',numero_transporte='0000990099'),
+              dict(viaje,archivo='mobile/hermana-envio/original.jpg',numero_guia='910002',numero_transporte='No encontrado')]
     _escribir_filas_completas(dataset,filas)
     ruta_ajena=repo.raiz/'ajena-envio/envio.json';bytes_antes=ruta_ajena.read_bytes()
     mobile._revalidar_asociacion_diagnosticable(repo,'lider-envio',dataset=dataset)
@@ -241,3 +247,19 @@ def test_auto_resolucion_anidada_no_amplia_a_otro_viaje_por_patente(tmp_path,mon
     assert not any(d['documento']['numero_guia']=='475252' for d in tarjetas)
     ledger=json.loads((dataset.parent/'decisiones_aplicadas.json').read_text())
     assert {a['documento']['numero_guia'] for a in ledger['aplicaciones']}=={'475252'}
+
+
+def test_lote_sin_chofer_ni_fecha_no_se_une_solo_p028(escenario):
+    """P-028: sin RUT ni fecha en la guía, nada corrobora que pertenece al
+    viaje 0000990099 (que sí los tiene): queda para una persona."""
+    raiz,actual,dataset,repo,_,filas=escenario
+    _registro(repo,'lider-envio','910001','0000990099',lote='lote-x')
+    filas += [dict(filas[0],archivo='desktop/test.jpg',numero_guia='910000',numero_transporte='0000990099'),
+              dict(filas[0],archivo='mobile/lider-envio/original.jpg',numero_guia='910001',numero_transporte='No encontrado',
+                   rut_chofer='No encontrado',fecha='No encontrado')]
+    _escribir_filas_completas(dataset,filas)
+    mobile._revalidar_asociacion_diagnosticable(repo,'lider-envio',dataset=dataset)
+    resultado=repo.cargar('lider-envio')['resultado_asociacion']
+    assert resultado['estado']=='PROPUESTA_REQUIERE_REVISION' and resultado['numero_transporte']==''
+    assert resultado.get('bloqueo_integridad')=='SIN_CORROBORACION'
+

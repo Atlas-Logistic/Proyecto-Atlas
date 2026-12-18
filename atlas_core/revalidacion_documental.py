@@ -399,6 +399,10 @@ def _escribir_filas_completas(ruta_csv: Path, filas: list[dict[str, str]], *, tr
                 for campo in campos_protegidos:
                     if campo in original:
                         fila[campo] = original[campo]
+    # P-026 (493836): un documento que no se pudo leer nunca queda "OK" por
+    # un recálculo desde sus motivos (no tiene ninguno): sigue en revisión.
+    from atlas_core.documentos_sin_lectura import normalizar_estados_sin_lectura
+    normalizar_estados_sin_lectura(filas)
     # Caso real 474823: un surrogate suelto en cualquier valor abortaba la
     # escritura UTF-8 a mitad de archivo. Se sanea sólo lo inválido (con
     # trazabilidad en el log); el texto Unicode válido queda intacto.
@@ -8229,6 +8233,15 @@ def reconciliar_bandeja_decisiones(
             _leer_filas(dataset), pendientes_actuales, decisiones_aplicadas_ledger,
             guias_objetivo=guias_objetivo,
         )
+    # P-028 (480728): un transporte guardado incompleto o no válido se pide a
+    # una persona en Revisión (B1 en la tarjeta); nunca se corrige solo.
+    from atlas_core.alertas_transporte import actualizar_alertas_transporte
+    try:
+        pendientes_actuales = actualizar_alertas_transporte(
+            _leer_filas(dataset), pendientes_actuales, guias_objetivo=guias_objetivo)
+    except (OSError, ValueError) as exc:
+        # Sin dataset legible no se publica la señal; la reconciliación sigue.
+        logger.warning("No se pudieron evaluar los transportes inválidos (P-028): %s", exc)
 
     # Bloque 472339/CASA HELSINSKI -- red de seguridad GENERAL: antes de
     # reconciliar, se completa cualquier decisión de obra/destino

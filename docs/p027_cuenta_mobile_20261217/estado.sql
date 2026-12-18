@@ -1,0 +1,14 @@
+SELECT 'cuenta' AS k, usuario_id, empresa_id, chofer_id, nombre_usuario, nombre_chofer, activo, creado_en, tokens_validos_desde, gestion_admin, gestion_version, length(password_hash) AS hash_largo FROM mobile_usuarios_cloud WHERE chofer_id = 'chofer-prueba-javier' OR nombre_usuario = 'chofer-prueba-javier';
+SELECT 'hash' AS k, usuario_id, password_hash AS h FROM mobile_usuarios_cloud WHERE chofer_id = 'chofer-prueba-javier';
+SELECT 'nombre_ocupado' AS k, usuario_id, nombre_usuario, chofer_id, empresa_id FROM mobile_usuarios_cloud WHERE lower(nombre_usuario) = 'javier-admin' OR lower(nombre_chofer) = 'javier admin';
+SELECT 'mismo_chofer' AS k, count(*) AS n FROM mobile_usuarios_cloud WHERE chofer_id = 'chofer-prueba-javier';
+SELECT 'cuentas_total' AS k, count(*) AS n, sum(gestion_admin) AS administradas FROM mobile_usuarios_cloud;
+SELECT 'intentos' AS k, clave, fallos, ventana_desde, bloqueado_hasta FROM mobile_intentos WHERE clave IN ('u:javier-admin', 'u:chofer-prueba-javier');
+SELECT 'sesiones' AS k, count(*) AS total, sum(CASE WHEN revocada_en IS NULL AND expira_en > strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END) AS vigentes, max(renovada_en) AS ultima_renovacion FROM mobile_sesiones WHERE usuario_id IN (SELECT usuario_id FROM mobile_usuarios_cloud WHERE chofer_id = 'chofer-prueba-javier');
+SELECT 'envio' AS k, e.envio_id, e.documento_id, e.usuario_id, e.chofer_id, e.estado, e.creado_en, e.recibido_en, d.sha256, d.bytes FROM envios_cloud e LEFT JOIN documentos_cloud d ON d.empresa_id = e.empresa_id AND d.documento_id = e.documento_id WHERE e.chofer_id = 'chofer-prueba-javier' OR e.usuario_id IN (SELECT usuario_id FROM mobile_usuarios_cloud WHERE chofer_id = 'chofer-prueba-javier') ORDER BY e.creado_en;
+SELECT 'auditoria' AS k, id, fecha, actor, accion, usuario_id, nombre_usuario, chofer_id FROM admin_auditoria_mobile WHERE chofer_id = 'chofer-prueba-javier' OR nombre_usuario IN ('chofer-prueba-javier', 'javier-admin');
+SELECT 'auditoria_total' AS k, count(*) AS n FROM admin_auditoria_mobile;
+SELECT 'esquema' AS k, type, name, tbl_name FROM sqlite_master WHERE (sql LIKE '%mobile_usuarios_cloud%' OR sql LIKE '%nombre_usuario%') ORDER BY type, name;
+SELECT 'trigger_autoridad' AS k, sql FROM sqlite_master WHERE name = 'mobile_usuarios_cloud_autoridad_actualizar';
+SELECT 'auditoria_check' AS k, sql FROM sqlite_master WHERE name = 'admin_auditoria_mobile';
+SELECT 'migraciones' AS k, count(*) AS n, max(name) AS ultima FROM d1_migrations;

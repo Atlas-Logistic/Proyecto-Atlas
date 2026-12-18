@@ -16,17 +16,26 @@ tiene documento leído y el número tiene el formato AZA de 10 dígitos: la
 corrección oficial crea así el viaje. Protecciones: la guía no puede estar ya
 registrada en otro documento con transporte (duplicado) y, si el transporte
 existe, su viaje no puede ser de otro chofer ni de otra fecha (asociación
-incorrecta)."""
+incorrecta).
+
+Caso real 493929 (17/12/2026, P-028): Javier escribió el transporte 377119 y
+el viaje existía como 0000377119 (guía 493928, mismo chofer). La comparación
+literal no lo encontraba y luego lo rechazaba por no tener 10 dígitos. Ahora
+el número se compara y se guarda en su forma canónica
+(``atlas_core.numero_transporte``): con o sin ceros iniciales es el mismo
+transporte, y se registra siempre como 0000377119."""
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import csv
 import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
 
+from atlas_core import numero_transporte as transporte_aza
 from atlas_core.almacenamiento_portable import bloqueo_sesion, leer_estado_operacion, resolver_raiz_atlas
 from atlas_core.mobile import (
     TIEMPO_EXPIRACION_LOCK_ENVIO_SEGUNDOS, RepositorioEnviosMobile, registrar_eventos_canonicos_mobile,
@@ -34,7 +43,6 @@ from atlas_core.mobile import (
 )
 
 CONFIRMANTE_DESKTOP = "JAVIER_DESKTOP"
-_TRANSPORTE_VALIDO = re.compile(r"\d{10}")
 
 
 def _normalizar_rut(valor: object) -> str:
@@ -60,14 +68,18 @@ def validar_transporte_destino(filas: list[dict[str, str]], fila: dict[str, str]
     Devuelve True cuando el transporte es NUEVO (aún sin guías). Lanza
     ValueError, sin escribir nada, ante cualquier riesgo de duplicar la guía
     o de mezclarla con el viaje de otro chofer o de otra fecha."""
+    # P-028 (493929): con o sin ceros iniciales es el mismo transporte.
+    escrito = numero_transporte
+    numero_transporte = transporte_aza.canonico(escrito)
+    if not numero_transporte:
+        raise ValueError(transporte_aza.explicar_invalido(escrito))
+    # El dataset guarda la forma canónica (todo canal humano la escribe así):
+    # se compara EXACTO con ella. Una lectura OCR incompleta («000377119»)
+    # nunca se toma como el viaje 0000377119: podría ser otro transporte.
     existentes = [f for f in filas if (f.get("numero_transporte") or "").strip() == numero_transporte
                   and f.get("archivo") != archivo]
     nuevo = not existentes
     if nuevo:
-        if not _TRANSPORTE_VALIDO.fullmatch(numero_transporte) or set(numero_transporte) == {"0"}:
-            raise ValueError(f"El transporte {numero_transporte} no existe en la operación vigente y no tiene "
-                             "el formato de 10 dígitos de la guía (por ejemplo 0000376322). Revise el número "
-                             "impreso en «Nro. TRANSPORTE».")
         if fila is None:
             raise ValueError(f"El transporte {numero_transporte} no existe en la operación vigente y este envío "
                              "no tiene documento leído: no hay guía que incorporar a un viaje nuevo. "
@@ -79,23 +91,68 @@ def validar_transporte_destino(filas: list[dict[str, str]], fila: dict[str, str]
         for otra in filas:
             if otra.get("archivo") == archivo or _guia_valida(otra.get("numero_guia")) != guia:
                 continue
-            transporte_otra = (otra.get("numero_transporte") or "").strip()
-            if _TRANSPORTE_VALIDO.fullmatch(transporte_otra):
-                raise ValueError(f"La guía {guia} ya está registrada en el transporte {transporte_otra} "
-                                 f"({otra.get('archivo')}); no se duplica. Revísela con B1 si corresponde.")
+            transporte_otra = transporte_aza.canonico(otra.get("numero_transporte"))
+            if transporte_otra:
+                # Sin rutas internas en la tarjeta: sólo guía y transporte.
+                raise ValueError(f"La guía {guia} ya está registrada en el transporte {transporte_otra}; "
+                                 "no se duplica. Revísela con B1 si corresponde.")
     if not nuevo:
-        rut = _normalizar_rut(fila.get("rut_chofer"))
-        ruts_viaje = {_normalizar_rut(f.get("rut_chofer")) for f in existentes if _rut_valido(f.get("rut_chofer"))}
-        if _rut_valido(rut) and ruts_viaje and rut not in ruts_viaje:
-            raise ValueError(f"El transporte {numero_transporte} pertenece a otro chofer "
-                             f"({', '.join(sorted({str(f.get('chofer') or '') for f in existentes} - {''})) or 'otro RUT'}); "
-                             f"la guía {guia or ''} es de {fila.get('chofer') or rut}. Revise el número.")
-        fecha = str(fila.get("fecha") or "").strip()
-        fechas_viaje = {str(f.get("fecha") or "").strip() for f in existentes if _fecha_valida(f.get("fecha"))}
-        if _fecha_valida(fecha) and fechas_viaje and fecha not in fechas_viaje:
-            raise ValueError(f"El transporte {numero_transporte} es del {', '.join(sorted(fechas_viaje))} y la "
-                             f"guía {guia or ''} es del {fecha}. Revise el número.")
+        # P-028: regla única de integridad, la misma de la capa oficial y de
+        # la asociación automática. Aquí sólo la CONTRADICCIÓN (chofer o fecha
+        # distintos), que bloquea siempre; los datos faltantes los trata
+        # `advertencia_integridad` con confirmación explícita.
+        from atlas_core.integridad_viaje import verificar_pertenencia
+        verificacion = verificar_pertenencia(fila, existentes, numero_transporte=numero_transporte)
+        if not verificacion.admitida:
+            raise ValueError(verificacion.mensaje)
     return nuevo
+
+
+def advertencia_integridad(filas: list[dict[str, str]], fila: dict[str, str] | None,
+                           numero_transporte: str, *, archivo: str) -> str:
+    """P-028: texto de la advertencia cuando el envío se uniría a un viaje
+    EXISTENTE sin poder comprobar su chofer o su fecha (falta el dato en la
+    guía o en el viaje, o el envío no tiene documento leído). Vacío si no
+    falta nada o si el transporte es nuevo."""
+    from atlas_core.integridad_viaje import verificar_pertenencia
+    numero = transporte_aza.canonico(numero_transporte)
+    existentes = [f for f in filas if (f.get("numero_transporte") or "").strip() == numero
+                  and f.get("archivo") != archivo]
+    if not numero or not existentes:
+        return ""
+    verificacion = verificar_pertenencia(fila, existentes, numero_transporte=numero)
+    if not verificacion.faltantes:
+        return ""
+    prefijo = "Este envío no tiene documento leído. " if fila is None else ""
+    return prefijo + verificacion.mensaje
+
+
+def _firma_advertencia(numero_transporte: str, advertencia: str) -> str:
+    return hashlib.sha256(f"{numero_transporte}\n{advertencia}".encode("utf-8")).hexdigest()[:16]
+
+
+def _exigir_confirmacion_de_advertencia(repo, envio_id: str, numero_transporte: str, advertencia: str) -> dict:
+    """La advertencia se muestra en la tarjeta (junto al original) y sólo una
+    SEGUNDA confirmación con el mismo transporte, sobre la misma advertencia,
+    une el envío. La primera deja constancia de la advertencia mostrada y no
+    une nada. Devuelve la advertencia confirmada."""
+    firma = _firma_advertencia(numero_transporte, advertencia)
+    with bloqueo_sesion(
+        repo.raiz, f"mobile_{envio_id}", tiempo_expiracion_segundos=TIEMPO_EXPIRACION_LOCK_ENVIO_SEGUNDOS,
+    ):
+        registro = repo.cargar(envio_id)
+        pendiente = registro.get("advertencia_integridad_mostrada") or {}
+        if pendiente.get("firma") == firma:
+            return {"advertencia": advertencia, "mostrada_en": pendiente.get("mostrada_en"),
+                    "confirmada_en": datetime.now(timezone.utc).isoformat()}
+        registro["advertencia_integridad_mostrada"] = {
+            "firma": firma, "numero_transporte": numero_transporte, "advertencia": advertencia,
+            "mostrada_en": datetime.now(timezone.utc).isoformat(),
+        }
+        repo.guardar(envio_id, registro)
+    raise ValueError(f"{advertencia} No se unió nada. Si revisó el original y la guía pertenece a ese viaje, "
+                     f"vuelva a confirmar con el mismo transporte ({numero_transporte.lstrip('0')}): "
+                     "esa segunda confirmación queda registrada como decisión suya.")
 
 
 def _leer_filas(dataset: Path) -> list[dict[str, str]]:
@@ -114,7 +171,7 @@ def _incorporar_documento(raiz: Path, fila: dict[str, str], numero_transporte: s
     actual = (fila.get("numero_transporte") or "").strip()
     if actual == numero_transporte:
         return None
-    if _TRANSPORTE_VALIDO.fullmatch(actual):
+    if transporte_aza.canonico(actual):
         # Nunca se mueve en silencio una guía que ya pertenece a otro viaje.
         raise ValueError(f"La guía {fila.get('numero_guia')} ya pertenece al transporte {actual}; "
                          "corríjalo con B1 si corresponde.")
@@ -149,6 +206,10 @@ def resolver(raiz: Path, envio_id: str, numero_transporte: str, *, capa=None) ->
     archivo = _archivo_documento(envio_id, registro)
     fila = next((f for f in filas if f.get("archivo") == archivo), None)
     transporte_nuevo = validar_transporte_destino(filas, fila, numero_transporte, archivo=archivo)
+    numero_transporte = transporte_aza.canonico(numero_transporte)
+    advertencia = advertencia_integridad(filas, fila, numero_transporte, archivo=archivo)
+    advertencia_confirmada = (_exigir_confirmacion_de_advertencia(repo, envio_id, numero_transporte, advertencia)
+                              if advertencia else None)
     # Primero el documento: si la corrección oficial se rechaza, el envío
     # sigue pendiente de revisión y nada queda a medias.
     correccion = _incorporar_documento(raiz, fila, numero_transporte, envio_id=envio_id, capa=capa) if fila else None
@@ -180,6 +241,9 @@ def resolver(raiz: Path, envio_id: str, numero_transporte: str, *, capa=None) ->
         }
         if correccion:
             registro["resultado_asociacion"]["correccion_documental"] = correccion
+        if advertencia_confirmada:
+            registro["resultado_asociacion"]["advertencia_integridad_confirmada"] = advertencia_confirmada
+        registro.pop("advertencia_integridad_mostrada", None)
         registro["asociado_manualmente_en"] = datetime.now(timezone.utc).isoformat()
         repo.guardar(envio_id, registro)
     # Bloque MOBILE CONTRATO V2 -- ya asociada a un viaje: sus incidencias

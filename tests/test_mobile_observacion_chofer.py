@@ -202,10 +202,10 @@ def test_observacion_sobrevive_al_procesamiento_del_motor(tmp_path: Path) -> Non
     envio_id = _recibir(repo, "Guía firmada con observación")
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     dataset.parent.mkdir(parents=True)
-    dataset.write_text("numero_guia;numero_transporte\n464265;0000351135\n", encoding="utf-8-sig")
+    dataset.write_text("numero_guia;numero_transporte;rut_chofer;fecha\n464265;0000351135;13447789-K;17-12-2026\n", encoding="utf-8-sig")
     registro = procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "464265", "numero_transporte": "0000351135"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "464265", "numero_transporte": "0000351135"},
     )
     assert registro["estado"] == "ASOCIADO"
     assert registro["observacion"] == "Guía firmada con observación"
@@ -226,7 +226,7 @@ def test_observacion_sobrevive_al_reproceso_persistido(tmp_path: Path, monkeypat
         escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS, delimiter=";")
         escritor.writeheader(); escritor.writerow(fila)
     monkeypatch.setattr(mobile, "crear_proveedor_ocr", lambda: object())
-    monkeypatch.setattr(mobile, "procesar_archivo", lambda ruta, **kw: {"numero_guia": "900001", "numero_transporte": "0000900000"})
+    monkeypatch.setattr(mobile, "procesar_archivo", lambda ruta, **kw: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "900001", "numero_transporte": "0000900000"})
 
     resultado = reprocesar_envio_mobile_persistido(repo, envio_id, dataset=dataset)
     assert resultado["estado"] != "ERROR", resultado.get("error")
