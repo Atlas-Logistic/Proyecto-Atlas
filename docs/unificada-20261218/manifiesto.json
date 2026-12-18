@@ -1,0 +1,119 @@
+{
+  "fecha": "2026-12-18",
+  "desktop": "1.4.4",
+  "commit_desktop": "16b3bf074fe8baa6570927ed272e5ee13f513fcd",
+  "commit_motor": "d0dec552940de56372c19286faa3b925ea2f1075",
+  "zip": {
+    "archivo": "desktop-16b3bf0-d6bfafe0.zip",
+    "bytes": 8896894,
+    "sha256": "0673aed40a280f97fbbd25f9571ae89d71f3f7c0fc6d14d42281bb3220b22f02"
+  },
+  "contenido": [
+    {
+      "archivo": "resources/app.asar",
+      "bytes": 39679358,
+      "sha256": "d6bfafe0e210e29414735c2b271a3221215d880913160c56918856847c7eac45"
+    },
+    {
+      "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+      "bytes": 3932,
+      "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+    }
+  ],
+  "drive_id": "1ZNXAvAmQny2FtujGwgk0dmFdSZ1sWpPs",
+  "rama_motor": "entrega/unificada-20261218/motor",
+  "rama_desktop": "entrega/unificada-20261218/desktop",
+  "version": "P0-20261218-D0DEC55",
+  "release": "D6BFAFE0",
+  "commit_kit_casa": "c61584fa2fc757e0ba39e2ac622c026d455f7f9c",
+  "nivel_custodia_minimo": 1,
+  "retira_sin_instalar": [
+    "P028-20261217-9522512F"
+  ],
+  "equipos": {
+    "CASA": {
+      "rama": "kit/unificada-20261218",
+      "commit": "c61584fa2fc757e0ba39e2ac622c026d455f7f9c",
+      "actualizar": "scripts/migracion_p0/unificada_20261218/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/unificada_20261218/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/unificada_20261218/respaldar.ps1",
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json"
+      ],
+      "retorno": {
+        "fecha": "2026-12-15",
+        "desktop": "1.4.4",
+        "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+        "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+        "zip": {
+          "archivo": "desktop-95d47b7-a9a0342e.zip",
+          "bytes": 8890842,
+          "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39660907,
+            "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+        "rama_motor": "integracion/p0-ruta-20261215",
+        "rama_desktop": "integracion/p0-ruta-20261215"
+      },
+      "archivo_retorno": {
+        "archivo": "retorno-CASA.zip",
+        "bytes": 26843181,
+        "sha256": "86b6cceff70936beadf3c422886243044754b8e73ed26598e55ddd627589dbe6"
+      }
+    },
+    "OFICINA": {
+      "rama": "kit/unificada-20261218",
+      "commit": "c61584fa2fc757e0ba39e2ac622c026d455f7f9c",
+      "actualizar": "scripts/migracion_p0/unificada_20261218/actualizar.ps1",
+      "instrucciones": "scripts/migracion_p0/unificada_20261218/LEEME.md",
+      "dependencias": [
+        "scripts/migracion_p0/unificada_20261218/respaldar.ps1",
+        "scripts/migracion_p0/oficina_acumulada/comun_oficina.ps1",
+        "scripts/migracion_p0/oficina_acumulada/manifiesto.json"
+      ],
+      "retorno": {
+        "fecha": "2026-12-15",
+        "desktop": "1.4.4",
+        "commit_desktop": "95d47b748b43c536e1294a7344f815f501dee263",
+        "commit_motor": "2dfb400c1322c0965b1ea2960d266814051e0843",
+        "zip": {
+          "archivo": "desktop-95d47b7-a9a0342e.zip",
+          "bytes": 8890842,
+          "sha256": "e9cb52a7f44795d09b6b310b301f22700c21026e9cf7014141d81ebd2fedb042"
+        },
+        "contenido": [
+          {
+            "archivo": "resources/app.asar",
+            "bytes": 39660907,
+            "sha256": "a9a0342e340fdd5873f30b619022017412d7fdf77bbe1a92d132ef28c3695922"
+          },
+          {
+            "archivo": "resources/app.asar.unpacked/src/consulta_python.py",
+            "bytes": 3932,
+            "sha256": "36b58bd4a5bff4b2ee9c19c4c0ddb4cae65f502b0648382cf782fc409cd90a75"
+          }
+        ],
+        "drive_id": "1FnYpYd8_7r_dxXuHPhxIKdnftMvYPBZ_",
+        "rama_motor": "integracion/p0-ruta-20261215",
+        "rama_desktop": "integracion/p0-ruta-20261215"
+      },
+      "archivo_retorno": {
+        "archivo": "retorno-OFICINA.zip",
+        "bytes": 26843184,
+        "sha256": "a21378034e84e4007ab9901c46320175605f27a8eaec9a4edac7630dd948a3a0"
+      }
+    }
+  }
+}
