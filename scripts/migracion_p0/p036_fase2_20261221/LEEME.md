@@ -105,3 +105,18 @@ La simulación y la instalación siguen el procedimiento del kit anterior:
 ```
 
 Requiere el Desktop real cerrado. Es la misma validación del kit anterior, derivada con `herramientas/derivar_kit_p036_fase2.py`. El retroceso de Desktop vuelve al ASAR de la base (E9F14749).
+
+**Resultado (18/12/2026, con el Desktop real cerrado):**
+- CASA: 76/76 → `evidencia/validar_casa.json`.
+- OFICINA: 76/76 → `evidencia/validar_oficina.json`.
+- La instalación real quedó intacta en ambas corridas: ASAR, `consulta_python`, acceso directo oficial y su registro de inicio.
+
+**Ensayo del Cloud con el descriptor anterior (cambio respecto del kit anterior).** El certificado de `P0-20261220-A106831` no está en la historia de 8d378d7; está en el commit de certificación posterior. Por eso el ensayo tiene ahora dos pasos:
+1. Sin aprobación local, el Motor rechaza el descriptor en la compuerta de certificado («falta aprobación local de certificados»).
+2. Con ese certificado anclado en `refs/atlas/certificados` del mundo de prueba (`herramientas/manifiesto_P0-20261220-A106831.json`, huella verificada), lo rechaza el control de retroceso (merge-base).
+
+En los dos casos el Motor no aplica nada y abre el par vigente sin cambios.
+
+**Corridas que fallaron antes de las definitivas.** Su evidencia está en `C:\Atlas\pruebas\p0-invisibles-20261218\evidencia3`.
+- Primera corrida de CASA: falló el ensayo del descriptor anterior por la causa descrita arriba.
+- Segunda corrida de CASA: explorer no lanzó el acceso directo en 60 s y el lanzador no llegó a ejecutarse. El registro de inicio no tiene ninguna línea nueva. Es una falla del entorno, que no se repitió.

@@ -283,7 +283,18 @@ try {
  & $Python -I "$kit\herramientas\cloud_falso.py" descriptor $objetos $previo.version $previo.rama $previo.commit $previo.fecha $previo.drive $previo.sha | Out-Host
  $selloAntes=(Get-FileHash $sello).Hash
  Lanzar $lnkCloud
- Check 'Cloud con descriptor anterior: NO_APLICADA (retroceso rechazado) y abre el par vigente sin cambios' ((Abre) -and ($script:arranque.json.estado -eq 'NO_APLICADA') -and ($script:arranque.json.detalle -match 'merge-base') -and ((Cabeza) -eq $H.nuevo) -and ((HA) -eq $H.asarNuevo) -and ((Get-FileHash $sello).Hash -eq $selloAntes))
+ # El certificado de P0-20261220-A106831 no esta en la historia de 8d378d7 (vive en el commit de certificacion
+ # posterior), asi que sin aprobacion local el descriptor anterior se rechaza ya en la compuerta de certificado.
+ Check 'Cloud con descriptor anterior sin aprobacion local: NO_APLICADA y abre el par vigente sin cambios' ((Abre) -and ($script:arranque.json.estado -eq 'NO_APLICADA') -and ($script:arranque.json.detalle -match 'aprobaci.n local de certificados') -and ((Cabeza) -eq $H.nuevo) -and ((HA) -eq $H.asarNuevo) -and ((Get-FileHash $sello).Hash -eq $selloAntes))
+ # Con el certificado anterior aprobado localmente (refs/atlas/certificados, el ancla oficial) el descriptor pasa
+ # la compuerta de certificado y lo detiene el control de retroceso (merge-base).
+ $manPrevio=Join-Path $kit 'herramientas\manifiesto_P0-20261220-A106831.json'
+ if ((Get-FileHash $manPrevio).Hash.ToLower() -ne $previo.sha) { throw 'Manifiesto anterior del kit con huella incorrecta' }
+ $blobPrevio=(git -C $motor hash-object -w --no-filters $manPrevio).Trim()
+ git -C $motor update-ref "refs/atlas/certificados/$($previo.sha)" $blobPrevio
+ if ($LASTEXITCODE -ne 0) { throw 'No se pudo anclar el certificado anterior en el mundo de prueba' }
+ Lanzar $lnkCloud
+ Check 'Cloud con descriptor anterior aprobado: NO_APLICADA (retroceso rechazado) y abre el par vigente sin cambios' ((Abre) -and ($script:arranque.json.estado -eq 'NO_APLICADA') -and ($script:arranque.json.detalle -match 'merge-base') -and ((Cabeza) -eq $H.nuevo) -and ((HA) -eq $H.asarNuevo) -and ((Get-FileHash $sello).Hash -eq $selloAntes))
  Lanzar $lnk
  Check 'acceso directo: vuelve a abrir tras los ensayos' ((Abre) -and ($script:arranque.json.motor_antes -eq $H.nuevo))
  Check 'instalacion real intacta (asar, consulta_python, acceso directo oficial y su registro de inicio)' (((Get-FileHash $asarReal).Hash -eq $asarAntes) -and ((Get-FileHash $pyReal).Hash -eq $pyAntes) -and ((Get-FileHash $lnkOficial).Hash -eq $lnkAntes) -and ((Get-FileHash $logReal).Hash -eq $logAntes))
