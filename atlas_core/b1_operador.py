@@ -419,8 +419,11 @@ _REVISION_CAMPOS["planta_origen"] = (
 # hacer sobre ese documento se admite desde la tarjeta, nombre el dato que
 # nombre (no sólo el campo que originó la tarjeta).
 _REVISION_CAMPOS["numero_transporte"] = (
-    r"(?:NUMERO\s+DE\s+)?TRANSPORTE", "El transporte de la guía {guia} es {valor}", re.compile(r"^\d{10}$"),
-    "el número de transporte", "el transporte es 0000371090")
+    # P-028 (493929): el número suelto se admite con o sin ceros iniciales
+    # y con separadores; su validez la decide atlas_core.numero_transporte.
+    r"(?:NUMERO\s+DE\s+)?TRANSPORTE", "El transporte de la guía {guia} es {valor}",
+    re.compile(r"^\d[\d .\-]{4,}\d$"),
+    "el número de transporte", "el transporte es 377119 (o 0000377119)")
 _REVISION_CAMPOS["descripcion_material"] = (
     r"MATERIAL", "El material de la guía {guia} es {valor}", None,
     "el material", "el material es B HORMIGON 12MM 12M A630-420H")
@@ -551,6 +554,7 @@ _FALTA_POR_MOTIVO = {
     "DESTINO_CONTRADICE_CATALOGO_CONFIRMADO": "la dirección difiere de la ya confirmada para la obra; falta indicar cuál es la correcta.",
     "CORRECCION_MANUAL_LOGISTICA": "falta la dirección correcta del destino.",
     "PESO_NO_DISPONIBLE": "no se leyó el peso; falta el peso en kilos.",
+    "TRANSPORTE_INCOMPLETO": "el transporte guardado está incompleto o no es válido; falta el número de transporte del original (por ejemplo 377119).",
     "FECHA_ALEJADA_RECEPCION": "la fecha leída está muy alejada de la recepción; falta confirmar o corregir la fecha de emisión.",
     "FECHA_NO_LEIDA": "no se pudo leer la fecha de emisión; falta la fecha (día-mes-año) de la guía original.",
     "DOCUMENTO_NO_PROCESADO": "Atlas no pudo leer este documento; falta el folio de la guía original (o sus datos si ya lo tiene).",
@@ -861,7 +865,8 @@ _CLIENTE_GUIA = [
 # NÚMERO DE TRANSPORTE y PLANTA DE ORIGEN de una guía, con las mismas formas
 # naturales que el cliente («el X de la guía N es V», «en la guía N, el X es
 # V», «corrige el X de la guía N a V»). El transporte usa la ruta oficial
-# DOCUMENTO_CORREGIR_CAMPO (10 dígitos exactos, ceros iniciales incluidos);
+# DOCUMENTO_CORREGIR_CAMPO (forma canónica de 10 dígitos: con o sin ceros
+# iniciales es el mismo transporte, ver atlas_core.numero_transporte);
 # la planta, la revisión de origen pendiente (DECISION_APLICAR).
 _TRANSPORTE_DOC = r"(?:EL\s+)?(?:NUMERO\s+DE\s+)?TRANSPORTE(?:\s+(?:CORRECTO|REAL|VERDADERO))?"
 _PLANTA_DOC = (r"(?:(?:LA|EL)\s+)?(?:PLANTA(?:\s+DE\s+ORIGEN)?|ORIGEN)"
@@ -1372,8 +1377,8 @@ def interpretar_determinista(texto: str) -> Intencion | None:
         for patron in _TRANSPORTE_GUIA:
             m = patron.match(plano)
             if m:
-                # El número tal como se escribió: nunca se rellenan ni quitan
-                # ceros (se valida después, con su explicación).
+                # El número tal como se escribió; se lleva a su forma canónica
+                # (ceros iniciales) al validarlo, con su explicación si no vale.
                 return Intencion("DOCUMENTO_CORREGIR_CAMPO", {
                     "numero_guia": m.group("guia"), "campo": "numero_transporte",
                     "valor": re.sub(r"[\s.\-]", "", original[m.start("v"):m.end("v")]).strip(" ,:"),
@@ -3105,7 +3110,12 @@ class OperadorB1:
         if pedido is None:
             return None
         transporte, folio = pedido
-        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == transporte]
+        from atlas_core import numero_transporte as transporte_aza
+        # P-028: lo escrito, con o sin ceros iniciales, se lleva a su forma
+        # canónica y se compara EXACTO con el dato guardado (una lectura OCR
+        # incompleta nunca se toma como ese viaje).
+        buscado = transporte_aza.canonico(transporte) or str(transporte).strip()
+        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == buscado]
         if any(str(f.get("numero_guia") or "").strip() == folio for f in filas):
             self._fijar_pendiente(estado, conversacion_id, None)
             return {"estado": "SIN_CAMBIOS", "mensaje": (
@@ -3170,7 +3180,12 @@ class OperadorB1:
         direccion_sola = _obra_suelta(resto, _DIRECCION_SUELTA)
         if partes is None and material is None and not obra_sola and not direccion_sola:
             return None
-        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == transporte]
+        from atlas_core import numero_transporte as transporte_aza
+        # P-028: lo escrito, con o sin ceros iniciales, se lleva a su forma
+        # canónica y se compara EXACTO con el dato guardado (una lectura OCR
+        # incompleta nunca se toma como ese viaje).
+        buscado = transporte_aza.canonico(transporte) or str(transporte).strip()
+        filas = [f for f in self.capa._ctx.filas() if str(f.get("numero_transporte") or "").strip() == buscado]
         propias = [f for f in filas if str(f.get("numero_guia") or "").strip() == guia]
         if not propias and (partes is not None or obra_sola or direccion_sola):
             propias = [f for f in filas if not str(f.get("numero_guia") or "").strip().isdigit()]
@@ -3460,11 +3475,16 @@ class OperadorB1:
         if "guia_origen" in intencion.menciones:
             return self._planta_origen(estado, conversacion_id, intencion, parametros, texto)
         if intencion.accion == "DOCUMENTO_CORREGIR_CAMPO" and parametros.get("campo") == "numero_transporte":
-            if not re.fullmatch(r"\d{10}", str(parametros.get("valor") or "")):
-                return {"estado": "ACLARACION_REQUERIDA", "accion": intencion.accion, "candidatos": [], "mensaje": (
-                    f"El número de transporte debe tener exactamente 10 dígitos, con sus ceros iniciales "
-                    f"(por ejemplo 0000371852); recibí «{parametros.get('valor')}». No completo ni quito ceros. "
-                    "No se corrigió nada.")}
+            # P-028 (493929): «377119» y «0000377119» son el mismo transporte.
+            # Sólo se completan ceros a la IZQUIERDA; un número incompleto o
+            # demasiado largo se explica y no se corrige nada.
+            from atlas_core import numero_transporte as transporte_aza
+            escrito = str(parametros.get("valor") or "")
+            canonico = transporte_aza.canonico(escrito)
+            if not canonico:
+                return {"estado": "ACLARACION_REQUERIDA", "accion": intencion.accion, "candidatos": [],
+                        "mensaje": transporte_aza.explicar_invalido(escrito) + " No se corrigió nada."}
+            parametros["valor"] = canonico
         if intencion.accion == "DOCUMENTO_CORREGIR_CAMPO" and parametros.get("campo") == "cliente":
             from atlas_core.catalogo_clientes import CatalogoClientes
             mencion = str(parametros.get("valor") or "")

@@ -486,7 +486,9 @@ def _transportes_pedidos(p: Mapping[str, object]) -> list[str]:
         raise _error("PARAMETRO_INVALIDO", "indica de 1 a 10 transportes")
     if any(not re.fullmatch(r"\d{4,15}", t) for t in pedidos):
         raise _error("PARAMETRO_INVALIDO", "número de transporte inválido")
-    return pedidos
+    # P-028: con o sin ceros iniciales es el mismo transporte.
+    from atlas_core.numero_transporte import canonico
+    return list(dict.fromkeys(canonico(t) or t for t in pedidos))
 
 
 def planificar(ctx, p: dict):

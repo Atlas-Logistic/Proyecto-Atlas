@@ -600,3 +600,45 @@ def test_filtro_aborta_sin_escribir_si_cambiaria_una_fila_no_seleccionada(tmp_pa
         m.reprocesar_lote_reparador(raiz_atlas=raiz, nombre_lote="LOTE1", dry_run=False,
                                     proveedor=object(), archivos=("482247.jpeg",))
     assert dataset.read_bytes() == antes
+
+
+@pytest.mark.parametrize("rut, fecha, rescata", [
+    ("13447789-K", "17-12-2026", True),      # chofer y fecha comprobados
+    ("9708225-1", "17-12-2026", False),      # P-028: otro chofer
+    ("No encontrado", "17-12-2026", False),  # P-028: falta el chofer
+    ("13447789-K", "", False),               # P-028: falta la fecha
+])
+def test_rescate_sin_fila_a_un_viaje_existente_exige_integridad_p028(tmp_path, monkeypatch, rut, fecha, rescata):
+    """El rescate de un documento sin fila hacia un transporte que YA tiene
+    guías aplica la regla única de integridad en su forma automática."""
+    raiz = _raiz(tmp_path)
+    _escribir_manifiesto(raiz, lote="LOTE1", archivos=["NUEVO.jpg"])
+    _crear_imagen(raiz, "LOTE1", "NUEVO.jpg")
+    fila_existente = _fila_base(archivo="OTRO.jpg", numero_guia="473200", numero_transporte="0000377119",
+                                rut_chofer="13.447.789-K", fecha="17-12-2026", chofer="ANDRES TORRES")
+    _escribir_dataset(raiz, [fila_existente])
+    _escribir_ledger(raiz, [])
+    monkeypatch.setattr(
+        m, "procesar_archivo",
+        lambda *a, **kw: {"numero_guia": "473999", "numero_transporte": "0000377119",
+                          "rut_chofer": rut, "fecha": fecha},
+    )
+    _stub_reconciliacion(monkeypatch, [])
+    resultado = m.reprocesar_lote_reparador(raiz_atlas=raiz, dry_run=False, proveedor=object())
+    assert resultado["documentos"][0]["fila_nueva"] is rescata
+    filas_tras = _leer_filas(raiz / "operacion" / "actual" / "analisis_completo_guias.csv")
+    assert len(filas_tras) == (2 if rescata else 1)
+    if not rescata:
+        assert resultado["documentos"][0]["motivo_no_reparado"] == "SIN_FILA_Y_SIN_IDENTIDAD_NUEVA_VALIDA"
+
+
+def test_rescate_sin_fila_con_transporte_ocr_incompleto_no_crea_fila_p028(tmp_path, monkeypatch):
+    raiz = _raiz(tmp_path)
+    _escribir_manifiesto(raiz, lote="LOTE1", archivos=["NUEVO.jpg"])
+    _crear_imagen(raiz, "LOTE1", "NUEVO.jpg")
+    _escribir_dataset(raiz, [_fila_base(archivo="OTRO.jpg", numero_guia="473200", numero_transporte="0000473200")])
+    _escribir_ledger(raiz, [])
+    monkeypatch.setattr(m, "procesar_archivo",
+                        lambda *a, **kw: {"numero_guia": "473999", "numero_transporte": "000036042"})
+    resultado = m.reprocesar_lote_reparador(raiz_atlas=raiz, dry_run=False, proveedor=object())
+    assert resultado["documentos"][0]["fila_nueva"] is False

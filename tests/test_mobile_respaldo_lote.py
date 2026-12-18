@@ -74,7 +74,7 @@ def _recibir(repo: RepositorioEnviosMobile, *, lote_id: str = "", chofer_id: str
 def _procesar(repo, envio_id, dataset, guia: str, transporte: str) -> dict:
     return procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": guia, "numero_transporte": transporte},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": guia, "numero_transporte": transporte},
     )
 
 
@@ -115,7 +115,7 @@ def test_b_lote_dos_primero_falla_segundo_resuelve_converge_por_respaldo(tmp_pat
     # Transporte ya conocido en la operación vigente (p. ej. otro
     # documento previo, no-Mobile) -- así el segundo documento de la
     # tanda se asocia por el mecanismo normal, sin depender de lote_id.
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000800000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000800000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e_falla = _recibir(repo, lote_id=lote)
@@ -143,7 +143,7 @@ def test_b_lote_dos_primero_falla_segundo_resuelve_converge_por_respaldo(tmp_pat
 
 def test_c_lote_tres_solo_uno_resuelve_los_otros_dos_convergen(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000810000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000810000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e1 = _recibir(repo, lote_id=lote)
@@ -169,7 +169,7 @@ def test_c_lote_tres_solo_uno_resuelve_los_otros_dos_convergen(tmp_path: Path) -
 def test_d_lote_de_n_documentos_converge_y_desktop_agrupa_un_solo_viaje(tmp_path: Path) -> None:
     N = 5  # deliberadamente distinto de 2+3, para no hardcodear la prueba real futura
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000820000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000820000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     envios = [_recibir(repo, lote_id=lote) for _ in range(N)]
@@ -200,7 +200,7 @@ def test_d_lote_de_n_documentos_converge_y_desktop_agrupa_un_solo_viaje(tmp_path
 # ============================================================
 
 def test_e_orden_de_llegada_no_cambia_el_resultado_final(tmp_path: Path) -> None:
-    fila_previa = {"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000830000"}
+    fila_previa = {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000830000"}
 
     # Orden 1: el que resuelve llega PRIMERO -- el que falla converge en
     # su propio primer procesamiento, sin necesitar revalidación.
@@ -240,7 +240,7 @@ def test_e_orden_de_llegada_no_cambia_el_resultado_final(tmp_path: Path) -> None
 
 def test_f_revalidacion_posterior_converge_y_luego_se_estabiliza(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000840000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000840000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e_falla = _recibir(repo, lote_id=lote)
@@ -267,8 +267,8 @@ def test_f_revalidacion_posterior_converge_y_luego_se_estabiliza(tmp_path: Path)
 def test_g_lote_con_transportes_incompatibles_no_autoasocia(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     _dataset_con_filas(dataset, [
-        {"archivo": "desktop/t1.jpg", "numero_guia": "991", "numero_transporte": "0000850001"},
-        {"archivo": "desktop/t2.jpg", "numero_guia": "992", "numero_transporte": "0000850002"},
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/t1.jpg", "numero_guia": "991", "numero_transporte": "0000850001"},
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/t2.jpg", "numero_guia": "992", "numero_transporte": "0000850002"},
     ])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
@@ -297,7 +297,7 @@ def test_g_lote_con_transportes_incompatibles_no_autoasocia(tmp_path: Path) -> N
 
 def test_h_idempotencia_reintento_lote_y_revalidacion(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000860000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000860000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     envio_id = str(uuid.uuid4())
@@ -342,7 +342,7 @@ def test_h_idempotencia_reintento_lote_y_revalidacion(tmp_path: Path) -> None:
 
 def test_i_lote_id_ausente_comportamiento_historico_intacto(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000870000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000870000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     # Ningún envío de este test trae lote_id -- Mobile V1 histórico
     # (una sola foto, sin tanda).
@@ -367,7 +367,7 @@ def test_i_lote_id_ausente_comportamiento_historico_intacto(tmp_path: Path) -> N
 
 def test_j_transporte_propio_contradictorio_con_lote_no_se_sobrescribe(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000880000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000880000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e_resuelto = _recibir(repo, lote_id=lote)

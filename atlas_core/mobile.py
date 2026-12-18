@@ -605,11 +605,24 @@ def asociar_documento(
             "motivo": "La guía ya existe con un transporte distinto al leído en este documento; no se asocia sin corroboración.",
             "documento_ya_existe": True,
         }
+    via_transporte = False
     if not candidatas and transporte_valido(transporte):
         candidatas = [f for f in filas if f.get("numero_transporte") == transporte]
+        via_transporte = bool(candidatas)
     transportes = sorted({f.get("numero_transporte", "") for f in candidatas if f.get("numero_transporte")})
     documento_ya_existe = bool(candidatas_por_guia)
 
+    if len(transportes) == 1:
+        # P-028: la guía se uniría sola a un viaje existente (por el transporte
+        # leído o por su folio ya registrado). Misma regla de integridad que
+        # los caminos manuales, en su forma automática: sin chofer Y fecha
+        # comprobados no se asocia. Por folio se compara también con la fila
+        # de ese folio: un folio repetido de otro chofer o de otra fecha no es
+        # este documento.
+        bloqueo = _bloqueo_integridad(datos, filas, transportes[0], guia, documento_ya_existe,
+                                      excluir_guia=via_transporte)
+        if bloqueo:
+            return bloqueo
     if len(transportes) == 1:
         return {"estado": "ASOCIADO_AUTOMATICAMENTE", "numero_transporte": transportes[0], "numero_guia": guia, "candidatos": transportes, "motivo": "Coincidencia exacta determinista de guía/transporte.", "documento_ya_existe": documento_ya_existe}
     if len(transportes) > 1:
@@ -649,6 +662,9 @@ def asociar_documento(
     if not transporte_valido(transporte) and candidatos_lote:
         candidatos_lote_unicos = sorted(set(candidatos_lote))
         if len(candidatos_lote_unicos) == 1:
+            bloqueo = _bloqueo_integridad(datos, filas, candidatos_lote_unicos[0], guia, documento_ya_existe)
+            if bloqueo:
+                return bloqueo
             return {
                 "estado": "ASOCIADO_AUTOMATICAMENTE", "numero_transporte": candidatos_lote_unicos[0],
                 "numero_guia": guia, "candidatos": candidatos_lote_unicos,
@@ -683,6 +699,25 @@ def asociar_documento(
     return {
         "estado": "SIN_ASOCIACION", "numero_transporte": "", "numero_guia": guia, "candidatos": [],
         "motivo": motivo, "documento_ya_existe": documento_ya_existe,
+    }
+
+
+def _bloqueo_integridad(datos: Mapping[str, object], filas: list[dict[str, str]], transporte: str,
+                        guia: str, documento_ya_existe: bool, *, excluir_guia: bool = True) -> dict[str, object] | None:
+    """P-028: regla única de `atlas_core.integridad_viaje` antes de unir sola
+    una guía a un viaje existente. Camino AUTOMÁTICO: una contradicción de
+    chofer o fecha, o un dato que falte (en la guía o en el viaje), la deja
+    para una persona con el motivo explícito; nunca se asocia."""
+    from atlas_core.integridad_viaje import verificar_pertenencia
+    viaje = [f for f in filas if str(f.get("numero_transporte", "")).strip() == transporte
+             and not (excluir_guia and guia and str(f.get("numero_guia", "")).strip() == guia)]
+    verificacion = verificar_pertenencia(datos, viaje, numero_transporte=transporte)
+    if verificacion.completa:
+        return None
+    return {
+        "estado": "PROPUESTA_REQUIERE_REVISION", "numero_transporte": "", "numero_guia": guia,
+        "candidatos": [transporte], "motivo": verificacion.mensaje,
+        "bloqueo_integridad": verificacion.codigo, "documento_ya_existe": documento_ya_existe,
     }
 
 

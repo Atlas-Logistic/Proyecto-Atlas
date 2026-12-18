@@ -3729,6 +3729,20 @@ def procesar_archivo(
             _motivo(MotivoRevisionDocumento.OBRA_DESTINO_SIN_CORROBORAR)
 
     numero_transporte_actual = datos.get("número de transporte")
+    # P-028 (480728, «000036042»): el patrón OCR admite de 8 a 14 dígitos. Una
+    # lectura que no es un transporte completo de 10 dígitos nunca pasa a ser
+    # un transporte operativo (formaría su propio viaje): se conserva como
+    # evidencia en las métricas y el documento va a Revisión como transporte
+    # no leído, con su vía de resolución de siempre (original + corrección).
+    # Nunca se completa ni se normaliza una lectura OCR.
+    from atlas_core.numero_transporte import es_canonico as _transporte_completo
+    if (numero_transporte_actual and numero_transporte_actual != "No encontrado"
+            and not _transporte_completo(numero_transporte_actual)):
+        datos["_transporte_leido_no_valido"] = str(numero_transporte_actual)
+        datos["número de transporte"] = "No encontrado"
+        numero_transporte_actual = "No encontrado"
+        if datos.get("_etiqueta_transporte_documental") == "NO":
+            datos["_etiqueta_transporte_documental"] = "SI"  # algo se leyó: no es omisión del mandante
     chofer_actual_final = datos.get("chofer")
     cliente_actual_final = datos.get("cliente")
     documento_degradado = _documento_degradado(datos, descripcion)
@@ -4308,6 +4322,8 @@ def procesar_archivo(
     if evaluar_credibilidad_peso(peso_kg_final).nivel != NivelCredibilidad.CONFIABLE:
         _motivo(MotivoRevisionDocumento.PESO_OPERACIONALMENTE_ATIPICO)
 
+    if datos.get("_transporte_leido_no_valido"):
+        metricas["transporte_leido_no_valido"] = str(datos["_transporte_leido_no_valido"])
     resultado = {
         "numero_guia": str(datos.get("número de guía", "No encontrado")),
         "numero_transporte": str(datos.get("número de transporte", "No encontrado")),
@@ -5247,6 +5263,15 @@ def corroborar_campos_viaje_entre_guias_hermanas(
                 fila, consenso, textos_ocr_por_archivo.get(archivo, ()),
                 [str(h.get(c, "")) for h in hermanas for c in ("despachar_a_crudo", "direccion_entrega")],
             )
+            # P-028: regla única de integridad. La fecha ya coincide (grupo);
+            # el chofer debe quedar comprobado por la propia guía: su RUT
+            # legible o leído en su propio texto OCR. Una contradicción nunca
+            # califica.
+            from atlas_core.integridad_viaje import verificar_pertenencia
+            if not verificar_pertenencia(fila, hermanas, numero_transporte=transporte).admitida:
+                continue
+            if "rut_chofer" not in senales:
+                continue
             if len(senales & _SENALES_IDENTIDAD_VIAJE) >= 2 and len(senales) >= 3:
                 calificados.append((transporte, hermanas, consenso, senales))
         if len(calificados) != 1:

@@ -75,11 +75,11 @@ def test_misma_guia_ya_presente_no_duplica_la_fila(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     _dataset_con_fila(dataset, {
         "archivo": "desktop/460807.jpeg", "numero_guia": "460807",
-        "numero_transporte": "0000351135", "estado_procesamiento": "OK",
+        "rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_transporte": "0000351135", "estado_procesamiento": "OK",
     })
     registro = procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "460807", "numero_transporte": "0000351135"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "460807", "numero_transporte": "0000351135"},
     )
     assert registro["estado"] == "ASOCIADO"
     assert registro["archivo_dataset"] == ""  # no se escribió fila nueva
@@ -92,7 +92,7 @@ def test_reprocesar_el_mismo_envio_no_duplica_la_fila(tmp_path: Path) -> None:
     repo, envio_id = _recibir(tmp_path)
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     _dataset_vacio(dataset)
-    procesador = lambda ruta: {"numero_guia": "555111", "numero_transporte": "0000999888"}
+    procesador = lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "555111", "numero_transporte": "0000999888"}
     procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=procesador)
     procesar_envio_mobile(repo, envio_id, dataset=dataset, procesador=procesador)
     with dataset.open(encoding="utf-8-sig", newline="") as archivo:
@@ -111,7 +111,7 @@ def test_mobile_usa_el_selector_normal_de_proveedor_ocr(tmp_path: Path, monkeypa
 
     def procesar(ruta, **kwargs):
         observado.update(kwargs)
-        return {"numero_guia": "555111", "numero_transporte": "0000999888"}
+        return {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "555111", "numero_transporte": "0000999888"}
 
     monkeypatch.setattr(mobile, "procesar_archivo", procesar)
     procesar_envio_mobile(repo, envio_id)
@@ -126,7 +126,7 @@ def test_foto_ilegible_es_problema_de_captura_no_incidencia_documental(tmp_path:
     _dataset_vacio(dataset)
     registro = procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "No encontrado", "numero_transporte": "No encontrado"},
     )
     assert registro["estado"] == "REQUIERE_REVISION"
     assert registro["problema_captura"] is True
@@ -285,10 +285,10 @@ def test_dataset_de_esquema_reducido_nunca_recibe_una_escritura_con_esquema_comp
     repo, envio_id = _recibir(tmp_path)
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
     dataset.parent.mkdir(parents=True)
-    dataset.write_text("numero_guia;numero_transporte\n464265;0000351135\n", encoding="utf-8-sig")
+    dataset.write_text("numero_guia;numero_transporte;rut_chofer;fecha\n464265;0000351135;13447789-K;17-12-2026\n", encoding="utf-8-sig")
     registro = procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": "999000", "numero_transporte": "0000111222"},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "999000", "numero_transporte": "0000111222"},
     )
     assert registro["archivo_dataset"] == ""
     contenido = dataset.read_text(encoding="utf-8-sig")
@@ -389,7 +389,7 @@ def test_decisiones_pendientes_previas_de_desktop_no_se_pierden_al_procesar_mobi
     }), encoding="utf-8")
 
     def _procesador(ruta: Path) -> dict:
-        return {"numero_guia": "555111", "numero_transporte": "0000999888"}
+        return {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "555111", "numero_transporte": "0000999888"}
 
     procesar_envio_mobile(
         repo, envio_id, dataset=dataset, carpeta_catalogos=catalogos, procesador=_procesador,

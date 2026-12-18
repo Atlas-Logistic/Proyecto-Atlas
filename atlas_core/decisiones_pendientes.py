@@ -92,6 +92,8 @@ TIPOS_SOPORTADOS = frozenset({
     "PESO_VIAJE_IMPLAUSIBLE", "PESO_NO_DISPONIBLE", "FECHA_SOSPECHOSA",
     # P-026: documento que no se pudo leer o sin folio (por archivo).
     "DOCUMENTO_SIN_LECTURA",
+    # P-028 (480728): transporte guardado incompleto o no válido; se corrige con B1.
+    "TRANSPORTE_INVALIDO",
 })
 _AUSENTES = {"", "No encontrado", "REVISAR", "Ilegible"}
 # Peso total del viaje > 30 t (`credibilidad_campos`): Javier confirma que

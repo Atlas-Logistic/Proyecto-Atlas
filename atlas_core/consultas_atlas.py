@@ -813,7 +813,16 @@ def _fila_coincide(
                 valores = _valores_multivalor(viaje, columna)
             else:
                 valores = (str(viaje.get(columna, "")).strip(),)
-        if campo in _FILTROS_SUBCADENA:
+        if campo == "numero_transporte":
+            # P-028 (493929): «377119» encuentra el viaje 0000377119. Lo
+            # escrito se lleva a su forma canónica y se compara EXACTO con
+            # el dato guardado: una lectura OCR incompleta no aparece.
+            # Un transporte heredado no canónico («000036042») se encuentra
+            # escribiendo «36042», sin volverse válido.
+            from atlas_core.numero_transporte import coincide_en_busqueda
+            if not any(coincide_en_busqueda(valor, v) for v in valores):
+                return False
+        elif campo in _FILTROS_SUBCADENA:
             if not any(valor_normalizado in normalizar_texto_atlas(v) for v in valores):
                 return False
         else:

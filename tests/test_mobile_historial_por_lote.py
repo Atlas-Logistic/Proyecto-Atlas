@@ -41,7 +41,7 @@ def _recibir(repo: RepositorioEnviosMobile, *, lote_id: str = "") -> str:
 def _procesar(repo, envio_id, dataset, guia: str, transporte: str) -> dict:
     return procesar_envio_mobile(
         repo, envio_id, dataset=dataset,
-        procesador=lambda ruta: {"numero_guia": guia, "numero_transporte": transporte},
+        procesador=lambda ruta: {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": guia, "numero_transporte": transporte},
     )
 
 
@@ -79,8 +79,8 @@ def test_hermano_que_converge_en_la_misma_pasada_cuenta_para_los_siguientes(tmp_
     # asocia y, como se recorre por orden de llegada, sus hermanos lo ven
     # ya resuelto (relectura fresca, no el snapshot inicial).
     _dataset_con_filas(dataset, [
-        {"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000900000"},
-        *[{"archivo": f"mobile/{e}/original.jpg", "numero_guia": g, "numero_transporte": t}
+        {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000900000"},
+        *[{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": f"mobile/{e}/original.jpg", "numero_guia": g, "numero_transporte": t}
           for e, g, t in ((e_lider, "T1", "0000900000"), (e_2, "T2", "No encontrado"), (e_3, "T3", "No encontrado"))],
     ])
     resultado = revalidar_asociacion_mobile_sin_ocr(repo, dataset=dataset)
@@ -94,7 +94,7 @@ def test_hermano_que_converge_en_la_misma_pasada_cuenta_para_los_siguientes(tmp_
 
 def test_hermano_que_llega_durante_la_pasada_cuenta(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000910000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000910000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e_falla = _recibir(repo, lote_id=lote)
@@ -121,7 +121,7 @@ def test_hermano_que_llega_durante_la_pasada_cuenta(tmp_path: Path) -> None:
 
 def test_hermano_borrado_durante_la_pasada_no_cuenta_ni_rompe(tmp_path: Path) -> None:
     dataset = tmp_path / "operacion/actual/analisis_completo_guias.csv"
-    _dataset_con_filas(dataset, [{"archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000920000"}])
+    _dataset_con_filas(dataset, [{"rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "desktop/otra.jpg", "numero_guia": "999", "numero_transporte": "0000920000"}])
     repo = RepositorioEnviosMobile(tmp_path)
     lote = str(uuid.uuid4())
     e_falla = _recibir(repo, lote_id=lote)

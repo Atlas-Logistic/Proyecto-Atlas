@@ -208,12 +208,12 @@ class CloudMobileRunnerProcesamientoTests(unittest.TestCase):
         with self.dataset.open("w", newline="", encoding="utf-8-sig") as archivo:
             escritor = csv.DictWriter(archivo, fieldnames=COLUMNAS, delimiter=";")
             escritor.writeheader()
-            escritor.writerow({**{c: "" for c in COLUMNAS}, "archivo": "previo.jpg", "numero_guia": "700001", "numero_transporte": "0000800001"})
+            escritor.writerow({**{c: "" for c in COLUMNAS}, "rut_chofer": "13447789-K", "fecha": "17-12-2026", "archivo": "previo.jpg", "numero_guia": "700001", "numero_transporte": "0000800001"})
         self.repo = RepositorioEnviosMobile(self.raiz)
         self.ocr = []
         def ocr_simulado(ruta, **_kwargs):
             self.ocr.append(Path(ruta).parent.name)
-            return {"numero_guia": "900001", "numero_transporte": "0000800001"}
+            return {"rut_chofer": "13447789-K", "fecha": "17-12-2026", "numero_guia": "900001", "numero_transporte": "0000800001"}
         self.parches = [patch.object(mobile, "procesar_archivo", ocr_simulado), patch.object(mobile, "crear_proveedor_ocr", lambda *_args, **_kwargs: object())]
         for p in self.parches: p.start()
 

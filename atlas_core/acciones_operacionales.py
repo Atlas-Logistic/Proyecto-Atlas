@@ -1849,13 +1849,14 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     (eventos y agrupaciones viven fuera del dataset) y las filas de los dos
     viajes involucrados, que el preview muestra."""
     from atlas_core.agrupacion_viajes import agrupaciones_activas
+    from atlas_core.numero_transporte import clave as clave_aza
     anterior = _transporte(fila)
     # Misma protección para ambos extremos: sacar la guía de un viaje con
     # eventos/agrupación o meterla en uno los alteraría en silencio.
     for transporte in (t for t in (anterior, nuevo) if t):
         eventos = [e for e in _leer_json(ctx.actual / "eventos_operacionales.json", {}).get("eventos") or []
                    if isinstance(e, dict) and e.get("estado", "ACTIVO") == "ACTIVO"
-                   and str(e.get("numero_transporte", "")).strip() == transporte]
+                   and clave_aza(e.get("numero_transporte", "")) == clave_aza(transporte)]
         if eventos:
             raise ErrorAccionOperacional(
                 "PRECONDICION_FALLIDA",
@@ -1863,7 +1864,7 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
                 "resuélvalos primero",
             )
         agrupaciones = [a for a in agrupaciones_activas(ctx.actual)
-                        if transporte in {str(t).strip() for t in a.get("transportes") or []}]
+                        if clave_aza(transporte) in {clave_aza(t) for t in a.get("transportes") or []}]
         if agrupaciones:
             raise ErrorAccionOperacional(
                 "PRECONDICION_FALLIDA",
@@ -1873,8 +1874,22 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     filas = ctx.filas()
     archivo = str(fila.get("archivo", ""))
     origen = [f for f in filas if anterior and _transporte(f) == anterior and str(f.get("archivo", "")) != archivo]
+    # P-028: `nuevo` llega en forma canónica; el viaje destino se busca EXACTO
+    # (una lectura OCR incompleta nunca se toma como ese viaje).
     destino = [f for f in filas if _transporte(f) == nuevo and str(f.get("archivo", "")) != archivo]
-    return {"origen": origen, "destino": destino}
+    # P-028: regla única de integridad al unir la guía a un viaje existente.
+    # Contradicción de chofer o fecha: bloquea siempre. Datos faltantes: la
+    # vista previa lo advierte y sólo la confirmación explícita de la persona
+    # (este canal nunca aplica sin ella) une la guía.
+    from atlas_core.integridad_viaje import verificar_pertenencia
+    verificacion = verificar_pertenencia(fila, destino, numero_transporte=nuevo)
+    if not verificacion.admitida:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", verificacion.mensaje)
+    avisos = []
+    if verificacion.faltantes:
+        avisos = [f"ADVERTENCIA: {verificacion.mensaje}", *verificacion.avisos,
+                  f"Original de la guía: {archivo}. Confirme sólo si lo revisó y la guía pertenece a ese viaje."]
+    return {"origen": origen, "destino": destino, "avisos": avisos, "faltantes": list(verificacion.faltantes)}
 
 
 # Caso real 484396 (0000369573, SALOMÓN PIZARRO): desde una tarjeta de rampla,
@@ -1979,6 +1994,15 @@ def _plan_documento_campo(ctx: _Contexto, p: dict) -> Plan:
     if archivo in archivos_en_investigacion(ctx.raiz):
         raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el documento está en investigación (cuarentena)")
     campo, valor = str(p["campo"]).lower(), str(p["valor"])
+    if campo == "numero_transporte":
+        # P-028 (493929): todo canal (B1, ficha, Revisión, Envíos Mobile, lote)
+        # escribe la forma canónica. «377119» es 0000377119, y así el
+        # transporte coincide con su viaje y con sus duplicados.
+        from atlas_core import numero_transporte as transporte_aza
+        canonico = transporte_aza.canonico(valor)
+        if not canonico:
+            raise ErrorAccionOperacional("PARAMETRO_INVALIDO", transporte_aza.explicar_invalido(valor))
+        valor = p["valor"] = canonico
     # Antes de comparar con el valor actual: repetir una patente ya mal
     # ubicada debe explicar el tipo, no responder «sin cambios».
     _validar_tipo_patente_para_campo(ctx, campo, valor)
@@ -2295,6 +2319,7 @@ def _plan_documento_transporte(ctx: _Contexto, p: dict, fila: dict[str, str], *,
                                       "valor_documental": d.get("valor_documental")} for d in obsoletas],
         },
         consecuencias=[
+            *viajes.get("avisos", []),  # P-028: datos de la guía que no se pudieron comprobar
             f"La guía {guia} ({archivo}) pasa del transporte {anterior or '(vacío)'} al {nuevo}; "
             "ningún otro campo del documento cambia.",
             (f"El viaje {anterior} queda con {len(guias_origen)} guía(s)" if anterior else "Sin viaje de origen")
@@ -4035,7 +4060,10 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
         raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "indica al menos una guía o un transporte")
     if any(not re.fullmatch(r"\d{3,12}", g) for g in guias + pedidos_transporte):
         raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "guias/transportes: sólo números")
-    clave = lambda t: str(t or "").lstrip("0")  # noqa: E731 -- 0000372894 == 372894
+    # P-028: lo pedido («372894» o «0000372894») se lleva a su forma canónica y
+    # se busca EXACTO en el dataset; una lectura OCR incompleta no es ese viaje.
+    from atlas_core.numero_transporte import canonico
+    clave = lambda t: canonico(t) or str(t or "").strip()  # noqa: E731
     try:
         grupos = agrupaciones_activas(ctx.actual)
     except (OSError, ValueError):
@@ -4050,11 +4078,11 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
                 principal_de[t] = principal
             transportes_de[principal] = miembros
     transportes_por_guia: dict[str, set[str]] = {}
-    conocidos: dict[str, str] = {}  # clave sin ceros -> transporte del dataset
+    conocidos: dict[str, str] = {}  # transporte del dataset, tal como está guardado
     for fila in ctx.filas():
         guia, transporte = str(fila.get("numero_guia", "")).strip(), _transporte(fila)
         if transporte:
-            conocidos.setdefault(clave(transporte), transporte)
+            conocidos.setdefault(transporte, transporte)
         if guia in guias:
             transportes_por_guia.setdefault(guia, set()).add(transporte)
     detalle = []
@@ -4069,6 +4097,13 @@ def _plan_viaje_observacion(ctx: _Contexto, p: dict) -> Plan:
             viaje_de_pedido[("guia", guia)] = viajes[0]
     for pedido in pedidos_transporte:
         transporte = conocidos.get(clave(pedido))
+        if not transporte:
+            # P-028: un transporte heredado no canónico («000036042») se
+            # encuentra escribiéndolo como se lee («36042»), sólo si es único.
+            # Encontrarlo no lo vuelve válido ni lo une a otro viaje.
+            from atlas_core.numero_transporte import coincide_en_busqueda
+            heredados = sorted(t for t in conocidos if coincide_en_busqueda(pedido, t))
+            transporte = heredados[0] if len(heredados) == 1 else None
         detalle.append({"numero_transporte_pedido": pedido, "numero_transporte": transporte or pedido,
                         "estado": "" if transporte else "NO_ENCONTRADO"})
         if transporte:

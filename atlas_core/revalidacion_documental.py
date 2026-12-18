@@ -8233,6 +8233,15 @@ def reconciliar_bandeja_decisiones(
             _leer_filas(dataset), pendientes_actuales, decisiones_aplicadas_ledger,
             guias_objetivo=guias_objetivo,
         )
+    # P-028 (480728): un transporte guardado incompleto o no válido se pide a
+    # una persona en Revisión (B1 en la tarjeta); nunca se corrige solo.
+    from atlas_core.alertas_transporte import actualizar_alertas_transporte
+    try:
+        pendientes_actuales = actualizar_alertas_transporte(
+            _leer_filas(dataset), pendientes_actuales, guias_objetivo=guias_objetivo)
+    except (OSError, ValueError) as exc:
+        # Sin dataset legible no se publica la señal; la reconciliación sigue.
+        logger.warning("No se pudieron evaluar los transportes inválidos (P-028): %s", exc)
 
     # Bloque 472339/CASA HELSINSKI -- red de seguridad GENERAL: antes de
     # reconciliar, se completa cualquier decisión de obra/destino
