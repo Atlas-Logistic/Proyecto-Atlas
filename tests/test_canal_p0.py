@@ -70,6 +70,13 @@ def equipo():
 @pytest.mark.parametrize("incidente", ["puente", "registro_anterior", "fallo_salud", "durante_salud", "asar_salud"])
 def test_canal_hasta_consumidor_sin_zip_local(remoto, equipo, monkeypatch, incidente):
     pc = equipo
+    # La base real del ensayo debe coincidir con el retorno certificado.
+    import io
+    import zipfile
+    remoto.m["equipos"]["CASA"]["retorno"]["commit_motor"] = pc.c1
+    with zipfile.ZipFile(io.BytesIO(remoto.drive["1"])) as z:
+        for nombre in (aa.ASAR, aa.PUENTE.as_posix()):
+            (pc.recursos / nombre).write_bytes(z.read("resources/" + nombre))
     remoto.m["commit_motor"] = pc.c2
     remoto.fijar()
     resultado = d.validar_candidato("v2", manifiesto_drive="manifiesto")

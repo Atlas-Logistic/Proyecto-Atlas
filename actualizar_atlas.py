@@ -69,6 +69,7 @@ def main(argv=None) -> int:
     parser.add_argument("--estado", default=None, help="Carpeta de estado (por defecto LOCALAPPDATA\\Atlas\\actualizacion)")
     modo = parser.add_mutually_exclusive_group()
     modo.add_argument("--validar-distribucion", action="store_true")
+    modo.add_argument("--retorno-autorizado", metavar="SHA256", help="Permiso local certificado de un solo uso")
     modo.add_argument("--publicar", action="store_true")
     modo.add_argument("--cerrar-distribucion", action="store_true")
     parser.add_argument("--manifiesto-drive")
@@ -136,21 +137,21 @@ def main(argv=None) -> int:
     if recursos is None and not args.sin_desktop:
         recursos = _recursos_por_defecto()
     token = os.environ.get("ATLAS_CLOUD_MOTOR_TOKEN", "").strip()
-    if not token:
-        print(json.dumps({"estado": "SIN_VERIFICAR", "detalle": "sin ATLAS_CLOUD_MOTOR_TOKEN"}))
-        return 0
     from atlas_core.estado_confirmado import ClienteEstado
-    cliente = ClienteEstado(os.environ.get("ATLAS_CLOUD_MOBILE_URL", "").strip() or URL_CLOUD_POR_DEFECTO, token, 30.0)
+    cliente = ClienteEstado(os.environ.get("ATLAS_CLOUD_MOBILE_URL", "").strip() or URL_CLOUD_POR_DEFECTO,
+                            token, 30.0) if token else None
     actualizador = aa.Actualizador(motor=Path(args.motor), recursos=recursos, cliente=cliente,
                                    estado=Path(args.estado) if args.estado else base_local() / "actualizacion",
                                    python=config.get("python") or sys.executable, raiz=Path(raiz) if raiz else None,
                                    proceso_desktop=args.proceso_desktop, desktop_exe=_ejecutable(args, recursos))
     try:
-        resultado = actualizador.actualizar()
-    except Exception as error:  # noqa: BLE001 - Atlas arranca igual con lo instalado
-        logging.getLogger(__name__).exception("Actualización no realizada")
-        resultado = {"estado": "ERROR", "detalle": f"{type(error).__name__}: {error}"}
+        resultado = actualizador.actualizar(retorno_autorizado=args.retorno_autorizado)
+    except Exception as error:
+        print(json.dumps({"estado": "ARRANQUE_BLOQUEADO", "error": type(error).__name__}))
+        return 2
     print(json.dumps(resultado, ensure_ascii=False))
+    if args.retorno_autorizado is not None and resultado["estado"] != "ACTUALIZADA":
+        return 2
     return 0
 
 

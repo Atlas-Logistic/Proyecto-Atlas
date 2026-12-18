@@ -41,6 +41,14 @@ def git(cwd: Path, *args: str) -> str:
     return r.stdout.strip()
 
 
+def anclar(motor, clase, datos):
+    bruto = aa._serializar(datos)
+    huella = aa._sha(bruto)
+    oid = subprocess.check_output(["git", "hash-object", "-w", "--stdin"], cwd=motor, input=bruto)
+    git(motor, "update-ref", "refs/atlas/" + clase + "/" + huella, oid.decode().strip())
+    return huella
+
+
 class Cliente:
     def __init__(self):
         self.archivos: dict[str, str] = {}
@@ -60,6 +68,15 @@ class Cliente:
         d = aa.validar_descriptor({"tipo": aa.TIPO_DESCRIPTOR, "formato": 1, "version": version,
                                    "nivel_custodia_minimo": nivel, "motor": {"rama": rama, "commit": commit},
                                    "desktop": desktop})
+        if paquete is not None and hasattr(self, "motor"):
+            with tempfile.TemporaryDirectory() as tmp:
+                aa._extraer_paquete(paquete, Path(tmp))
+                ficha = dict(version=version, fecha="2026-12-18", commit_motor=commit, rama_motor=rama,
+                             commit_desktop="b"*40, commit_kit_casa="c"*40, nivel_custodia_minimo=nivel,
+                             contenido=aa.control.componentes(Path(tmp)),
+                             equipos={e: dict(commit="c"*40, retorno=self.base) for e in ("CASA", "OFICINA")})
+                d["distribucion"] = dict(fecha=ficha["fecha"], drive_id="sintetico01",
+                                         sha256=anclar(self.motor, "certificados", ficha))
         datos = aa._serializar(d)
         self.objetos[hashlib.sha256(datos).hexdigest()] = datos
         self.archivos[aa.RUTA_DESCRIPTOR] = hashlib.sha256(datos).hexdigest()
@@ -73,6 +90,8 @@ class Actualizacion(unittest.TestCase):
         git(base, "init", "--bare", "-q", str(origen))
         git(base, "init", "-q", "-b", "rel", str(taller))
         (taller / "version.txt").write_text("1", encoding="utf-8")
+        (taller / "atlas_core").mkdir()
+        (taller / "atlas_core/control_actualizacion.py").write_text("# sintetico")
         git(taller, "add", "-A")
         git(taller, "commit", "-q", "-m", "v1")
         self.c1 = git(taller, "rev-parse", "HEAD")
@@ -100,6 +119,8 @@ class Actualizacion(unittest.TestCase):
         self.asar_v1 = hashlib.sha256((self.recursos / "app.asar").read_bytes()).hexdigest()
         self.asar_v2 = hashlib.sha256((nuevos / "app.asar").read_bytes()).hexdigest()
         self.cliente = Cliente()
+        self.cliente.motor = self.motor
+        self.cliente.base = dict(commit_motor=self.c1, contenido=aa.control.componentes(self.recursos))
         self.estado = base / "estado"
         self._salud = patch.object(aa.Actualizador, "_salud", return_value={"motor_nivel": 1})
         self._salud.start()
@@ -159,8 +180,15 @@ class Actualizacion(unittest.TestCase):
         self.assertEqual(puente.read_bytes(), b"v1")
         self.assertEqual(self.actualizador().actualizar()["estado"], "AL_DIA")
 
-    def test_primer_arranque_kit_revierte_si_falla_salud(self):
+    def test_no_cambia_asar_lateralmente(self):
         self.cliente.publicar("kit", self.c1, paquete=self.paquete)
+        antes = self.instalado()
+        self.assertEqual(self.actualizador().actualizar()["estado"], "NO_APLICADA")
+        self.assertEqual(self.instalado(), antes)
+
+    def test_primer_arranque_kit_revierte_si_falla_salud(self):
+        self.cliente.publicar("kit", self.c1, paquete=aa.empaquetar_desktop(self.recursos))
+        (self.recursos / aa.PUENTE).write_bytes(b"puente danado")
         antes = self.instalado()
         with patch.object(aa.Actualizador, "_salud", side_effect=aa.ErrorActualizacion("fallo")):
             self.assertEqual(self.actualizador().actualizar()["estado"], "REVERTIDA")
@@ -199,6 +227,8 @@ class Actualizacion(unittest.TestCase):
                 (self.estado / "version_instalada.json").unlink(missing_ok=True)
                 (self.estado / "versiones_fallidas.json").unlink(missing_ok=True)
                 (self.recursos / "app.asar").write_bytes(asar({"main.js": b"v1"}))
+
+                (self.recursos / aa.PUENTE).write_bytes(b"v1")
 
                 def corte(_self, f, fase=fase):
                     if f == fase:

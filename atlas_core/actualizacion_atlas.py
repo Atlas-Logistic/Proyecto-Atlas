@@ -23,6 +23,7 @@ hasta que se publique otra.
 """
 from __future__ import annotations
 
+from . import control_actualizacion as control
 import hashlib
 import io
 import json
@@ -267,7 +268,10 @@ class Actualizador:
     def _escribir(self, ruta: Path, datos) -> None:
         ruta.parent.mkdir(parents=True, exist_ok=True)
         temporal = ruta.with_name(f"{ruta.name}.{os.getpid()}.tmp")
-        temporal.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
+        with temporal.open("w", encoding="utf-8") as f:
+            json.dump(datos, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(temporal, ruta)
 
     def _corte(self, fase: str) -> None:
@@ -275,25 +279,55 @@ class Actualizador:
             os._exit(9)
 
     # ---------------------------------------------------------------
-    def actualizar(self) -> dict:
+    def actualizar(self, *, retorno_autorizado=None) -> dict:
+        """El lanzador debe impedir el arranque si esta operación propaga un error."""
+        git_dir = Path(_git(self.motor, "rev-parse", "--absolute-git-dir").stdout.strip())
+        with control.exclusivo(git_dir), control.exclusivo(self.estado):
+            resultado = self._actualizar(retorno_autorizado)
+            if self._diario.exists():
+                raise ErrorActualizacion("queda una transacción pendiente")
+            if self._instalado.exists() and resultado["estado"] != "ACTUALIZADA":
+                sello = json.loads(self._instalado.read_text(encoding="utf8"))
+                if sello.get("par_verificado"):
+                    control.exigir(self.recursos and commit_actual(self.motor) == sello["motor_commit"]
+                                   and _sha(empaquetar_desktop(self.recursos)) == sello["desktop_paquete_sha256"],
+                                   "instalación divergente, requiere recuperación")
+            return resultado
+
+    def _actualizar(self, permiso) -> dict:
         resultado: dict = {"motor_antes": commit_actual(self.motor)}
         if self._diario.exists():
-            resultado["recuperacion"] = self._recuperar_interrumpida()
+            if self._desktop_en_uso():
+                raise ErrorActualizacion("cierre Desktop para recuperar")
+            from contextlib import nullcontext
+            from .exclusion_local import TurnoEscritura
+            with TurnoEscritura(self.raiz, espera_segundos=30) if self.raiz else nullcontext():
+                resultado["recuperacion"] = self._recuperar_interrumpida()
+        if self.cliente is None:
+            return {**resultado, "estado": "SIN_VERIFICAR"}
         try:
-            manifiesto = {r: s for r, s, _v in self.cliente.manifiesto().get("archivos", [])}
+            filas = self.cliente.manifiesto()["archivos"]
+            manifiesto = {r: s for r, s, _v in filas}
+            control.exigir(len(manifiesto) == len(filas), "manifiesto ambiguo")
             descriptor = leer_descriptor(manifiesto, self.cliente.descargar)
         except Exception as error:  # noqa: BLE001 - sin Cloud se arranca con lo instalado
-            return {**resultado, "estado": "SIN_VERIFICAR", "detalle": str(error)}
+            return {**resultado, "estado": "SIN_VERIFICAR", "detalle": type(error).__name__}
         if descriptor is None:
             return {**resultado, "estado": "SIN_VERSION_PUBLICADA"}
         clave = self._clave(descriptor, manifiesto)
         resultado["version"] = descriptor["version"]
-        if self._al_dia(descriptor):
+        if permiso is None and self._al_dia(descriptor):
+            if self.recursos:
+                try:
+                    ficha = control.certificado(self.motor, descriptor)
+                    control.cotejar(self.recursos, ficha)
+                except (ErrorActualizacion, KeyError, ValueError, TypeError) as error:
+                    return {**resultado, "estado": "NO_APLICADA", "detalle": str(error)}
             return {**resultado, "estado": "AL_DIA"}
         fallidas = self._leer(self._fallidas, {})
         if fallidas.get(clave, {}).get("intentos", 0) >= MAX_INTENTOS:
             return {**resultado, "estado": "VERSION_FALLIDA_OMITIDA", "detalle": fallidas[clave]}
-        return {**resultado, **self._aplicar(descriptor, clave)}
+        return {**resultado, **self._aplicar(descriptor, clave, permiso)}
 
     def _clave(self, descriptor: dict, manifiesto: dict) -> str:
         return manifiesto.get(RUTA_DESCRIPTOR) or _sha(_serializar(descriptor))
@@ -302,23 +336,11 @@ class Actualizador:
         if commit_actual(self.motor) != descriptor["motor"]["commit"]:
             return False
         if descriptor["desktop"] is None or self.recursos is None:
-            return True
-        instalado = self._leer(self._instalado, {})
-        if not isinstance(instalado, dict):
-            return False
-        certificado = bool(descriptor.get("distribucion"))
+            return descriptor["desktop"] is None and self.recursos is None
         try:
-            if not self._instalado.exists() or (certificado and not instalado.get("desktop_puente_sha256")):
-                # Kit manual o registro anterior. No inventar historial ni confiar
-                # sólo en el ASAR si falta la huella del puente.
-                paquete = empaquetar_desktop(self.recursos)
-                return (len(paquete) == descriptor["desktop"].get("bytes")
-                        and _sha(paquete) == descriptor["desktop"]["paquete_sha256"])
-            return (instalado.get("desktop_paquete_sha256") == descriptor["desktop"]["paquete_sha256"]
-                    and (self.recursos / ASAR).is_file()
-                    and _sha((self.recursos / ASAR).read_bytes()) == instalado.get("desktop_asar_sha256")
-                    and (not certificado or ((self.recursos / PUENTE).is_file()
-                         and _sha((self.recursos / PUENTE).read_bytes()) == instalado["desktop_puente_sha256"])))
+            paquete = empaquetar_desktop(self.recursos)
+            return (len(paquete) == descriptor["desktop"].get("bytes")
+                    and _sha(paquete) == descriptor["desktop"]["paquete_sha256"])
         except (OSError, ValueError, ErrorActualizacion, zipfile.LargeZipFile):
             return False
 
@@ -327,31 +349,45 @@ class Actualizador:
             return False
         r = subprocess.run(["tasklist", "/FI", f"IMAGENAME eq {self.proceso_desktop}", "/NH"], capture_output=True,
                            text=True, encoding="utf-8", errors="replace")
-        return self.proceso_desktop.lower() in (r.stdout or "").lower()
+        return r.returncode != 0 or self.proceso_desktop.lower() in (r.stdout or "").lower()
 
-    def _aplicar(self, descriptor: dict, clave: str) -> dict:
+    def _aplicar(self, descriptor: dict, clave: str, permiso=None) -> dict:
         objetivo = descriptor["motor"]["commit"]
         usa_desktop = descriptor["desktop"] is not None and self.recursos is not None
-        # 1. Todo se verifica antes de tocar nada.
+        staging = None
         try:
             if _git(self.motor, "status", "--porcelain", "--untracked-files=no").stdout.strip():
                 raise ErrorActualizacion("el Motor instalado tiene cambios sin commit")
-            if usa_desktop and self._desktop_en_uso():
-                raise ErrorActualizacion("Desktop está abierto; se actualiza en el próximo inicio")
-            verificar_commit_publicado(self.motor, descriptor["motor"]["rama"], objetivo)
-            staging = None
-            puente_sha = asar_sha = None
-            if usa_desktop:
-                paquete = self.cliente.descargar(descriptor["desktop"]["paquete_sha256"])
-                if _sha(paquete) != descriptor["desktop"]["paquete_sha256"]:
-                    raise ErrorActualizacion("paquete Desktop no coincide con su huella")
-                staging = self.recursos / f".atlas_actualizar_{descriptor['desktop']['paquete_sha256'][:16]}"
+            if self._desktop_en_uso():
+                raise ErrorActualizacion("Desktop abierto")
+            origen = commit_actual(self.motor)
+            registro = json.loads(self._instalado.read_text(encoding="utf-8")) if self._instalado.exists() else None
+            if registro and registro.get("par_verificado") and objetivo == registro["motor_commit"]:
+                control.exigir(descriptor["desktop"]["paquete_sha256"] == registro["desktop_paquete_sha256"],
+                               "paquete distinto para el mismo Motor")
+            if registro and registro.get("retirado") and not permiso and objetivo != origen:
+                retirado = registro["retirado"]
+                control.exigir(objetivo != retirado, "versión retirada por retorno autorizado")
+                verificar_commit_publicado(self.motor, registro["rama_retirada"], retirado)
+                _git(self.motor, "merge-base", "--is-ancestor", retirado, objetivo)
+            ficha, autorizacion = control.autorizar(self, descriptor, origen, permiso)
+            previo = _sha(empaquetar_desktop(self.recursos))
+            paquete = self.cliente.descargar(descriptor["desktop"]["paquete_sha256"])
+            control.exigir(len(paquete) == descriptor["desktop"]["bytes"]
+                           and _sha(paquete) == descriptor["desktop"]["paquete_sha256"], "paquete alterado")
+            with zipfile.ZipFile(io.BytesIO(paquete)) as z:
+                control.exigir(sorted(i.orig_filename for i in z.infolist()) == [ASAR, PUENTE.as_posix()]
+                               and all(i.file_size <= 256 * 1024**2 for i in z.infolist()), "ZIP incompatible")
+            import tempfile
+            staging = Path(tempfile.mkdtemp(dir=self.recursos, prefix=".atlas_actualizar_"))
+            _extraer_paquete(paquete, staging)
+            control.cotejar(staging, ficha)
+            control.exigir(empaquetar_desktop(staging) == paquete, "paquete no reproducible")
+            puente_sha = _sha((staging / PUENTE).read_bytes())
+            asar_sha = _sha((staging / ASAR).read_bytes())
+        except Exception as error:
+            if staging is not None:
                 shutil.rmtree(staging, ignore_errors=True)
-                _extraer_paquete(paquete, staging)
-                if descriptor.get("distribucion"):
-                    asar_sha = _sha((staging / ASAR).read_bytes())
-                    puente_sha = _sha((staging / PUENTE).read_bytes())
-        except Exception as error:  # noqa: BLE001
             return {"estado": "NO_APLICADA", "detalle": str(error)}
         # 2. Turno local: el PULL de este equipo no corre en paralelo.
         turno = None
@@ -363,16 +399,30 @@ class Actualizador:
                     shutil.rmtree(staging, ignore_errors=True)
                 return {"estado": "NO_APLICADA", "detalle": "turno local ocupado (PULL en curso)"}
         try:
-            antes = {"motor": commit_actual(self.motor), "desktop": None}
+            control.exigir(commit_actual(self.motor) == origen and not self._desktop_en_uso()
+                           and not _git(self.motor, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+                           and _sha(empaquetar_desktop(self.recursos)) == previo, "origen cambió")
+            antes = {"motor": origen, "desktop": None, "registro": registro, "paquete": previo}
+            if autorizacion:
+                control.consumir(self.motor, permiso, autorizacion)
+                auditoria = self.estado / ("retorno-" + permiso + ".json")
+                with auditoria.open("x", encoding="utf8") as f:
+                    json.dump(dict(autorizacion, fecha=_ahora(), estado="CONSUMIDA", destino=objetivo), f)
+                    f.flush()
+                    os.fsync(f.fileno())
             if usa_desktop:
-                sufijo = f"antes-{descriptor['version']}".replace("/", "_").replace("\\", "_")
+                sufijo = f"antes-{descriptor['version']}"
+                if any((self.recursos / f"{nombre}.{sufijo}").exists() for nombre in (ASAR, DESEMPAQUETADO)):
+                    import uuid
+                    sufijo += "-" + uuid.uuid4().hex
                 respaldo = {"asar": str(self.recursos / f"{ASAR}.{sufijo}"),
                             "desempaquetado": str(self.recursos / f"{DESEMPAQUETADO}.{sufijo}"),
                             "asar_sha256": _sha((self.recursos / ASAR).read_bytes()),
                             "habia_desempaquetado": (self.recursos / DESEMPAQUETADO).is_dir()}
                 antes["desktop"] = respaldo
             diario = {"objetivo": descriptor, "clave": clave, "antes": antes, "fase": "inicio",
-                      "respaldo_completo": False, "inicio": _ahora()}
+                      "respaldo_completo": False, "inicio": _ahora(), "permiso": permiso}
+            diario["integridad"] = _sha(_serializar(antes))
             self._escribir(self._diario, diario)
             if usa_desktop:
                 # Respaldo atómico (mismo criterio que la instalación manual:
@@ -386,23 +436,29 @@ class Actualizador:
                     shutil.copytree(self.recursos / DESEMPAQUETADO, temporal)
                     shutil.rmtree(respaldo["desempaquetado"], ignore_errors=True)
                     os.replace(temporal, respaldo["desempaquetado"])
+                self._verificar_respaldo(antes)
                 diario["respaldo_completo"] = True
                 self._escribir(self._diario, diario)
             self._corte("respaldo")
             try:
+                control.exigir(_sha(empaquetar_desktop(staging)) == descriptor["desktop"]["paquete_sha256"],
+                               "preparación alterada")
                 _git(self.motor, "reset", "--keep", objetivo)
                 self._fase(diario, "motor")
                 self._corte("motor")
                 if usa_desktop:
                     os.replace(staging / ASAR, self.recursos / ASAR)
+                    self._corte("asar")
                     if (staging / DESEMPAQUETADO).is_dir():
                         shutil.rmtree(self.recursos / DESEMPAQUETADO, ignore_errors=True)
+                        self._corte("sin_puente")
                         os.replace(staging / DESEMPAQUETADO, self.recursos / DESEMPAQUETADO)
                     self._fase(diario, "desktop")
                     self._corte("desktop")
+                control.exigir(self._al_dia(descriptor), "par final divergente")
                 salud = self._salud(descriptor)
-                if puente_sha and (_sha((self.recursos / PUENTE).read_bytes()) != puente_sha
-                                   or _sha((self.recursos / ASAR).read_bytes()) != asar_sha):
+                if (not self._al_dia(descriptor)
+                        or _git(self.motor, "status", "--porcelain", "--untracked-files=no").stdout.strip()):
                     raise ErrorActualizacion("Desktop distinto del paquete verificado")
             except Exception as error:  # noqa: BLE001 - cualquier falla: versión anterior
                 revertida = self._revertir(diario)
@@ -413,10 +469,16 @@ class Actualizador:
                 "desktop_paquete_sha256": (descriptor["desktop"] or {}).get("paquete_sha256"),
                 "desktop_puente_sha256": puente_sha,
                 "desktop_asar_sha256": asar_sha or (_sha((self.recursos / ASAR).read_bytes()) if usa_desktop else None),
-                "instalado_en": _ahora()})
+                "instalado_en": _ahora(), "par_verificado": True,
+                "retirado": origen if permiso else (registro or {}).get("retirado") if origen == objetivo else None,
+                "rama_retirada": autorizacion["rama_origen"] if permiso else (registro or {}).get("rama_retirada"),
+                "permiso": permiso})
+            self._corte("registro")
             fallidas = self._leer(self._fallidas, {})
             fallidas.pop(clave, None)
             self._escribir(self._fallidas, fallidas)
+            if permiso:
+                self._escribir(auditoria, dict(autorizacion, fecha=_ahora(), estado="APLICADA", destino=objetivo))
             self._diario.unlink(missing_ok=True)
             return {"estado": "ACTUALIZADA", "motor_despues": objetivo, "salud": salud}
         finally:
@@ -502,8 +564,28 @@ class Actualizador:
                 except subprocess.TimeoutExpired:
                     pass
 
+    def _verificar_respaldo(self, antes):
+        import tempfile
+        res = antes["desktop"]
+        for llave, nombre in (("asar", ASAR), ("desempaquetado", DESEMPAQUETADO)):
+            ruta = Path(res[llave])
+            control.exigir(ruta.resolve().parent == self.recursos.resolve()
+                           and ruta.name.startswith(nombre + ".antes-"), "ruta de respaldo inválida")
+        with tempfile.TemporaryDirectory() as tmp:
+            shutil.copy2(res["asar"], Path(tmp) / ASAR)
+            shutil.copytree(res["desempaquetado"], Path(tmp) / DESEMPAQUETADO)
+            control.exigir(_sha(empaquetar_desktop(Path(tmp))) == antes["paquete"], "respaldo incompleto")
+
     def _revertir(self, diario: dict) -> dict:
         antes = diario["antes"]
+        control.exigir(diario.get("integridad") == _sha(_serializar(antes)), "diario alterado o anterior")
+        control.exigir(self.recursos and antes.get("paquete") and antes.get("desktop")
+                       and commit_actual(self.motor) in (antes["motor"], diario["objetivo"]["motor"]["commit"]),
+                       "diario incompatible, se requiere recuperación supervisada")
+        if diario["respaldo_completo"]:
+            self._verificar_respaldo(antes)
+        else:
+            control.exigir(commit_actual(self.motor) == antes["motor"], "corte sin respaldo")
         _git(self.motor, "reset", "--keep", antes["motor"])
         respaldo = antes.get("desktop")
         if respaldo and self.recursos is not None and diario.get("respaldo_completo"):
@@ -519,6 +601,18 @@ class Actualizador:
             if respaldo.get("habia_desempaquetado") and Path(respaldo["desempaquetado"]).is_dir():
                 shutil.rmtree(self.recursos / DESEMPAQUETADO, ignore_errors=True)
                 shutil.copytree(respaldo["desempaquetado"], self.recursos / DESEMPAQUETADO)
+        control.exigir(commit_actual(self.motor) == antes["motor"]
+                       and not _git(self.motor, "status", "--porcelain", "--untracked-files=no").stdout.strip()
+                       and _sha(empaquetar_desktop(self.recursos)) == antes["paquete"], "recuperación incompleta")
+        if antes["registro"] is None:
+            self._instalado.unlink(missing_ok=True)
+        else:
+            self._escribir(self._instalado, antes["registro"])
+        if diario.get("permiso"):
+            import re
+            control.exigir(re.fullmatch("[a-f0-9]{64}", diario["permiso"]), "permiso de diario inválido")
+            ruta = self.estado / ("retorno-" + diario["permiso"] + ".json")
+            self._escribir(ruta, dict(json.loads(ruta.read_text(encoding="utf8")), estado="REVERTIDA", fecha=_ahora()))
         self._diario.unlink(missing_ok=True)
         return {"motor": commit_actual(self.motor),
                 "desktop_asar_sha256": _sha((self.recursos / ASAR).read_bytes()) if self.recursos and (self.recursos / ASAR).is_file() else None}
@@ -536,8 +630,7 @@ class Actualizador:
         (siempre completa y respaldada) y el intento cuenta como fallido."""
         diario = self._leer(self._diario, None)
         if not isinstance(diario, dict) or "antes" not in diario:
-            self._diario.unlink(missing_ok=True)
-            return {"estado": "DIARIO_ILEGIBLE_DESCARTADO"}
+            raise ErrorActualizacion("diario ilegible, conservar y recuperar antes de abrir")
         revertida = self._revertir(diario)
         objetivo = diario.get("objetivo") or {}
         self._registrar_falla(diario.get("clave", ""), objetivo.get("version", "?"),

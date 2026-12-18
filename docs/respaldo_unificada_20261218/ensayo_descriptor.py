@@ -12,7 +12,6 @@ def test_descriptor(sede, escenario):
     caso.setUp()
     try:
         app = caso.actualizador()
-        inicial = caso.instalado()
         paquete_base = modelo.aa.empaquetar_desktop(caso.recursos)
         caso.cliente.publicar("nuevo", caso.c2, paquete=caso.paquete)
         assert app.actualizar()["estado"] == "ACTUALIZADA"
@@ -29,10 +28,7 @@ def test_descriptor(sede, escenario):
         else:
             caso.cliente.publicar("anterior", caso.c1,
                                   paquete=paquete_base if escenario == "anterior" else None)
-            assert app.actualizar()["estado"] == "ACTUALIZADA"
-            esperado = inicial if escenario == "anterior" else (caso.c1, *nuevo[1:])
-            assert caso.instalado() == esperado
-            return
+            assert app.actualizar()["estado"] == "NO_APLICADA"
         assert caso.instalado() == nuevo
     finally:
         caso.tearDown()
