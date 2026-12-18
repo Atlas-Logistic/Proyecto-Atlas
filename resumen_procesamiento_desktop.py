@@ -200,7 +200,61 @@ def comando_resumen(argumentos: argparse.Namespace) -> None:
                 resultados.append(resultado)
             continue
         resultados.append({"archivo": nombre, "encontrado": False})
+    tarjetas = _tarjetas_por_archivo(raiz_atlas)
+    for resultado in resultados:
+        _clasificar(resultado, por_archivo.get(str(resultado.get("archivo", ""))), tarjetas)
     print(json.dumps(resultados, ensure_ascii=False))
+
+
+# P0 18/12 (494023): resultado individual de cada imagen ingresada. Una
+# imagen termina en exactamente una categoría y, si requiere revisión,
+# dice en qué tarjeta de Revisión de Atlas quedó (nunca «sin destino»).
+CATEGORIA_CORRECTO = "CORRECTO"
+CATEGORIA_REVISION = "REVISION"
+CATEGORIA_DUPLICADO = "DUPLICADO"
+CATEGORIA_ERROR = "ERROR"
+
+
+def _tarjetas_por_archivo(raiz_atlas: Path | None) -> dict[str, list[str]]:
+    if raiz_atlas is None:
+        return {}
+    try:
+        bandeja = json.loads((Path(raiz_atlas) / "operacion" / "actual" / "decisiones_pendientes.json")
+                             .read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    salida: dict[str, list[str]] = {}
+    for decision in bandeja.get("decisiones") or []:
+        archivo = str((decision.get("documento") or {}).get("archivo") or "").strip()
+        if archivo and str(decision.get("estado") or "PENDIENTE") == "PENDIENTE":
+            salida.setdefault(archivo, [])
+            if decision.get("tipo") not in salida[archivo]:
+                salida[archivo].append(str(decision.get("tipo")))
+    return salida
+
+
+def _clasificar(resultado: dict, fila: dict | None, tarjetas: dict[str, list[str]]) -> None:
+    archivo = str(resultado.get("archivo", ""))
+    documento = str(resultado.get("evidencia_adicional_de") or archivo)
+    resultado["tarjetas_revision"] = tarjetas.get(documento, [])
+    if fila is not None:
+        resultado["numero_guia"] = fila.get("numero_guia", "")
+        resultado["estado_documental"] = fila.get("estado_documental", "")
+        resultado["motivos_revision"] = [m.strip() for m in str(fila.get("motivos_revision_documento", "")).split("|")
+                                         if m.strip()]
+    relectura = resultado.get("relectura") or {}
+    if not resultado.get("encontrado"):
+        resultado["categoria"] = CATEGORIA_ERROR
+    elif fila is not None and str(fila.get("estado_procesamiento", "")).strip() == "ERROR":
+        resultado["categoria"] = CATEGORIA_ERROR
+        resultado["error"] = str(fila.get("error", "") or "Error de procesamiento")[:500]
+    elif relectura and relectura.get("resultado") != "PROMOVIDA":
+        resultado["categoria"] = CATEGORIA_DUPLICADO
+    elif (resultado.get("sin_transporte") or resultado["tarjetas_revision"]
+          or (fila is not None and "REQUIERE_REVISION" in (fila.get("estado_documental"), fila.get("estado_operacional")))):
+        resultado["categoria"] = CATEGORIA_REVISION
+    else:
+        resultado["categoria"] = CATEGORIA_CORRECTO
 
 
 def crear_parser() -> argparse.ArgumentParser:

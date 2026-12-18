@@ -93,7 +93,11 @@ TIPOS_SOPORTADOS = frozenset({
     # P-026: documento que no se pudo leer o sin folio (por archivo).
     "DOCUMENTO_SIN_LECTURA",
     # P-028 (480728): transporte guardado incompleto o no válido; se corrige con B1.
+    # P0 18/12 (494023): también ausente o con la lectura OCR descartada.
     "TRANSPORTE_INVALIDO",
+    # P0 18/12: transporte a un dígito o fecha contradictoria con una guía
+    # correlativa del mismo tracto (``atlas_core.visibilidad_documentos``).
+    "LECTURA_INCONSISTENTE",
 })
 _AUSENTES = {"", "No encontrado", "REVISAR", "Ilegible"}
 # Peso total del viaje > 30 t (`credibilidad_campos`): Javier confirma que
@@ -3319,6 +3323,12 @@ def regenerar_decisiones_persistidas(
             from atlas_core import documentos_sin_lectura as _dsl
             resultado = [d for d in resultado if d.get("tipo") != _dsl.TIPO_DECISION]
             resultado.extend(_dsl.detectar_decisiones_dataset(Path(ruta_dataset), archivos_excluidos=archivos))
+        # P0 18/12 (494023): una guía vigente sin transporte confiable, o con
+        # una lectura que contradice a su correlativa, siempre tiene tarjeta,
+        # reconstruida desde el dataset (en alcance, o todas sin alcance).
+        from atlas_core.visibilidad_documentos import completar_regeneracion
+        resultado = completar_regeneracion(
+            resultado, ruta_dataset=Path(ruta_dataset), guias=guias, archivos_excluidos=archivos, ajenas=ajenas)
         # Chofer operacional ya fijado por un humano para el documento: la
         # tarjeta de chofer no vuelve aunque una relectura la regenere.
         from atlas_core.chofer_operacional import retirar_decisiones_chofer_operacional
@@ -4881,6 +4891,10 @@ def _generar_artefacto_sin_lock(
     bandeja fresca bajo ese mismo lock antes de fusionar). Cualquier
     otro caller debe usar `generar_artefacto` -- nunca esta función
     directamente."""
+    # P0 18/12: las tarjetas que se reconstruyen desde el dataset (sin
+    # lectura, transporte, lectura inconsistente) nunca se publican dos veces.
+    from atlas_core.visibilidad_documentos import deduplicar
+    decisiones = deduplicar(decisiones)
     dataset = Path(ruta_dataset)
     catalogos = Path(carpeta_catalogos)
     salida = Path(ruta_salida) if ruta_salida is not None else dataset.parent / NOMBRE_ARTEFACTO

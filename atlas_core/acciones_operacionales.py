@@ -3450,6 +3450,83 @@ def _plan_documento_identificar_sin_lectura(ctx: _Contexto, p: dict) -> Plan:
     )
 
 
+def _plan_documento_confirmar_lectura(ctx: _Contexto, p: dict) -> Plan:
+    """P0 18/12 (494023/494024): una persona miró el original y confirma que
+    el transporte o la fecha VIGENTES de la guía son correctos, aunque una
+    guía correlativa del mismo tracto diga otra cosa. No cambia el dato:
+    deja la confirmación en el ledger y la tarjeta LECTURA_INCONSISTENTE de
+    esa guía se cierra. Un valor incompleto nunca se confirma: se escribe."""
+    from atlas_core import visibilidad_documentos as vis
+    from atlas_core.numero_transporte import equivalentes, es_canonico
+
+    campo = str(p["campo"]).strip().lower()
+    if campo not in vis.CAMPOS_CONFIRMABLES:
+        raise ErrorAccionOperacional("PARAMETRO_INVALIDO", "sólo se confirma el transporte o la fecha de emisión")
+    guia, archivo = str(p["numero_guia"]).strip(), str(p.get("archivo") or "").strip()
+    fila = _fila_documento(ctx, guia, archivo)
+    archivo = str(fila.get("archivo", "")).strip()
+    valor = str(fila.get(campo, "") or "").strip()
+    if campo == "numero_transporte" and not es_canonico(valor):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+            f"el transporte guardado ({valor or 'sin transporte'}) no es un transporte completo: escribe el "
+            "correcto, por ejemplo «el transporte es 0000377298»"))
+    if campo == "fecha":
+        try:
+            datetime.strptime(valor, "%d-%m-%Y")
+        except ValueError:
+            raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+                f"la fecha guardada ({valor or 'sin fecha'}) no es válida: escribe la fecha de emisión")) from None
+    escrito = str(p.get("valor") or "").strip()
+    if escrito and not (equivalentes(escrito, valor) if campo == "numero_transporte" else escrito == valor):
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", (
+            f"el valor vigente es {valor}, no {escrito}: para cambiarlo, corrígelo en vez de confirmarlo"))
+    respaldado = vis.respaldado_por_persona(_ledger_aplicaciones(ctx), archivo, campo, valor)
+    nombre = "el transporte" if campo == "numero_transporte" else "la fecha de emisión"
+    return Plan(
+        entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "campo": campo,
+                 "numero_transporte": str(fila.get("numero_transporte", ""))},
+        valor_actual={campo: valor}, valor_propuesto={campo: valor, "confirmado_por_persona": True},
+        estado_base={"fila": {campo: valor, "archivo": archivo}}, sin_cambios=respaldado,
+        afectados={"guias": [guia], "archivo": archivo},
+        consecuencias=[
+            f"Se deja constancia de que {nombre} {valor} de la guía {guia} es correcto según el original.",
+            "El dato no cambia; la alerta de guía correlativa de esta guía se cierra.",
+            "La confirmación queda en el ledger con quien la confirmó.",
+        ],
+        revalidaciones=[], archivos=("ledger_decisiones", "bandeja"),
+        datos={"archivo": archivo, "guia": guia, "campo": campo, "valor": valor,
+               "numero_transporte": str(fila.get("numero_transporte", ""))},
+    )
+
+
+def _ledger_aplicaciones(ctx: _Contexto) -> list[dict]:
+    ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+    return [a for a in (ledger.get("aplicaciones") or []) if isinstance(a, dict)]
+
+
+def _aplicar_documento_confirmar_lectura(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
+    from atlas_core import visibilidad_documentos as vis
+    if ctx.puede_escribir is not None and not ctx.puede_escribir():
+        raise ErrorAccionOperacional("ESCRITOR_PERDIDO", "se perdió el escritor global: no se escribió nada")
+    d = plan.datos
+    vigente = [f for f in ctx.filas() if str(f.get("archivo", "")).strip() == d["archivo"]]
+    if len(vigente) != 1 or str(vigente[0].get(d["campo"], "") or "").strip() != d["valor"]:
+        raise ErrorAccionOperacional("PRECONDICION_FALLIDA", "el dato cambió desde la vista previa; no se confirmó")
+    with bloqueo_sesion(ctx.actual, "aplicar_decision_obra"):
+        ledger = _leer_json(ctx.archivos["ledger_decisiones"], {"schema_version": 1, "aplicaciones": []})
+        ledger.setdefault("aplicaciones", []).append({
+            "decision_id": f"ACCION_OPERACIONAL:{ctx.token}", "tipo": vis.TIPO_LEDGER_CONFIRMACION,
+            "accion": vis.ACCION_CONFIRMAR, "actor": actor, "confirmado_por": ctx.confirmado_por,
+            "fecha": ctx.reloj().astimezone(timezone.utc).isoformat(),
+            "documento": {"archivo": d["archivo"], "numero_guia": d["guia"], "numero_transporte": d["numero_transporte"]},
+            "campo": d["campo"], "valor_confirmado": d["valor"], "referencia": str(p.get("referencia", "")),
+        })
+        escribir_json_atomico(ctx.archivos["ledger_decisiones"], ledger)
+    vis.reconciliar_bandeja(raiz_atlas=ctx.raiz, reloj=ctx.reloj)
+    return {"despues": {d["campo"]: d["valor"], "confirmado_por_persona": True}, "guias_revalidar": [],
+            "omitir_convergencia_mobile": True, "regenerar_reporte": False}
+
+
 def _aplicar_documento_identificar_sin_lectura(ctx: _Contexto, p: dict, plan: Plan, actor: str) -> dict:
     from atlas_core import documentos_sin_lectura as dsl
     if ctx.puede_escribir is not None and not ctx.puede_escribir():
@@ -4715,6 +4792,13 @@ ACCIONES: dict[str, DefinicionAccion] = {d.nombre: d for d in (
                      {"archivo": _P("archivo_documento", True, max_largo=260), "numero_guia": _P("guia", True),
                       "referencia": _REF},
                      _plan_documento_identificar_sin_lectura, _aplicar_documento_identificar_sin_lectura),
+    DefinicionAccion("DOCUMENTO_CONFIRMAR_LECTURA", OPERACIONAL_REVERSIBLE,
+                     "Confirma (persona, contra el original) que el transporte o la fecha vigentes de una guía son "
+                     "correctos aunque una guía correlativa diga otra cosa; no cambia el dato.",
+                     {"numero_guia": _P("guia", True), "campo": _P("texto", True, max_largo=40),
+                      "valor": _P("texto", max_largo=40), "archivo": _P("archivo_documento", max_largo=260),
+                      "referencia": _REF},
+                     _plan_documento_confirmar_lectura, _aplicar_documento_confirmar_lectura),
     DefinicionAccion("DOCUMENTO_UBICAR_DESTINO", OPERACIONAL_REVERSIBLE,
                      "Ubica (persona, punto verificado) el destino YA confirmado de una guía y calcula la ruta de "
                      "las guías con ese mismo destino; no cambia dirección ni comuna.",

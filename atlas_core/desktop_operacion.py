@@ -322,7 +322,8 @@ def ingresar(raiz, archivos, comprobar):
         for p in originales:
             if re.fullmatch(r'\d{3,12}',p.stem) and p.stem in numeros:
                 r=numeros[p.stem]
-                existentes.append({'archivo':p.name,'numero_guia':p.stem,'numero_transporte':r.get('numero_transporte',''),'encontrado':True,'ya_existia':True})
+                existentes.append({'archivo':p.name,'numero_guia':p.stem,'numero_transporte':r.get('numero_transporte',''),'encontrado':True,'ya_existia':True,
+                                   'categoria':'DUPLICADO','estado_documental':r.get('estado_documental','')})
             else: nuevos.append(p)
         originales=nuevos
     if not originales:
@@ -362,14 +363,21 @@ def ingresar(raiz, archivos, comprobar):
     vigente = raiz/estado.get('reporte_vigente','')
     if not (vigente/'viajes.csv').is_file():
         raise RuntimeError('Motor no publicó un reporte vigente; no se declara ingreso completo.')
+    # P0 18/12 (494023): ninguna imagen de este ingreso queda invisible. La
+    # red de seguridad publica la tarjeta de cada documento sin lectura, sin
+    # transporte confiable o con lectura inconsistente antes del resumen.
+    from atlas_core.visibilidad_documentos import reconciliar_bandeja_segura
+    reconciliar_bandeja_segura(raiz_atlas=raiz)
     args = ['resumen_procesamiento_desktop.py','resumen','--csv-masivo',dataset,'--reporte',vigente,'--snapshot',snapshot]
     for p in originales: args += ['--archivo',p.name]
     resumen = json.loads(_cli(args))
-    with dataset.open(encoding='utf-8-sig',newline='') as f:
-        filas = list(csv.DictReader(f,delimiter=';'))
-    errores = [f.get('error','Error de procesamiento') for f in filas if any(f.get('archivo','') == p.name or f.get('archivo','').startswith(p.name+'::') for p in originales) and f.get('estado_procesamiento') == 'ERROR']
-    if errores: raise RuntimeError('Guía guardada para revisión técnica, sin éxito de procesamiento: '+'; '.join(errores))
-    return {'ok':True,'cantidad':len(originales),'resumen':resumen+existentes,'existentes':existentes,'carpetaReportes':str(vigente),'lote':marca}
+    # Una imagen ilegible ya no invalida el lote: queda con categoría ERROR en
+    # su propio resultado (y su tarjeta DOCUMENTO_SIN_LECTURA); las demás
+    # imágenes informan su propio resultado.
+    errores = [{'archivo': r.get('archivo',''), 'error': r.get('error') or 'Error de procesamiento'}
+               for r in resumen if r.get('categoria') == 'ERROR']
+    return {'ok':True,'cantidad':len(originales),'resumen':resumen+existentes,'existentes':existentes,
+            'errores':errores,'carpetaReportes':str(vigente),'lote':marca}
 
 def _vista_previa(solicitud):
     """P0 07/12: vista previa B1 SIN turno ni lease (vista_previa_b1). Sólo

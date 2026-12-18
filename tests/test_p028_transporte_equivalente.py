@@ -531,9 +531,11 @@ def _fila_480728(**extra):
             "estado_procesamiento": "OK", "estado_documental": "OK", **extra}
 
 
+# P0 18/12 (494023): toda guía vigente sin transporte canónico tiene tarjeta
+# (también ausente o no numérico); antes quedaba invisible.
 @pytest.mark.parametrize("transporte, alerta", [
-    ("000036042", True), ("37253", True), ("00002617521105", True), ("T-1", False),
-    ("0000377119", False), ("No encontrado", False), ("", False),
+    ("000036042", True), ("37253", True), ("00002617521105", True), ("T-1", True),
+    ("0000377119", False), ("No encontrado", True), ("", True),
 ])
 def test_transporte_guardado_invalido_se_detecta_sin_tocar_la_fila(transporte, alerta):
     from atlas_core.alertas_transporte import transporte_invalido

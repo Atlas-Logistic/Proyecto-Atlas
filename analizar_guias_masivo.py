@@ -243,6 +243,14 @@ def main(argv: list[str] | None = None) -> None:
                     f"afectada(s) por transporte compartido) -- "
                     f"reconciliado={resultado_reconciliacion.get('reconciliado')}"
                 )
+    if argumentos.reconciliar_focal:
+        # P0 18/12 (494023): toda guía de este ingreso (y cualquier otra que
+        # hubiera quedado invisible) tiene su tarjeta, aunque no tenga folio ni
+        # transporte y por eso no entre en el alcance focal. Nunca falla el ingreso.
+        from atlas_core.visibilidad_documentos import reconciliar_bandeja_segura
+        visibilidad = reconciliar_bandeja_segura(raiz_atlas=Path(estado_catalogos.ruta).parent)
+        print(f"Visibilidad de guías: {visibilidad.get('tarjetas', 0)} tarjeta(s) de documentos sin viaje o "
+              f"con lectura inconsistente (cambio={visibilidad.get('cambio')})")
     print("\nResumen final")
     print(f"Total encontrados: {resumen['encontrados']}")
     print(f"Procesados: {resumen['procesados']}")

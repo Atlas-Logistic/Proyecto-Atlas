@@ -645,6 +645,27 @@ def _guia_revision(decision: Mapping[str, object]) -> str:
     return str((decision.get("documento") or {}).get("numero_guia", "")).strip()
 
 
+# P0 18/12 (494023/494024): en una tarjeta LECTURA_INCONSISTENTE, «es correcto»,
+# «está bien» o «confirmo» confirman (con vista previa) el valor VIGENTE de la
+# guía de la tarjeta. Cualquier otro texto sigue siendo una corrección.
+_CONFIRMA_LECTURA = re.compile(
+    r"^(?:SI\s*,?\s*)?(?:(?:EL\s+TRANSPORTE|LA\s+FECHA|EL\s+VALOR|ESTE\s+VALOR|LA\s+LECTURA)\s+)?"
+    r"(?:ES\s+CORRECT[OA]|ESTA\s+(?:BIEN|CORRECT[OA])|CORRECT[OA]|CONFIRM[OA](?:\s+(?:EL\s+TRANSPORTE|LA\s+FECHA))?)"
+    r"(?:\s+SEGUN\s+EL\s+ORIGINAL)?$")
+
+
+def _confirmacion_lectura(decision: Mapping[str, object], texto: str) -> Intencion | None:
+    if decision.get("tipo") != "LECTURA_INCONSISTENTE":
+        return None
+    plano = _limpio(texto)[1].strip(" .!")
+    if not _CONFIRMA_LECTURA.match(plano):
+        return None
+    documento = decision.get("documento") or {}
+    return Intencion("DOCUMENTO_CONFIRMAR_LECTURA", {
+        "numero_guia": _guia_revision(decision), "campo": str(decision.get("campo") or ""),
+        "valor": str(decision.get("valor_documental") or ""), "archivo": str(documento.get("archivo") or "")})
+
+
 def instruccion_en_revision(decision: Mapping[str, object], texto: str) -> str | None:
     """Frase canónica de B1 para lo escrito en la tarjeta, o None si no se
     entiende como corrección del dato que la tarjeta revisa. Una orden que ya
@@ -1969,6 +1990,11 @@ def _describir_preview(preview: Mapping[str, object]) -> str:
                  f"{entidad.get('numero_guia')} en el punto {float(propuesto.get('latitud')):.6f}, "
                  f"{float(propuesto.get('longitud')):.6f} (ver en Google Maps: {propuesto.get('enlace')}).")
         return " ".join([texto, *(str(c) for c in preview.get("consecuencias") or [])])
+    elif accion == "DOCUMENTO_CONFIRMAR_LECTURA":
+        nombre = "el transporte" if entidad.get("campo") == "numero_transporte" else "la fecha de emisión"
+        valor = (actual or {}).get(entidad.get("campo")) or ""
+        texto = (f"Confirmar que {nombre} {valor} de la guía {entidad.get('numero_guia')} es correcto según el "
+                 "original (no se cambia el dato).")
     elif accion == "DOCUMENTO_IDENTIFICAR_SIN_LECTURA":
         modo = propuesto.get("modo")
         texto = (f"Marcar como SUPERADO el documento {entidad.get('id')}, que no se pudo leer."
@@ -3337,6 +3363,9 @@ class OperadorB1:
                     "mensaje": "Esta revisión ya no está pendiente; actualiza Revisión de Atlas. No se corrigió nada."}
         if decision.get("tipo") == "DOCUMENTO_SIN_LECTURA":
             return self._revision_sin_lectura(estado, conversacion_id, decision, texto)
+        confirmacion = _confirmacion_lectura(decision, texto)
+        if confirmacion is not None:
+            return self._instruccion(estado, conversacion_id, texto, intencion_revision=confirmacion)
         otra = re.search(r"\bGUIA\s+(?:N[°O]?\s*)?(\d{3,12})", _limpio(texto)[1])
         if otra and otra.group(1) != _guia_revision(decision):
             self._fijar_pendiente(estado, conversacion_id, None)
