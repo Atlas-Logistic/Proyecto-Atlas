@@ -1851,18 +1851,42 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     from atlas_core.agrupacion_viajes import agrupaciones_activas
     from atlas_core.numero_transporte import clave as clave_aza
     anterior = _transporte(fila)
-    # Misma protección para ambos extremos: sacar la guía de un viaje con
-    # eventos/agrupación o meterla en uno los alteraría en silencio.
+    filas = ctx.filas()
+    archivo = str(fila.get("archivo", ""))
+    registro_eventos = _leer_json(ctx.archivos["eventos_operacionales"], {"eventos": []})
+    if not isinstance(registro_eventos, dict) or not isinstance(registro_eventos.get("eventos", []), list):
+        raise ErrorAccionOperacional("ESTADO_ILEGIBLE", "el registro de eventos operacionales es inválido")
+    eventos_destino: list[dict] = []
     for transporte in (t for t in (anterior, nuevo) if t):
-        eventos = [e for e in _leer_json(ctx.actual / "eventos_operacionales.json", {}).get("eventos") or []
+        eventos = [e for e in registro_eventos.get("eventos") or []
                    if isinstance(e, dict) and e.get("estado", "ACTIVO") == "ACTIVO"
                    and clave_aza(e.get("numero_transporte", "")) == clave_aza(transporte)]
-        if eventos:
+        if eventos and transporte == anterior:
+            # Sacar la guía de un viaje con eventos dejaría la observación,
+            # la estadía o el adicional apuntando a un viaje que cambió.
             raise ErrorAccionOperacional(
                 "PRECONDICION_FALLIDA",
                 f"el transporte {transporte} tiene {len(eventos)} evento(s) operacional(es) activo(s); "
                 "resuélvalos primero",
             )
+        if eventos:
+            # Caso real 377119 (493927/493929): AGREGAR una guía a un viaje
+            # con eventos no los altera. Un evento es una marca del viaje
+            # (se une por transporte y `viaje_id`, que no cambian): se
+            # conserva íntegro y sólo se amplía su lista de guías. Se
+            # bloquea únicamente un evento cuyo vínculo es inconsistente.
+            guias_viaje = {str(f.get("numero_guia", "")).strip() for f in filas
+                           if _transporte(f) == nuevo and str(f.get("archivo", "")) != archivo}
+            for evento in eventos:
+                numeros = evento.get("numeros_guia")
+                if (evento.get("naturaleza", "MARCA_VIAJE") != "MARCA_VIAJE"
+                        or evento.get("vinculo_completo") is False or not isinstance(numeros, list)
+                        or not {str(n).strip() for n in numeros} <= guias_viaje):
+                    raise ErrorAccionOperacional(
+                        "PRECONDICION_FALLIDA",
+                        f"el evento {evento.get('tipo_evento') or 'operacional'} del transporte {transporte} "
+                        "no está vinculado de forma consistente a sus guías; revíselo antes de agregar la guía")
+            eventos_destino = eventos
         agrupaciones = [a for a in agrupaciones_activas(ctx.actual)
                         if clave_aza(transporte) in {clave_aza(t) for t in a.get("transportes") or []}]
         if agrupaciones:
@@ -1871,8 +1895,6 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
                 f"el transporte {transporte} participa en una agrupación de viaje activa "
                 f"({agrupaciones[0].get('agrupacion_id', '')}); desagrúpelo primero",
             )
-    filas = ctx.filas()
-    archivo = str(fila.get("archivo", ""))
     origen = [f for f in filas if anterior and _transporte(f) == anterior and str(f.get("archivo", "")) != archivo]
     # P-028: `nuevo` llega en forma canónica; el viaje destino se busca EXACTO
     # (una lectura OCR incompleta nunca se toma como ese viaje).
@@ -1889,7 +1911,38 @@ def _precondiciones_cambio_transporte(ctx: _Contexto, fila: Mapping[str, str], n
     if verificacion.faltantes:
         avisos = [f"ADVERTENCIA: {verificacion.mensaje}", *verificacion.avisos,
                   f"Original de la guía: {archivo}. Confirme sólo si lo revisó y la guía pertenece a ese viaje."]
-    return {"origen": origen, "destino": destino, "avisos": avisos, "faltantes": list(verificacion.faltantes)}
+    return {"origen": origen, "destino": destino, "avisos": avisos, "faltantes": list(verificacion.faltantes),
+            "eventos_destino": _ampliacion_eventos(eventos_destino, fila, destino)}
+
+
+def _fecha_unica_viaje(filas: list[Mapping[str, str]]) -> str:
+    """Fecha ISO del viaje si todas sus guías con fecha legible coinciden."""
+    from atlas_core.registro_eventos_operacionales import _fecha_operacional_iso
+    fechas = {_fecha_operacional_iso(f.get("fecha", "")) for f in filas} - {""}
+    return next(iter(fechas)) if len(fechas) == 1 else ""
+
+
+def _ampliacion_eventos(eventos: list[dict], fila: Mapping[str, str],
+                        destino: list[Mapping[str, str]]) -> list[dict]:
+    """Plan de la ampliación de cada evento del viaje destino: la guía se
+    agrega a su vínculo y, si todas las guías del viaje resultante coinciden
+    en una fecha distinta de la guardada, se actualiza su fecha operacional.
+    Nota, estado, montos y procedencias no cambian."""
+    guia = str(fila.get("numero_guia", "")).strip()
+    fecha = _fecha_unica_viaje([*destino, fila])
+    plan = []
+    for evento in eventos:
+        antes = [str(n).strip() for n in evento.get("numeros_guia") or []]
+        fecha_antes = str(evento.get("fecha_operacional") or "")
+        plan.append({
+            "evento_id": str(evento.get("evento_id", "")), "version": evento.get("version"),
+            "tipo_evento": str(evento.get("tipo_evento", "")), "nota": str(evento.get("nota") or ""),
+            "numeros_guia_antes": antes,
+            "numeros_guia_despues": antes + ([guia] if guia and guia not in antes else []),
+            "fecha_operacional_antes": fecha_antes,
+            "fecha_operacional_despues": fecha if fecha and fecha != fecha_antes else fecha_antes,
+        })
+    return plan
 
 
 # Caso real 484396 (0000369573, SALOMÓN PIZARRO): desde una tarjeta de rampla,
@@ -2300,13 +2353,28 @@ def _plan_documento_transporte(ctx: _Contexto, p: dict, fila: dict[str, str], *,
         d for d in ctx.decisiones()
         if _decision_obsoleta_por_campo(d, archivo, "numero_transporte", nuevo, anterior)
     ]
+    eventos_destino = list(viajes.get("eventos_destino") or [])
+    consecuencias_eventos = []
+    for e in eventos_destino:
+        nombre = "la observación" if e["tipo_evento"] == "OBSERVACION_OPERACIONAL" else f"el evento {e['tipo_evento']}"
+        nota = f" («{' '.join(e['nota'].split())[:120]}»)" if e["nota"].strip() else ""
+        consecuencias_eventos.append(
+            f"El viaje {nuevo} conserva {nombre}{nota}: la guía {guia} se agrega a sus guías "
+            f"({', '.join(e['numeros_guia_despues'])}); su texto, estado y montos no cambian.")
+        if e["fecha_operacional_despues"] != e["fecha_operacional_antes"]:
+            consecuencias_eventos.append(
+                f"La fecha de {nombre} pasa de {e['fecha_operacional_antes'] or '(vacía)'} a "
+                f"{e['fecha_operacional_despues']}, la fecha de todas las guías del viaje.")
     return Plan(
         entidad={"tipo": "DOCUMENTO", "id": archivo, "numero_guia": guia, "numero_transporte": anterior,
                  "campo": "numero_transporte"},
         valor_actual={"numero_transporte": anterior}, valor_propuesto={"numero_transporte": nuevo},
         # Filas de ambos viajes: si otra guía entra o sale de cualquiera de
         # los dos entre el preview y la confirmación, el preview queda obsoleto.
-        estado_base={"fila": fila, "viaje_origen": viajes["origen"], "viaje_destino": viajes["destino"]},
+        estado_base={"fila": fila, "viaje_origen": viajes["origen"], "viaje_destino": viajes["destino"],
+                     # Si un evento del viaje cambia antes del «sí», el preview queda obsoleto.
+                     "eventos_destino": [{"evento_id": e["evento_id"], "version": e["version"],
+                                          "numeros_guia": e["numeros_guia_antes"]} for e in eventos_destino]},
         sin_cambios=sin_cambios,
         afectados={
             "guias": [guia], "archivo": archivo, "numero_transporte": anterior,
@@ -2326,11 +2394,14 @@ def _plan_documento_transporte(ctx: _Contexto, p: dict, fila: dict[str, str], *,
             + f"; el viaje {nuevo} queda con {len(guias_destino) + 1} guía(s).",
             "El valor queda protegido en el ledger: un reproceso/OCR no lo revierte.",
             "Se retiran las tarjetas del documento que dependen del transporte anterior y se recalcula la bandeja.",
+            *consecuencias_eventos,
         ],
         revalidaciones=["RETIRO_DECISIONES_OBSOLETAS", "RECONCILIAR_BANDEJA", "MANTENIMIENTO_FOCAL_GUIAS",
                         "REGENERAR_REPORTE_VIAJES"],
-        archivos=("dataset", "bandeja", "ledger_decisiones"),
-        datos={"archivo": archivo, "guia": guia, "transporte": anterior, "guias_destino": guias_destino},
+        archivos=(("dataset", "bandeja", "ledger_decisiones", "eventos_operacionales") if eventos_destino
+                  else ("dataset", "bandeja", "ledger_decisiones")),
+        datos={"archivo": archivo, "guia": guia, "transporte": anterior, "guias_destino": guias_destino,
+               "transporte_nuevo": nuevo, "eventos_destino": eventos_destino},
     )
 
 
@@ -2384,6 +2455,12 @@ def _aplicar_documento_campo(ctx: _Contexto, p: dict, plan: Plan, actor: str) ->
     if plan.datos.get("conservar_estado"):
         return {"despues": {campo: valor}, "guias_revalidar": [], "omitir_convergencia_mobile": True, "regenerar_reporte": True}
     if campo == "numero_transporte":
+        if plan.datos.get("eventos_destino"):
+            from atlas_core.registro_eventos_operacionales import ampliar_vinculo_eventos
+            ampliar_vinculo_eventos(
+                raiz=ctx.raiz, numero_transporte=str(plan.datos["transporte_nuevo"]),
+                ampliaciones=plan.datos["eventos_destino"], origen=f"ACCION_OPERACIONAL:{actor}",
+                referencia=f"ACCION_OPERACIONAL:{ctx.token}", reloj=ctx.reloj)
         return {"despues": {campo: valor}, "reconciliar": True,
                 "retirar_obsoletas": (archivo, campo, valor, str(plan.datos["transporte"])),
                 "guias_revalidar": [plan.datos["guia"], *plan.datos["guias_destino"]], "regenerar_reporte": True}

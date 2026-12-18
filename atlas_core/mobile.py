@@ -545,7 +545,7 @@ class RepositorioEnviosMobile:
 
 def asociar_documento(
     datos: Mapping[str, object], filas: list[dict[str, str]],
-    *, candidatos_lote: Sequence[str] = (),
+    *, candidatos_lote: Sequence[str] = (), fila_documento: Mapping[str, str] | None = None,
 ) -> dict[str, object]:
     """Distingue tres conceptos que ANTES de Asociación Mobile V2 se
     confundían bajo un solo resultado/etiqueta (caso real 472593, guía y
@@ -619,8 +619,8 @@ def asociar_documento(
         # comprobados no se asocia. Por folio se compara también con la fila
         # de ese folio: un folio repetido de otro chofer o de otra fecha no es
         # este documento.
-        bloqueo = _bloqueo_integridad(datos, filas, transportes[0], guia, documento_ya_existe,
-                                      excluir_guia=via_transporte)
+        bloqueo = _bloqueo_integridad(_datos_para_integridad(datos, fila_documento), filas, transportes[0],
+                                      guia, documento_ya_existe, excluir_guia=via_transporte)
         if bloqueo:
             return bloqueo
     if len(transportes) == 1:
@@ -662,7 +662,8 @@ def asociar_documento(
     if not transporte_valido(transporte) and candidatos_lote:
         candidatos_lote_unicos = sorted(set(candidatos_lote))
         if len(candidatos_lote_unicos) == 1:
-            bloqueo = _bloqueo_integridad(datos, filas, candidatos_lote_unicos[0], guia, documento_ya_existe)
+            bloqueo = _bloqueo_integridad(_datos_para_integridad(datos, fila_documento), filas,
+                                          candidatos_lote_unicos[0], guia, documento_ya_existe)
             if bloqueo:
                 return bloqueo
             return {
@@ -700,6 +701,26 @@ def asociar_documento(
         "estado": "SIN_ASOCIACION", "numero_transporte": "", "numero_guia": guia, "candidatos": [],
         "motivo": motivo, "documento_ya_existe": documento_ya_existe,
     }
+
+
+def _datos_para_integridad(datos: Mapping[str, object],
+                           fila_documento: Mapping[str, str] | None) -> Mapping[str, object]:
+    """Caso real 493928 (18/12): al recalcular un envío ya procesado, su
+    `datos_ocr` es la lectura ORIGINAL (fecha 17-11-2024, sin chofer) y su
+    fila vigente del dataset ya tiene lo que corrigió una persona (17-12-2026,
+    ANDRES TORRES). El chofer y la fecha de ESTE documento se comprueban con
+    su fila vigente; la lectura OCR sólo cuenta si la fila no trae el dato."""
+    if not fila_documento:
+        return datos
+    from atlas_core.integridad_viaje import fecha_valida, rut_valido  # noqa: PLC0415
+    vigentes: dict[str, object] = {}
+    if rut_valido(fila_documento.get("rut_chofer")):
+        vigentes["rut_chofer"] = fila_documento.get("rut_chofer")
+        if str(fila_documento.get("chofer") or "").strip() not in ("", "No encontrado"):
+            vigentes["chofer"] = fila_documento.get("chofer")
+    if fecha_valida(fila_documento.get("fecha")):
+        vigentes["fecha"] = fila_documento.get("fecha")
+    return {**datos, **vigentes} if vigentes else datos
 
 
 def _bloqueo_integridad(datos: Mapping[str, object], filas: list[dict[str, str]], transporte: str,
@@ -1902,7 +1923,7 @@ def _reprocesar_envio_mobile_persistido_impl(
             datos, resumen_ia = escalar_resultado_ia_en_memoria(
                 datos, otras_filas, orquestador_ia=orquestador_ia, carpeta_catalogos=carpeta_catalogos,
             )
-            asociacion = asociar_documento(datos, otras_filas)
+            asociacion = asociar_documento(datos, otras_filas, fila_documento=filas[indice_fila])
             captura_ilegible = _captura_ilegible(datos)
 
             fila_reemplazo = {columna: str(datos.get(columna, "")) for columna in COLUMNAS}
@@ -2532,7 +2553,9 @@ def revalidar_asociacion_mobile_sin_ocr(
                         )
                         if lote_id else []
                     )
-                    asociacion_nueva = asociar_documento(datos, filas_sin_propia, candidatos_lote=candidatos_lote)
+                    asociacion_nueva = asociar_documento(
+                        datos, filas_sin_propia, candidatos_lote=candidatos_lote,
+                        fila_documento=next((f for f in filas if f.get("archivo") == identificador_propio), None))
                 else:
                     asociacion_nueva = asociacion_previa
                 # Bloque RECONCILIACIÓN POST-DECISIÓN -- caso real 472640:

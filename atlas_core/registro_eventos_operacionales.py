@@ -673,6 +673,54 @@ def anular_evento(
         }
 
 
+def ampliar_vinculo_eventos(
+    *,
+    raiz: str | Path | None = None,
+    numero_transporte: str,
+    ampliaciones: list[Mapping[str, object]],
+    origen: str,
+    referencia: str = "",
+    reloj: Callable[[], datetime] = _RELOJ_UTC,
+) -> list[dict]:
+    """Una guía se agregó al viaje: cada evento ACTIVO del transporte amplía
+    su lista de guías (y su fecha operacional, si el plan lo indica) sin
+    tocar nota, estado, montos ni procedencias. Exige que cada evento siga
+    en la versión mostrada en la vista previa; si no, no escribe nada.
+    Queda en el historial con los valores anteriores (reversible)."""
+    numero_transporte = str(numero_transporte or "").strip()
+    if not numero_transporte or not ampliaciones:
+        raise ValueError("numero_transporte y ampliaciones son obligatorios.")
+    ruta = ruta_eventos_operacionales(raiz=raiz)
+    with bloqueo_sesion(ruta.parent, NOMBRE_LOCK):
+        documento = _cargar_para_escritura(ruta)
+        ahora = reloj().astimezone(timezone.utc).isoformat()
+        por_id = {str(e.get("evento_id", "")): e for e in documento["eventos"] if isinstance(e, dict)}
+        actualizados = []
+        for plan in ampliaciones:
+            evento = por_id.get(str(plan.get("evento_id", "")))
+            if (evento is None or evento.get("estado") != ESTADO_ACTIVO
+                    or str(evento.get("numero_transporte", "")).strip() != numero_transporte
+                    or evento.get("version") != plan.get("version")
+                    or [str(n).strip() for n in evento.get("numeros_guia") or []] != list(plan.get("numeros_guia_antes") or [])):
+                raise ValueError(f"el evento {plan.get('evento_id')} cambió después de la vista previa; "
+                                 "vuelva a prepararla")
+            despues = [str(n) for n in plan.get("numeros_guia_despues") or []]
+            fecha = str(plan.get("fecha_operacional_despues") or evento.get("fecha_operacional") or "")
+            evento["historial"].append({
+                "accion": "VINCULO_AMPLIADO", "en": ahora, "origen": str(origen or "").strip() or "DESCONOCIDO",
+                "detalle": {"referencia": str(referencia or ""),
+                            "numeros_guia": {"antes": list(evento.get("numeros_guia") or []), "despues": despues},
+                            "fecha_operacional": {"antes": evento.get("fecha_operacional") or "", "despues": fecha}},
+            })
+            evento["numeros_guia"] = despues
+            evento["fecha_operacional"] = fecha
+            evento["version"] = int(evento.get("version", 1)) + 1
+            evento["actualizado_en"] = ahora
+            actualizados.append(json.loads(json.dumps(evento)))
+        _publicar(ruta, documento, ahora)
+        return actualizados
+
+
 def _publicar(ruta: Path, documento: dict, ahora: str) -> None:
     documento["schema_version"] = SCHEMA_VERSION
     documento["revision"] = int(documento.get("revision", 0)) + 1

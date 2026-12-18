@@ -359,6 +359,10 @@ class DocumentoViaje:
     # escritura OCR -- ver `atlas_core.identidad_destino`. Sólo agrupa
     # entregas y elige representación; nunca cambia ruta ni evidencia.
     identidad_destino: tuple[str, str, str] | None = None
+    # Chofer fijado por una persona para ESTE documento
+    # (`atlas_core.chofer_operacional`): se publica por documento para que
+    # el informe MBT no vuelva a mostrar el nombre leído por el OCR.
+    chofer_operacional_confirmado: bool = False
 
     @property
     def material_publicable(self) -> str:
@@ -1076,6 +1080,10 @@ class Viaje:
                 # muestran por documento en lugar de la lectura impresa.
                 **({"direccion_operacional": d.direccion_entrega, "comuna_operacional": d.localidad_entrega}
                    if d.destino_operacional_confirmado else {}),
+                # Chofer corregido por una persona (caso real 493927): el
+                # informe MBT lo muestra en lugar del nombre impreso/OCR.
+                **({"chofer": d.chofer, "rut_chofer": d.rut_chofer}
+                   if d.chofer_operacional_confirmado else {}),
             }
             for d in self.documentos
         ]
@@ -1169,6 +1177,7 @@ def _documento_desde_fila(
     correccion = (choferes_operacionales or {}).get(str(fila.get("archivo", "")).strip())
     if correccion:
         chofer, rut_chofer = correccion["nombre"], correccion["rut"]
+    chofer_operacional_confirmado = bool(correccion)
     # Bloque VEHÍCULO D1 (cierre, G1) -- `evidencia` (arriba) ya capturó la
     # fila documental tal cual, byte a byte, ANTES de este bloque: la
     # evidencia original (p. ej. "JD6659") sigue disponible íntegra en
@@ -1257,6 +1266,7 @@ def _documento_desde_fila(
         identidad_entrega_confirmada=fila.get("_identidad_entrega_confirmada"),
         material_humano_confirmado=fila.get("_material_humano_confirmado") is True,
         identidad_destino=fila.get("_identidad_destino"),
+        chofer_operacional_confirmado=chofer_operacional_confirmado,
     )
 
 
