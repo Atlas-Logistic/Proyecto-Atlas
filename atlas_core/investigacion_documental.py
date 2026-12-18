@@ -38,6 +38,14 @@ NOMBRE_REGISTRO = "documentos_en_investigacion.json"
 ESTADO_ACTIVA = "ACTIVA"
 ESTADO_LEVANTADA = "LEVANTADA"
 ESTADO_CUARENTENA = "EN_INVESTIGACION"
+# P-036 fase 2 (requisito 3): misma retención reversible, pero por DECISIÓN
+# HUMANA explícita y justificada de sacar de la operación una guía histórica
+# que no está en ningún viaje. Mismo registro, mismas protecciones (sus
+# decisiones no se publican, no se corrige ni se purga su evidencia); la
+# acción de B1 que la activa deja además la decisión en el ledger.
+CLASE_INVESTIGACION = "EN_INVESTIGACION"
+CLASE_EXCLUIDA = "EXCLUIDA_DE_OPERACION"
+CLASES = (CLASE_INVESTIGACION, CLASE_EXCLUIDA)
 
 
 def _actual(raiz_atlas: str | Path) -> Path:
@@ -111,6 +119,19 @@ def archivos_en_investigacion(raiz_atlas: str | Path | None) -> frozenset[str]:
     )
 
 
+def registros_activos(raiz_atlas: str | Path | None, clase: str | None = None) -> list[dict]:
+    """Registros ACTIVOS y vigentes (de ``clase`` si se indica; los antiguos,
+    sin clase, son EN_INVESTIGACION)."""
+    if raiz_atlas is None:
+        return []
+    raiz = Path(raiz_atlas)
+    if not ruta_registro(raiz).is_file():
+        return []
+    return [dict(r) for r in leer_registro(raiz)["registros"]
+            if isinstance(r, dict) and r.get("archivo") and _vigente(raiz, r)
+            and (clase is None or str(r.get("clase") or CLASE_INVESTIGACION) == clase)]
+
+
 def excluir_decisiones_en_investigacion(
     decisiones: Iterable[Mapping[str, object]], archivos: frozenset[str],
 ) -> list[dict]:
@@ -158,6 +179,7 @@ def _bandeja(raiz: Path) -> list[dict]:
 def poner_en_investigacion(
     *, raiz_atlas: str | Path, archivo: str, actor: str, motivo: str,
     referencia_investigacion: str, reloj=lambda: datetime.now(timezone.utc),
+    clase: str = CLASE_INVESTIGACION,
 ) -> dict[str, object]:
     """Activa la cuarentena del documento `archivo`. Idempotente: si ya hay
     una ACTIVA vigente, no cambia nada. Retiene (en el registro) sus
@@ -169,6 +191,8 @@ def poner_en_investigacion(
     archivo = str(archivo or "").strip()
     if not archivo or not str(actor or "").strip() or not str(motivo or "").strip():
         return {"ok": False, "motivo": "ARCHIVO_ACTOR_Y_MOTIVO_OBLIGATORIOS"}
+    if clase not in CLASES:
+        return {"ok": False, "motivo": "CLASE_DESCONOCIDA"}
     fila = _fila_documento(raiz, archivo)
     if fila is None:
         return {"ok": False, "motivo": "DOCUMENTO_NO_ENCONTRADO_EN_DATASET", "archivo": archivo}
@@ -188,6 +212,7 @@ def poner_en_investigacion(
         registro = {
             "cuarentena_id": str(uuid.uuid4()),
             "estado": ESTADO_ACTIVA,
+            "clase": clase,
             "archivo": archivo,
             "sha256_evidencia": sha,
             "numero_guia": str(fila.get("numero_guia", "")),

@@ -15,6 +15,15 @@ Reglas (decisión de Javier, requisito 5):
   chofer, otra fecha). Un candidato contradicho nunca se presenta como seguro.
 - Nunca se completa ni se "adivina" un dígito de una lectura parcial.
 
+P-036 fase 2 (requisito 6, casos 480728 y 472126): cada señal pesa según
+lo que prueba (guía correlativa o lectura OCR parcial > patente o chofer >
+destino, fecha o cliente, que en MBT casi siempre es AZA), una lectura OCR
+parcial INCOMPATIBLE con el transporte es una contradicción (antes
+0000361074 encabezaba 480728 aunque su lectura «000036042» lo descarta), y
+cada candidato trae su nivel (PROBABLE / POSIBLE / DUDOSO) y el detalle
+concreto de cada coincidencia y contradicción (qué guía y qué valor).
+Nada se aplica solo: un candidato DUDOSO se muestra como tal.
+
 Módulo puro: no lee archivos ni escribe datos.
 """
 from __future__ import annotations
@@ -47,6 +56,22 @@ SENAL_LECTURA_PARCIAL = "LECTURA_PARCIAL"
 CONFLICTO_PATENTE = "OTRA_PATENTE"
 CONFLICTO_CHOFER = "OTRO_CHOFER"
 CONFLICTO_FECHA = "OTRA_FECHA"
+CONFLICTO_LECTURA = "NO_COINCIDE_CON_LECTURA_OCR"
+
+# Peso de cada señal y de cada contradicción en el orden de los candidatos.
+PESOS = {
+    SENAL_FOLIO_CORRELATIVO: 3, SENAL_LECTURA_PARCIAL: 3, SENAL_PATENTE: 2, SENAL_CHOFER: 2,
+    SENAL_DESTINO: 1, SENAL_FECHA: 1, SENAL_CLIENTE: 1,
+    CONFLICTO_PATENTE: -3, CONFLICTO_CHOFER: -3, CONFLICTO_FECHA: -2, CONFLICTO_LECTURA: -4,
+}
+# Señales que por sí solas identifican el viaje (cliente y fecha no: casi
+# todas las guías de MBT son del mismo cliente y del mismo día).
+SENALES_FUERTES = frozenset({SENAL_FOLIO_CORRELATIVO, SENAL_LECTURA_PARCIAL, SENAL_PATENTE, SENAL_CHOFER,
+                             SENAL_DESTINO})
+NIVEL_PROBABLE, NIVEL_POSIBLE, NIVEL_DUDOSO = "PROBABLE", "POSIBLE", "DUDOSO"
+_ORDEN_NIVEL = {NIVEL_PROBABLE: 0, NIVEL_POSIBLE: 1, NIVEL_DUDOSO: 2}
+# Dígitos significativos mínimos para que una lectura parcial descarte candidatos.
+MINIMO_DIGITOS_LECTURA = 5
 
 TEXTOS = {
     SENAL_FOLIO_CORRELATIVO: "guía correlativa",
@@ -59,6 +84,7 @@ TEXTOS = {
     CONFLICTO_PATENTE: "otra patente",
     CONFLICTO_CHOFER: "otro chofer",
     CONFLICTO_FECHA: "otra fecha",
+    CONFLICTO_LECTURA: "no coincide con la lectura OCR",
 }
 
 
@@ -155,6 +181,7 @@ def candidatos_viaje(
         grupos[transporte].append(otra)
 
     candidatos = []
+    lectura_util = len(lectura.lstrip("0")) >= MINIMO_DIGITOS_LECTURA
     for transporte, guias in grupos.items():
         cercano = any(
             (folio is not None and _folio(g) is not None and abs(_folio(g) - folio) <= DISTANCIA_FOLIO_UNIVERSO)
@@ -164,54 +191,77 @@ def candidatos_viaje(
         parcial = bool(lectura) and compatible_con_lectura(lectura, transporte)
         if not cercano and not parcial:
             continue
-        senales: set[str] = set()
-        conflictos: set[str] = set()
+        senales: dict[str, str] = {}
+        conflictos: dict[str, str] = {}
+
+        def anotar(destino: dict[str, str], clave: str, detalle: str) -> None:
+            destino.setdefault(clave, detalle)
+
         if parcial:
-            senales.add(SENAL_LECTURA_PARCIAL)
-        for g in guias:
+            anotar(senales, SENAL_LECTURA_PARCIAL, f"lectura OCR {lectura} ≈ {transporte}")
+        elif lectura_util:
+            anotar(conflictos, CONFLICTO_LECTURA, f"lectura OCR {lectura} no es compatible con {transporte}")
+        for g in sorted(guias, key=lambda x: abs((_folio(x) or 0) - (folio or 0))):
+            guia_g = _texto(g, "numero_guia")
             folio_g = _folio(g)
             if folio is not None and folio_g is not None and 0 < abs(folio_g - folio) <= DISTANCIA_FOLIO_CORRELATIVO:
-                senales.add(SENAL_FOLIO_CORRELATIVO)
+                anotar(senales, SENAL_FOLIO_CORRELATIVO, f"guía {guia_g} a {abs(folio_g - folio)} folio(s)")
             patente_g = _plano(_texto(g, "patente_tracto")) if _presente(_texto(g, "patente_tracto")) else ""
             if patente and patente_g:
-                senales.add(SENAL_PATENTE) if patente == patente_g else conflictos.add(CONFLICTO_PATENTE)
+                if patente == patente_g:
+                    anotar(senales, SENAL_PATENTE, f"patente {patente_g} (guía {guia_g})")
+                else:
+                    anotar(conflictos, CONFLICTO_PATENTE, f"patente {patente_g} en la guía {guia_g}, esta dice {patente}")
             rut_g = _rut(_texto(g, "rut_chofer"))
             if rut and rut_g:
-                senales.add(SENAL_CHOFER) if rut == rut_g else conflictos.add(CONFLICTO_CHOFER)
+                if rut == rut_g:
+                    anotar(senales, SENAL_CHOFER, f"chofer {_texto(g, 'chofer') or rut_g} (guía {guia_g})")
+                else:
+                    anotar(conflictos, CONFLICTO_CHOFER,
+                           f"chofer {_texto(g, 'chofer') or rut_g} en la guía {guia_g}, esta dice {chofer or rut}")
             elif chofer and _presente(_texto(g, "chofer")) and _parecido(chofer, _texto(g, "chofer")):
-                senales.add(SENAL_CHOFER)
+                anotar(senales, SENAL_CHOFER, f"chofer {_texto(g, 'chofer')} (guía {guia_g})")
             rut_cliente_g = _rut(_texto(g, "rut_cliente"))
             if (rut_cliente and rut_cliente == rut_cliente_g) or (
                     cliente and _presente(_texto(g, "cliente")) and _parecido(cliente, _texto(g, "cliente"))):
-                senales.add(SENAL_CLIENTE)
+                anotar(senales, SENAL_CLIENTE, f"cliente {_texto(g, 'cliente') or rut_cliente_g}")
             if destino and _plano(destino) == _plano(_texto(g, "cod_destinatario")):
-                senales.add(SENAL_DESTINO)
+                anotar(senales, SENAL_DESTINO, f"destinatario {destino} (guía {guia_g})")
             fecha_g = _fecha(_texto(g, "fecha"))
-            if fecha and fecha_g:
-                senales.add(SENAL_FECHA) if fecha == fecha_g else None
+            if fecha and fecha_g and fecha == fecha_g:
+                anotar(senales, SENAL_FECHA, f"fecha {_texto(g, 'fecha')}")
         if fecha and all(_fecha(_texto(g, "fecha")) not in (None, fecha) for g in guias):
-            conflictos.add(CONFLICTO_FECHA)
+            fechas = sorted({_texto(g, "fecha") for g in guias})
+            anotar(conflictos, CONFLICTO_FECHA, f"el viaje es del {', '.join(fechas)}; esta guía dice {_texto(fila, 'fecha')}")
         # La patente coincide con una guía y contradice otra: no es contradicción del viaje.
         if SENAL_PATENTE in senales:
-            conflictos.discard(CONFLICTO_PATENTE)
+            conflictos.pop(CONFLICTO_PATENTE, None)
         if SENAL_CHOFER in senales:
-            conflictos.discard(CONFLICTO_CHOFER)
-        if len(senales) < 2 and SENAL_LECTURA_PARCIAL not in senales:
+            conflictos.pop(CONFLICTO_CHOFER, None)
+        if not (set(senales) & SENALES_FUERTES) or (len(senales) < 2 and SENAL_LECTURA_PARCIAL not in senales):
             continue
         orden = [SENAL_FOLIO_CORRELATIVO, SENAL_LECTURA_PARCIAL, SENAL_CHOFER, SENAL_PATENTE,
-                 SENAL_CLIENTE, SENAL_DESTINO, SENAL_FECHA]
+                 SENAL_DESTINO, SENAL_FECHA, SENAL_CLIENTE]
         senales_ordenadas = [s for s in orden if s in senales]
-        conflictos_ordenados = [c for c in (CONFLICTO_PATENTE, CONFLICTO_CHOFER, CONFLICTO_FECHA) if c in conflictos]
+        conflictos_ordenados = [c for c in (CONFLICTO_LECTURA, CONFLICTO_PATENTE, CONFLICTO_CHOFER, CONFLICTO_FECHA)
+                                if c in conflictos]
         explicacion = ", ".join(TEXTOS[s] for s in senales_ordenadas)
         if conflictos_ordenados:
             explicacion += "; pero " + ", ".join(TEXTOS[c] for c in conflictos_ordenados)
+        puntaje = sum(PESOS[s] for s in senales_ordenadas) + sum(PESOS[c] for c in conflictos_ordenados)
+        fuertes = set(senales_ordenadas) & {SENAL_FOLIO_CORRELATIVO, SENAL_LECTURA_PARCIAL}
+        nivel = (NIVEL_DUDOSO if conflictos_ordenados
+                 else NIVEL_PROBABLE if fuertes and puntaje >= 5 else NIVEL_POSIBLE)
         candidatos.append({
             "numero_transporte": transporte,
             "guias": sorted({_texto(g, "numero_guia") for g in guias}),
             "senales": senales_ordenadas,
             "conflictos": conflictos_ordenados,
             "explicacion": explicacion,
-            "puntaje": len(senales_ordenadas) - 2 * len(conflictos_ordenados),
+            "puntaje": puntaje,
+            "nivel": nivel,
+            "coincidencias_detalle": [senales[s] for s in senales_ordenadas],
+            "contradicciones_detalle": [conflictos[c] for c in conflictos_ordenados],
         })
-    candidatos.sort(key=lambda c: (-int(c["puntaje"]), str(c["numero_transporte"])))
+    candidatos.sort(key=lambda c: (_ORDEN_NIVEL[c["nivel"]], -int(c["puntaje"]), str(c["numero_transporte"])))
     return candidatos[:MAXIMO_CANDIDATOS]

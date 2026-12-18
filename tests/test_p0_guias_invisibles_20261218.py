@@ -151,11 +151,14 @@ def test_candidatos_explicados_y_contradicciones_visibles():
     primero = candidatos[0]
     assert primero["numero_transporte"] == "0000379298"
     assert {"FOLIO_CORRELATIVO", "PATENTE", "CLIENTE"} <= set(primero["senales"])
-    assert primero["conflictos"] == ["OTRA_FECHA"]
+    # P-036 fase 2: la lectura OCR «000037729» no es compatible con 0000379298
+    # (sólo con 0000377298/0000377299): es una contradicción visible.
+    assert primero["conflictos"] == ["NO_COINCIDE_CON_LECTURA_OCR", "OTRA_FECHA"]
+    assert primero["nivel"] == "DUDOSO"
     # 0000377299 es compatible con la lectura parcial, pero es otro camión: nunca segura.
     lejano = por_transporte["0000377299"]
     assert "LECTURA_PARCIAL" in lejano["senales"] and "OTRA_PATENTE" in lejano["conflictos"]
-    assert lejano["puntaje"] < primero["puntaje"]
+    assert lejano["nivel"] == "DUDOSO" and lejano["puntaje"] < primero["puntaje"]
 
 
 @pytest.mark.parametrize("lectura, transporte, compatible", [
@@ -175,28 +178,34 @@ def test_sin_senales_suficientes_no_hay_candidato():
 # ------------------------------------------------------------------ requisito 6
 
 
-def test_correlativas_con_fecha_contradictoria_avisan_en_ambas_guias():
-    tarjetas = _de_tipo(vis.detectar_tarjetas([_fila_494023(), _fila_494024()], hoy=HOY), vis.TIPO_INCONSISTENCIA)
-    assert {(t["documento"]["numero_guia"], t["campo"], t["valor_documental"]) for t in tarjetas} == {
-        ("494023", "fecha", "10-12-2026"), ("494024", "fecha", "18-12-2026")}
-    assert all(t["motivos"] == [vis.MOTIVO_FECHA_CORRELATIVA] for t in tarjetas)
+def test_correlativas_con_fecha_contradictoria_son_una_discrepancia_de_ambas_guias():
+    # P-036 fase 2: UNA tarjeta por discrepancia (antes una por guía), con las dos guías.
+    [tarjeta] = _de_tipo(vis.detectar_tarjetas([_fila_494023(), _fila_494024()], hoy=HOY), vis.TIPO_INCONSISTENCIA)
+    assert (tarjeta["documento"]["numero_guia"], tarjeta["campo"], tarjeta["valor_documental"]) == (
+        "494023", "fecha", "10-12-2026")
+    assert tarjeta["motivos"] == [vis.MOTIVO_FECHA_CORRELATIVA]
+    assert [(d["numero_guia"], d["valor"]) for d in tarjeta["contexto"]["documentos_involucrados"]] == [
+        ("494023", "10-12-2026"), ("494024", "18-12-2026")]
+    assert tarjeta["contexto"]["guias_sin_respaldo"] == ["494023", "494024"]
 
 
 def test_transporte_que_difiere_en_un_digito_de_su_correlativa():
     filas = [_fila_494023(numero_transporte="0000377298", fecha="18-12-2026"), _fila_494024()]
-    tarjetas = _de_tipo(vis.detectar_tarjetas(filas, hoy=HOY), vis.TIPO_INCONSISTENCIA)
-    assert {t["documento"]["numero_guia"] for t in tarjetas} == {"494023", "494024"}
-    assert {t["motivos"][0] for t in tarjetas} == {vis.MOTIVO_TRANSPORTE_UN_DIGITO}
+    [tarjeta] = _de_tipo(vis.detectar_tarjetas(filas, hoy=HOY), vis.TIPO_INCONSISTENCIA)
+    assert {d["numero_guia"] for d in tarjeta["contexto"]["documentos_involucrados"]} == {"494023", "494024"}
+    assert tarjeta["motivos"] == [vis.MOTIVO_TRANSPORTE_UN_DIGITO]
 
 
-def test_el_aviso_va_solo_a_la_guia_no_respaldada_por_una_persona():
+def test_la_discrepancia_sigue_mientras_una_lectura_no_este_respaldada():
     filas = [_fila_494023(numero_transporte="0000377298", fecha="18-12-2026"), _fila_494024()]
     ledger = [{"tipo": "CORRECCION_DOCUMENTAL_OPERADOR", "campo": "numero_transporte", "actor": "B1",
                "confirmado_por": "mbt:admin.mbt", "valor_corregido": "0000377298",
                "documento": {"archivo": "494023.jpeg"}}]
-    tarjetas = _de_tipo(vis.detectar_tarjetas(filas, aplicaciones=ledger, hoy=HOY), vis.TIPO_INCONSISTENCIA)
-    assert [t["documento"]["numero_guia"] for t in tarjetas] == ["494024"]
-    assert tarjetas[0]["contexto"]["correlativas"][0]["respaldada_por_persona"] is True
+    [tarjeta] = _de_tipo(vis.detectar_tarjetas(filas, aplicaciones=ledger, hoy=HOY), vis.TIPO_INCONSISTENCIA)
+    # La identidad no cambia al respaldar una lectura: sigue anclada en el menor folio.
+    assert tarjeta["documento"]["numero_guia"] == "494023"
+    assert tarjeta["contexto"]["guias_sin_respaldo"] == ["494024"]
+    assert tarjeta["contexto"]["documentos_involucrados"][0]["respaldada_por_persona"] is True
     # Una confirmación humana de la otra lectura cierra el aviso.
     ledger.append({"tipo": vis.TIPO_LEDGER_CONFIRMACION, "campo": "numero_transporte", "actor": "B1",
                    "confirmado_por": "mbt:admin.mbt", "valor_confirmado": "0000379298",
@@ -208,7 +217,8 @@ def test_una_confirmacion_automatica_no_respalda_nada():
     filas = [_fila_494023(fecha="18-12-2026", numero_transporte="0000377298"), _fila_494024()]
     ledger = [{"tipo": vis.TIPO_LEDGER_CONFIRMACION, "campo": "numero_transporte", "actor": "ATLAS_AUTOMATICO",
                "valor_confirmado": "0000379298", "documento": {"archivo": "494024.jpeg"}}]
-    assert len(_de_tipo(vis.detectar_tarjetas(filas, aplicaciones=ledger, hoy=HOY), vis.TIPO_INCONSISTENCIA)) == 2
+    [tarjeta] = _de_tipo(vis.detectar_tarjetas(filas, aplicaciones=ledger, hoy=HOY), vis.TIPO_INCONSISTENCIA)
+    assert tarjeta["contexto"]["guias_sin_respaldo"] == ["494023", "494024"]
 
 
 @pytest.mark.parametrize("cambios", [
@@ -376,10 +386,13 @@ def test_b1_confirma_una_lectura_correlativa_sin_cambiar_el_dato(entorno):
     _escribir(e, filas)
     reconciliar_bandeja_decisiones(raiz_atlas=e["raiz"])
     tarjetas = _de_tipo(_bandeja(e), vis.TIPO_INCONSISTENCIA)
-    assert {t["documento"]["numero_guia"] for t in tarjetas} >= {"500003"}
-    [tarjeta] = [t for t in tarjetas if t["documento"]["numero_guia"] == "500003"]
+    [tarjeta] = [t for t in tarjetas
+                 if "500003" in {d["numero_guia"] for d in t["contexto"]["documentos_involucrados"]}]
     b1 = OperadorB1(e["raiz"], usuario="JAVIER")
-    previo = b1.atender("p0conf", f"@revision:{tarjeta['decision_id']} es correcto")
+    # P-036 fase 2: con dos lecturas sin respaldo, «es correcto» es ambiguo.
+    ambiguo = b1.atender("p0conf", f"@revision:{tarjeta['decision_id']} es correcto")
+    assert ambiguo["estado"] == "ACLARACION_REQUERIDA" and "ambas son correctas" in ambiguo["mensaje"]
+    previo = b1.atender("p0conf", f"@revision:{tarjeta['decision_id']} la guía 500003 es correcta")
     assert previo["estado"] == "PREVIEW_PENDIENTE", previo
     assert "no se cambia el dato" in previo["mensaje"]
     assert "el transporte 0000900011 de la guía 500003 es correcto" in previo["mensaje"]
@@ -388,9 +401,8 @@ def test_b1_confirma_una_lectura_correlativa_sin_cambiar_el_dato(entorno):
     [confirmacion] = [a for a in _ledger(e) if a.get("tipo") == vis.TIPO_LEDGER_CONFIRMACION]
     assert confirmacion["valor_confirmado"] == "0000900011" and confirmacion["confirmado_por"]
     restantes = _de_tipo(_bandeja(e), vis.TIPO_INCONSISTENCIA)
-    assert "500003" not in {t["documento"]["numero_guia"] for t in restantes}
     # La correlativa no respaldada sigue avisada, ahora frente a un valor confirmado.
-    assert all(t["contexto"]["correlativas"][0]["respaldada_por_persona"] for t in restantes)
+    assert restantes and all("500003" not in t["contexto"]["guias_sin_respaldo"] for t in restantes)
 
 
 def test_un_transporte_incompleto_nunca_se_confirma():

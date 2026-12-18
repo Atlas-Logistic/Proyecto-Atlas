@@ -56,6 +56,13 @@ DISTANCIA_FOLIO_CORRELATIVO = 3
 TIPO_LEDGER_CONFIRMACION = "CONFIRMACION_LECTURA_OPERADOR"
 TIPO_LEDGER_CORRECCION = "CORRECCION_DOCUMENTAL_OPERADOR"
 ACCION_CONFIRMAR = "DOCUMENTO_CONFIRMAR_LECTURA"
+# P-036 fase 2 (requisito 5): la guía no trae el transporte impreso y una
+# persona lo deja pendiente de información externa (no es un error OCR). La
+# tarjeta sigue visible -- la guía no está en ningún viaje -- pero marcada
+# como «en espera», y se cierra cuando alguien escribe el transporte.
+TIPO_LEDGER_ESPERA = "ESPERA_INFORMACION_EXTERNA_OPERADOR"
+ACCION_ESPERA = "DOCUMENTO_ESPERA_INFORMACION_EXTERNA"
+ACCION_RETIRAR_ESPERA = "RETIRAR_ESPERA_INFORMACION_EXTERNA"
 CAMPOS_CONFIRMABLES = ("numero_transporte", "fecha")
 
 # Tipos cuya tarjeta se reconstruye desde el dataset (nunca se pierde).
@@ -268,6 +275,23 @@ def respaldado_por_persona(aplicaciones: Iterable[Mapping[str, object]], archivo
     return False
 
 
+def espera_informacion_externa(aplicaciones: Iterable[Mapping[str, object]], archivo: str) -> dict | None:
+    """Última decisión humana VIGENTE de dejar el transporte de ``archivo``
+    pendiente de información externa (o None si nunca se tomó o se retiró)."""
+    vigente = None
+    for aplicacion in aplicaciones:
+        if not isinstance(aplicacion, Mapping) or aplicacion.get("tipo") != TIPO_LEDGER_ESPERA:
+            continue
+        documento = aplicacion.get("documento") if isinstance(aplicacion.get("documento"), Mapping) else {}
+        if str(documento.get("archivo") or "").strip() != archivo or not _humano(aplicacion):
+            continue
+        vigente = None if aplicacion.get("accion") == ACCION_RETIRAR_ESPERA else {
+            "fecha": str(aplicacion.get("fecha") or ""), "motivo": str(aplicacion.get("motivo") or ""),
+            "confirmado_por": str(aplicacion.get("confirmado_por") or aplicacion.get("actor") or ""),
+            "referencia": str(aplicacion.get("referencia") or "")}
+    return vigente
+
+
 # ---------------------------------------------- correlativas inconsistentes
 
 
@@ -278,10 +302,19 @@ def _clave_equipo(fila: Mapping[str, object]) -> str:
 
 def inconsistencias_correlativas(filas: Iterable[Mapping[str, object]],
                                  aplicaciones: Iterable[Mapping[str, object]] = ()) -> list[dict]:
-    """Avisos por guía: su transporte difiere en un dígito, o su fecha
-    contradice, la de una guía correlativa (±3 folios) del mismo tracto.
-    El aviso va a cada guía cuyo valor no respaldó una persona; si ambos
-    están respaldados, no hay aviso."""
+    """Una DISCREPANCIA por grupo de guías correlativas (±3 folios, mismo
+    tracto) cuyos transportes difieren en un dígito, o cuyas fechas se
+    contradicen, y donde al menos una de las dos lecturas de cada
+    contradicción no la respaldó una persona.
+
+    P-036 fase 2 (482263/482264): la discrepancia es UNA pregunta sobre
+    VARIAS guías -- no se asume cuál tiene el error. Antes se publicaba una
+    tarjeta por guía no respaldada (dos tarjetas para una sola pregunta) y
+    su botón «Corregir» apuntaba siempre a la guía de la tarjeta. Ahora el
+    aviso nombra todas las guías involucradas (``documentos``) y la tarjeta
+    se ancla en la de menor folio, de modo que su identidad no cambia al
+    confirmar una de las lecturas. Si ambas lecturas de cada contradicción
+    están respaldadas por una persona, no hay aviso."""
     from atlas_core.numero_transporte import es_canonico
 
     aplicaciones = list(aplicaciones)
@@ -289,39 +322,65 @@ def inconsistencias_correlativas(filas: Iterable[Mapping[str, object]],
     for fila in filas:
         if documento_vigente(fila) and _clave_equipo(fila):
             por_equipo[_clave_equipo(fila)].append(fila)
-    avisos: dict[tuple[str, str], dict] = {}
-
-    def agregar(fila, otra, campo, motivo):
-        valor, valor_otra = _texto(fila, campo), _texto(otra, campo)
-        propio = respaldado_por_persona(aplicaciones, _texto(fila, "archivo"), campo, valor)
-        ajeno = respaldado_por_persona(aplicaciones, _texto(otra, "archivo"), campo, valor_otra)
-        for objetivo, correlativa, respaldo_objetivo, respaldo_correlativa in (
-                (fila, otra, propio, ajeno), (otra, fila, ajeno, propio)):
-            if respaldo_objetivo:
-                continue
-            clave = (_texto(objetivo, "archivo"), campo)
-            aviso = avisos.setdefault(clave, {
-                "archivo": _texto(objetivo, "archivo"), "numero_guia": _texto(objetivo, "numero_guia"),
-                "numero_transporte": _texto(objetivo, "numero_transporte"), "campo": campo,
-                "valor": _texto(objetivo, campo), "motivo": motivo, "correlativas": []})
-            aviso["correlativas"].append({
-                "archivo": _texto(correlativa, "archivo"), "numero_guia": _texto(correlativa, "numero_guia"),
-                "valor": _texto(correlativa, campo), "respaldada_por_persona": respaldo_correlativa})
+    avisos: list[dict] = []
 
     for grupo in por_equipo.values():
-        grupo.sort(key=lambda f: int(_texto(f, "numero_guia")))
-        for i, a in enumerate(grupo):
-            for b in grupo[i + 1:]:
-                if int(_texto(b, "numero_guia")) - int(_texto(a, "numero_guia")) > DISTANCIA_FOLIO_CORRELATIVO:
-                    break
-                ta, tb = _texto(a, "numero_transporte"), _texto(b, "numero_transporte")
-                if (es_canonico(ta) and es_canonico(tb)
-                        and sum(x != y for x, y in zip(ta, tb)) == 1):
-                    agregar(a, b, "numero_transporte", MOTIVO_TRANSPORTE_UN_DIGITO)
-                fa, fb = _fecha(_texto(a, "fecha")), _fecha(_texto(b, "fecha"))
-                if fa and fb and fa != fb:
-                    agregar(a, b, "fecha", MOTIVO_FECHA_CORRELATIVA)
-    return list(avisos.values())
+        grupo.sort(key=lambda f: (int(_texto(f, "numero_guia")), _texto(f, "archivo")))
+        for campo, motivo in (("numero_transporte", MOTIVO_TRANSPORTE_UN_DIGITO), ("fecha", MOTIVO_FECHA_CORRELATIVA)):
+            respaldo = {_texto(f, "archivo"): respaldado_por_persona(
+                aplicaciones, _texto(f, "archivo"), campo, _texto(f, campo)) for f in grupo}
+            padre = {_texto(f, "archivo"): _texto(f, "archivo") for f in grupo}
+
+            def raiz(x: str) -> str:
+                while padre[x] != x:
+                    padre[x] = padre[padre[x]]
+                    x = padre[x]
+                return x
+
+            contradicciones: list[tuple[str, str]] = []
+            for i, a in enumerate(grupo):
+                for b in grupo[i + 1:]:
+                    if int(_texto(b, "numero_guia")) - int(_texto(a, "numero_guia")) > DISTANCIA_FOLIO_CORRELATIVO:
+                        break
+                    if campo == "numero_transporte":
+                        ta, tb = _texto(a, campo), _texto(b, campo)
+                        contradice = (es_canonico(ta) and es_canonico(tb) and len(ta) == len(tb)
+                                      and sum(x != y for x, y in zip(ta, tb)) == 1)
+                    else:
+                        fa, fb = _fecha(_texto(a, campo)), _fecha(_texto(b, campo))
+                        contradice = bool(fa and fb and fa != fb)
+                    aa, ab = _texto(a, "archivo"), _texto(b, "archivo")
+                    if not contradice or (respaldo[aa] and respaldo[ab]):
+                        continue
+                    contradicciones.append((aa, ab))
+                    padre[raiz(aa)] = raiz(ab)
+            if not contradicciones:
+                continue
+            componentes: dict[str, list[Mapping[str, object]]] = defaultdict(list)
+            involucrados = {x for par in contradicciones for x in par}
+            for fila in grupo:
+                if _texto(fila, "archivo") in involucrados:
+                    componentes[raiz(_texto(fila, "archivo"))].append(fila)
+            for miembros in componentes.values():
+                titular = miembros[0]
+                documentos = [{
+                    "archivo": _texto(f, "archivo"), "numero_guia": _texto(f, "numero_guia"),
+                    "numero_transporte": _texto(f, "numero_transporte"), "fecha": _texto(f, "fecha"),
+                    "valor": _texto(f, campo), "respaldada_por_persona": respaldo[_texto(f, "archivo")],
+                } for f in miembros]
+                archivos = {d["archivo"] for d in documentos}
+                avisos.append({
+                    "archivo": _texto(titular, "archivo"), "numero_guia": _texto(titular, "numero_guia"),
+                    "numero_transporte": _texto(titular, "numero_transporte"), "campo": campo,
+                    "valor": _texto(titular, campo), "motivo": motivo, "documentos": documentos,
+                    "correlativas": [{k: d[k] for k in ("archivo", "numero_guia", "valor", "respaldada_por_persona")}
+                                     for d in documentos[1:]],
+                    "contradicciones": [
+                        {"guias": sorted((next(d["numero_guia"] for d in documentos if d["archivo"] == x)
+                                          for x in par), key=int)}
+                        for par in contradicciones if set(par) <= archivos],
+                })
+    return avisos
 
 
 # ------------------------------------------------------------- tarjetas
@@ -358,6 +417,10 @@ def detectar_tarjetas(filas: Iterable[Mapping[str, object]], *, aplicaciones: It
             "fecha_documento": _texto(fila, "fecha"),
             "chofer_leido": _texto(fila, "chofer"), "patente_leida": _texto(fila, "patente_tracto"),
             "cliente_leido": _texto(fila, "cliente"),
+            # P-036 fase 2: transporte no impreso, pendiente de información
+            # externa por decisión de una persona (no cambia la identidad).
+            "espera_informacion_externa": espera_informacion_externa(aplicaciones, archivo),
+            "transporte_no_impreso": aviso["motivo"] in (MOTIVO_TRANSPORTE_SIN_ETIQUETA, MOTIVO_TRANSPORTE_NO_LEIDO),
         }
         if aviso["motivo"] == MOTIVO_TRANSPORTE_INCOMPLETO:
             # Misma identidad de tarjeta que P-028 (480728): no reaparece como nueva.
@@ -373,9 +436,11 @@ def detectar_tarjetas(filas: Iterable[Mapping[str, object]], *, aplicaciones: It
             candidatos=[], motivos=[aviso["motivo"]], evidencias=evidencias, acciones_permitidas=_ACCIONES,
             contexto=contexto))
     for aviso in inconsistencias_correlativas(filas, aplicaciones):
-        if repetidos[aviso["archivo"]] != 1 or (objetivo is not None and aviso["archivo"] not in objetivo):
+        if objetivo is not None and not any(d["archivo"] in objetivo for d in aviso["documentos"]):
             continue
         correlativas = sorted(aviso["correlativas"], key=lambda c: c["numero_guia"])
+        if any(repetidos[d["archivo"]] != 1 for d in aviso["documentos"]):
+            continue
         decisiones.append(crear_decision(
             tipo=TIPO_INCONSISTENCIA, entidad="DOCUMENTO", archivo=aviso["archivo"],
             numero_guia=aviso["numero_guia"], numero_transporte=aviso["numero_transporte"],
@@ -384,7 +449,15 @@ def detectar_tarjetas(filas: Iterable[Mapping[str, object]], *, aplicaciones: It
             motivos=[aviso["motivo"]],
             evidencias=[{"tipo": "GUIA_CORRELATIVA", "numero_guia": c["numero_guia"], "valor": c["valor"]}
                         for c in correlativas],
-            acciones_permitidas=_ACCIONES, contexto={"correlativas": correlativas}))
+            acciones_permitidas=_ACCIONES, contexto={
+                "correlativas": correlativas,
+                # P-036 fase 2: TODAS las guías de la discrepancia (también la
+                # de la tarjeta), para ver cada original y corregir cualquiera.
+                "documentos_involucrados": aviso["documentos"],
+                "contradicciones": aviso["contradicciones"],
+                "guias_sin_respaldo": [d["numero_guia"] for d in aviso["documentos"]
+                                       if not d["respaldada_por_persona"]],
+            }))
     return decisiones
 
 
@@ -427,6 +500,27 @@ def deduplicar(decisiones: Iterable[Mapping[str, object]]) -> list[dict[str, obj
     return salida
 
 
+def guias_de_tarjeta(decision: Mapping[str, object]) -> set[str]:
+    """Guía de la tarjeta más las involucradas en su discrepancia."""
+    guias = {str((decision.get("documento") or {}).get("numero_guia") or "").strip()}
+    for documento in ((decision.get("contexto") or {}).get("documentos_involucrados") or []):
+        if isinstance(documento, Mapping):
+            guias.add(str(documento.get("numero_guia") or "").strip())
+    guias.discard("")
+    return guias
+
+
+def ampliar_alcance(guias: Iterable[str], decisiones: Iterable[Mapping[str, object]]):
+    """``guias`` más las demás guías de toda discrepancia que toque alguna."""
+    alcance = {str(g).strip() for g in guias}
+    for decision in decisiones:
+        if decision.get("tipo") == TIPO_INCONSISTENCIA:
+            involucradas = guias_de_tarjeta(decision)
+            if involucradas & alcance:
+                alcance |= involucradas
+    return type(guias)(alcance) if isinstance(guias, (set, frozenset)) else alcance
+
+
 def completar_regeneracion(resultado: list[dict[str, object]], *, ruta_dataset: Path,
                            guias: Iterable[str] | None, archivos_excluidos: Iterable[str] = (),
                            ajenas: Iterable[Mapping[str, object]] = ()) -> list[dict[str, object]]:
@@ -443,13 +537,19 @@ def completar_regeneracion(resultado: list[dict[str, object]], *, ruta_dataset: 
     alcance = None if guias is None else {str(g).strip() for g in guias}
     tipos = {TIPO_TRANSPORTE, TIPO_INCONSISTENCIA}
 
+    guias_de = guias_de_tarjeta
+    if alcance is not None:
+        # P-036 fase 2: una discrepancia está en alcance si lo está CUALQUIERA
+        # de sus guías (corregir 482264 debe retirar la tarjeta anclada en 482263).
+        alcance = ampliar_alcance(alcance, resultado)
+
     def en_alcance(numero_guia: str) -> bool:
         return alcance is None or numero_guia in alcance
 
     archivos = {_texto(f, "archivo") for f in filas
                 if _texto(f, "archivo") not in excluidos and en_alcance(_texto(f, "numero_guia"))}
     conservadas = [d for d in resultado if not (
-        d.get("tipo") in tipos and en_alcance(str((d.get("documento") or {}).get("numero_guia") or "").strip()))]
+        d.get("tipo") in tipos and any(en_alcance(g) for g in guias_de(d)))]
     nuevas = detectar_tarjetas(filas, aplicaciones=_leer_ledger(Path(ruta_dataset)),
                                raiz=Path(ruta_dataset).parent.parent.parent, archivos=archivos)
     ids_ajenas = {d.get("decision_id") for d in ajenas}
@@ -460,14 +560,19 @@ def completar_regeneracion(resultado: list[dict[str, object]], *, ruta_dataset: 
 
 
 def documentos_sin_representacion(filas: Iterable[Mapping[str, object]],
-                                  decisiones: Iterable[Mapping[str, object]]) -> list[dict[str, str]]:
+                                  decisiones: Iterable[Mapping[str, object]],
+                                  excluidos: Iterable[str] = ()) -> list[dict[str, str]]:
     """Filas que requieren revisión y que ninguna pantalla muestra ni deja
     corregir: ni están en un viaje (transporte utilizable) ni tienen una
-    tarjeta pendiente. Debe ser siempre vacío (requisito 9)."""
+    tarjeta pendiente. Debe ser siempre vacío (requisito 9). ``excluidos``:
+    documentos retirados por una decisión registrada (en investigación o
+    excluidos de la operación, ``investigacion_documental``), que siguen
+    visibles en ese registro y se reincorporan desde B1."""
     from atlas_core.gestor_viajes import transporte_valido
 
     con_tarjeta = {str((d.get("documento") or {}).get("archivo") or "").strip()
                    for d in decisiones if str(d.get("estado") or "PENDIENTE") == "PENDIENTE"}
+    retirados = set(excluidos or ())
     huerfanas = []
     for fila in filas:
         estado = _texto(fila, "estado_procesamiento")
@@ -479,7 +584,7 @@ def documentos_sin_representacion(filas: Iterable[Mapping[str, object]],
         if not requiere:
             continue
         en_viaje = estado == "OK" and transporte_valido(_texto(fila, "numero_transporte"))
-        if en_viaje or _texto(fila, "archivo") in con_tarjeta:
+        if en_viaje or _texto(fila, "archivo") in con_tarjeta or _texto(fila, "archivo") in retirados:
             continue
         huerfanas.append({"archivo": _texto(fila, "archivo"), "numero_guia": _texto(fila, "numero_guia"),
                           "numero_transporte": _texto(fila, "numero_transporte"), "estado_procesamiento": estado})
