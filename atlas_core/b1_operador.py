@@ -682,6 +682,15 @@ def documentos_involucrados(decision: Mapping[str, object]) -> list[dict]:
     return [dict(d) for d in documentos if isinstance(d, Mapping) and str(d.get("numero_guia") or "").strip()]
 
 
+def aclaracion_guia_involucrada(guias: list[str], dato: str = "") -> str:
+    """La tarjeta reúne varias guías y el dato no dice a cuál corresponde:
+    nunca se asume la titular (P-036 fase 2, 482263/482264)."""
+    ejemplo = f"la fecha de emisión de la guía {guias[-1]} es …"
+    sobre = f"«{dato}»: " if dato else ""
+    return (f"{sobre}esta tarjeta reúne las guías {', '.join(guias)} y Atlas no sabe cuál tiene el error. "
+            f"Indica la guía del dato, por ejemplo «{ejemplo}». No se corrigió nada.")
+
+
 def vista_de_documento(decision: Mapping[str, object], guia: str) -> dict | None:
     """La misma tarjeta, vista desde OTRA de sus guías involucradas (mismo
     ``decision_id``): B1 corrige o confirma esa guía con el mismo canal,
@@ -3557,7 +3566,9 @@ class OperadorB1:
         # Requisito 10: varios datos en una instrucción (separados por «;» o
         # en líneas distintas) -> UNA vista previa y UNA confirmación (lote).
         segmentos = [x.strip() for x in re.split(r"[;\n]+", str(texto)) if x.strip()]
-        if len(segmentos) > 1:
+        documento_tarjeta = decision.get("documento") or {}
+        if len(segmentos) > 1 and intencion_retencion(
+                texto, _guia_revision(decision), str(documento_tarjeta.get("archivo") or "")) is None:
             return self._revision_varios_datos(estado, conversacion_id, decision, segmentos, texto)
         # Requisito 1: la tarjeta de una discrepancia corrige o confirma
         # CUALQUIERA de sus guías; nunca asume cuál tiene el error.
@@ -3585,6 +3596,10 @@ class OperadorB1:
                 return {"estado": "ACLARACION_REQUERIDA", "candidatos": [],
                         "mensaje": aclaracion_revision(decision)}
             return self._instruccion(estado, conversacion_id, texto, intencion_revision=retencion)
+        involucradas = [str(d.get("numero_guia")) for d in documentos_involucrados(decision)]
+        if not nombrada and len(involucradas) > 1:
+            self._fijar_pendiente(estado, conversacion_id, None)
+            return {"estado": "ACLARACION_REQUERIDA", "candidatos": [], "mensaje": aclaracion_guia_involucrada(involucradas)}
         otra = re.search(r"\bGUIA\s+(?:N[°O]?\s*)?(\d{3,12})", _limpio(texto)[1])
         if otra and otra.group(1) != _guia_revision(decision):
             self._fijar_pendiente(estado, conversacion_id, None)
@@ -3633,9 +3648,15 @@ class OperadorB1:
         confirmación, todo o nada, con la auditoría de cada acción canónica."""
         from atlas_core.edicion_ficha_b1 import CAMPOS_EDITABLES, previsualizar_cambios
         cambios, errores = [], []
+        involucradas = [str(d.get("numero_guia")) for d in documentos_involucrados(decision)]
         for segmento in segmentos:
             vista = decision
             nombrada, _ = separar_guia_mencionada(decision, segmento)
+            if not nombrada and len(involucradas) > 1:
+                # Requisito 1: con varias guías, cada dato dice a cuál corresponde.
+                self._fijar_pendiente(estado, conversacion_id, None)
+                return {"estado": "ACLARACION_REQUERIDA", "candidatos": [],
+                        "mensaje": aclaracion_guia_involucrada(involucradas, segmento)}
             if nombrada and nombrada != _guia_revision(decision):
                 vista = vista_de_documento(decision, nombrada) or decision
             documento = vista.get("documento") or {}

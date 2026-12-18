@@ -292,6 +292,41 @@ def test_varios_datos_con_una_parte_no_entendida_no_prepara_nada(entorno):
     e = entorno
     tarjeta = _par_fechas(e)
     b1 = OperadorB1(e["raiz"], usuario="JAVIER")
-    respuesta = b1.atender("rev", f"@revision:{tarjeta['decision_id']} la fecha es 14-10-2026; algo raro")
+    respuesta = b1.atender("rev", f"@revision:{tarjeta['decision_id']} la fecha de la guía 482264 es 14-10-2026; algo raro")
     assert respuesta["estado"] == "ACLARACION_REQUERIDA" and "algo raro" in respuesta["mensaje"]
     assert b1.atender("rev", "si")["estado"] != "EJECUTADA"
+
+
+# -------------------------------------------- hallazgos de la certificación
+
+
+def test_dato_sin_guia_en_una_discrepancia_pregunta_a_cual_corresponde(entorno):
+    """Certificación 18/12 (475723/475724): «la fecha de emisión es …» en una
+    tarjeta de varias guías NO se aplica a la titular (era el defecto
+    482263/482264 por texto libre): se pregunta, sola o en varios datos."""
+    e = entorno
+    tarjeta = _par_fechas(e)
+    b1 = OperadorB1(e["raiz"], usuario="JAVIER")
+    for texto in ("la fecha de emisión es 14-10-2026", "el folio es 482265",
+                  "la fecha de emisión es 14-10-2026; el peso es 12.450 kg"):
+        respuesta = b1.atender("rev", f"@revision:{tarjeta['decision_id']} {texto}")
+        assert respuesta["estado"] == "ACLARACION_REQUERIDA", (texto, respuesta)
+        assert "482263, 482264" in respuesta["mensaje"] and "No se corrigió nada" in respuesta["mensaje"]
+        assert b1.atender("rev", f"@revision:{tarjeta['decision_id']} sí")["estado"] != "EJECUTADA"
+    assert [_fila_por_guia(e, g)["fecha"] for g in ("482263", "482264")] == ["14-10-2026", "15-10-2026"]
+
+
+def test_espera_con_motivo_tras_punto_y_coma(entorno):
+    """Certificación 18/12 (484649): el motivo después de «;» no convierte la
+    espera en una lista de datos."""
+    e = entorno
+    _escribir(e, [_historica("484649"), _fila("500001")])
+    reconciliar_bandeja_decisiones(raiz_atlas=e["raiz"])
+    [tarjeta] = _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE, "484649")
+    b1 = OperadorB1(e["raiz"], usuario="JAVIER")
+    previo = b1.atender("rev", f"@revision:{tarjeta['decision_id']} no tiene transporte impreso, pendiente de "
+                               "información externa; se consulta a la obra")
+    assert previo["estado"] == "PREVIEW_PENDIENTE", previo
+    assert b1.atender("rev", "si")["estado"] == "EJECUTADA"
+    [espera] = _de_tipo(_bandeja(e), vis.TIPO_TRANSPORTE, "484649")
+    assert "consulta a la obra" in espera["contexto"]["espera_informacion_externa"]["motivo"].lower()
