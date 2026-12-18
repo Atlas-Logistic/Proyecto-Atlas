@@ -81,10 +81,12 @@ Registro acumulativo y permanente de los pendientes de Atlas.
 | P-025 | Sincronización incompleta de `reportes/vigentes` entre equipos | ✗ | — | — | — | — | ABIERTO (diagnosticado) | P1 |
 | P-026 | Una fecha de emisión dudosa detiene todo el ingreso manual (guía 493836) | ✓ | ✓ | — | — | — | DESARROLLADO Y CERTIFICADO EN AISLAMIENTO (fase 1 `b2e90ac`, fase 2 en la rama P-026/P-028; sin instalar) | P0 |
 | P-027 | Renombrar la cuenta Mobile `chofer-prueba-javier` a «Javier Admin» / `javier-admin` | ✓ | ✓ | — | — | ◐ | ABIERTO (aplicado en D1 el 17/12; inicio de sesión validado por Javier; falta validar el próximo envío real) | P2 |
-| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✓ | ✓ | — | — | — | CERTIFICADO Y PUBLICADO SIN INSTALAR (Motor `5f88487`, Desktop `da177e7`, versión `P028-20261217-9522512F` en Drive `2026-12-17`). **No cerrado:** falta garantizar la integridad de todas las categorías de Revisión (P-031) y la equivalencia de transportes (493929) | P0 |
+| P-028 | Tarjetas de Revisión sin acción útil: toda tarjeta debe explicarse, decidirse y ejecutarse desde la propia tarjeta | ✓ | ✓ | — | — | — | CERTIFICADO Y PUBLICADO SIN INSTALAR (Motor `5f88487`, Desktop `da177e7`, versión `P028-20261217-9522512F` en Drive `2026-12-17`). **No cerrado:** falta garantizar la integridad de todas las categorías de Revisión (P-031) y la equivalencia de transportes (493929). **Transportes (493929):** certificada en aislamiento, sin instalar (Motor `3c10547`, Desktop `16b3bf0`, rama `feat/p028-transporte-equivalente-20261217`); requiere un paquete nuevo | P0 |
 | P-029 | Fecha de emisión anómala (año 2020) en la guía 473425 | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
 | P-030 | Archivos del informe con nombre `Informe_<empresa activa>_<fecha del informe>.pdf/.xlsx` | ✗ | — | — | — | — | ABIERTO (registrado; sin desarrollar) | P2 |
-| P-031 | Fallos de pruebas preexistentes: 53 en Motor y 9 en Desktop | ◐ | — | — | — | — | ABIERTO. 1 P0 latente (`CHOFER_DESCONOCIDO` con catálogo vacío, desde `280d325`); resto P1/P2 | P0 (sólo ese defecto) / P1 |
+| P-031 | Fallos de pruebas preexistentes: 53 en Motor y 9 en Desktop | ◐ | — | — | — | — | ABIERTO. 1 P0 latente (`CHOFER_DESCONOCIDO` con catálogo vacío, desde `280d325`); resto P1/P2. Se suma una prueba intermitente por reloj (`test_trazabilidad_ocr`) | P0 (sólo ese defecto) / P1 |
+| P-032 | Guía 480715: el número de colada se leyó como transporte (`2617521105`) | ✗ | — | — | — | — | ABIERTO (registrado; sin diagnosticar) | P2 |
+| P-033 | Diario de custodia `9145` (02/12, guía 488781) permanente en `diarios_en_revision` | ◐ | — | — | — | — | ABIERTO (diagnosticado: sin efecto; falta decidir su retiro) | P3 |
 
 En P-014 y P-019 a P-026 las columnas describen la **corrección**. Al 16/12 sólo P-023 tiene una corrección desarrollada y publicada (ver su registro).
 
@@ -710,7 +712,7 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - El único diario de custodia abierto debe ser el `9145`.
     - Simulación real en OFICINA.
   - **No incluidos:** el alta en `CERTIFICADOS` (Codex) y el descriptor Cloud.
-- **Guía 493929 y transportes de 6 y 10 dígitos (17/12, otra sesión de Claude Code, rama `feat/p028-transporte-equivalente-20261217`, sin commit ni instalación).**
+- **Guía 493929 y transportes de 6 y 10 dígitos (17/12, rama `feat/p028-transporte-equivalente-20261217`). Certificada en aislamiento y publicada en GitHub: Motor `3c10547`, Desktop `16b3bf0`. Sin instalar ni activar.**
   - **Causa.** `resolver_envio_mobile.validar_transporte_destino` comparaba el texto literal: «377119» ≠ «0000377119». El viaje existe (guía 493928, ANDRES TORRES, CAMINO LO RUIZ 2901, RENCA). Al no encontrarlo, el envío se trató como transporte nuevo y se exigieron 10 dígitos. La misma regla literal está en B1 (exactamente 10 dígitos), en la asociación Mobile, en las consultas B1 y en `gestor_viajes`.
   - **Mientras tanto.** El sistema instalado ya acepta «0000377119»: Javier puede escribirlo así.
   - **Arreglo en desarrollo.** Una sola regla, `atlas_core/numero_transporte.py`: hasta 10 dígitos, al menos 6 significativos, y sólo ceros a la izquierda. Se aplica en el resolutor, B1, acciones, Mobile, consultas, aprobaciones y `gestor_viajes`, sin tocar el OCR. Tiene 90 pruebas focales en verde. Desktop deja de mostrar texto técnico en la tarjeta.
@@ -719,9 +721,23 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
     - Envíos con transporte «No encontrado»: 493929, 493927 (mismo chofer, probablemente 0000377119) y 492111 (ilegible).
     - Tarjetas por falta de transporte: DESTINO de 484649, 493929 y 493927; CHOFER_DESCONOCIDO y ORIGEN de 493927.
     - 480728 tiene un transporte de 9 dígitos (`000036042`, falta un dígito real; no se completa).
-  - **Fecha del viaje de 493928:** 17-11-2024, otra anomalía sin diagnosticar.
-- **Diario de recuperación abierto en Cloud (captura anterior).** Es el mismo `9145` (`.atlas_custodia/diarios/pc-b7804417-…/9145.json`) del 02/12, guía 488781. Está permanente en `diarios_en_revision` (`CONTENIDO_NO_CUSTODIADO`), el PULL lo omite y el último PULL terminó con código 0. **No es nuevo y no tiene efecto.**
-- **Estado de P-028: no se cierra.** Por decisión de Javier, sigue abierto mientras haya categorías de Revisión cuya integridad no esté garantizada. Ver el P0 de P-031 (`CHOFER_DESCONOCIDO` con catálogo vacío) y la clase E restante. También falta instalar la equivalencia de transportes.
+  - **Fecha del viaje de 493928:** en el dataset vigente es 17-12-2026; la nota anterior (17-11-2024) quedó obsoleta.
+  - **Certificación de la corrección (17/12, autorizada por Javier).** Detalle en `docs/p028_transporte_equivalente_20261217.md` de la rama.
+    - **Equivalencia sólo humana.** «377119» y «0000377119» son el mismo transporte únicamente cuando una persona lo escribe o confirma. La forma guardada es siempre la de 10 dígitos. Una lectura OCR que no es un transporte válido no se completa: queda «No encontrado» y la lectura se conserva aparte.
+    - **Integridad central** (`atlas_core/integridad_viaje.py`). Un chofer o una fecha distintos **bloquean**. Si falta el chofer o la fecha, la persona ve un aviso claro con el original y debe confirmar expresamente (en Mobile, una segunda confirmación queda registrada como decisión suya). Los caminos automáticos nunca unen sin chofer y fecha completos.
+    - **Siete caminos con la misma regla:** confirmación Mobile sin documento leído, asociación Mobile por folio, asociación Mobile por transporte, rescate del reparador, `_reparar_campos_documento`, ingreso OCR inicial y relleno MISMO_VIAJE. Cada uno tiene pruebas negativas.
+    - **480728** (`000036042`): deja de verse OK. Publica una tarjeta TRANSPORTE_INVALIDO («Escriba el transporte correcto en «Corregir con B1»»), la única en todo el dataset. La búsqueda «36042» lo encuentra sin darlo por válido. **La tarjeta aparecerá sólo después de instalar.**
+    - **Presentación.** Desktop muestra el transporte sin ceros a la izquierda (detalle, incidencias, ficha B1, Excel y PDF MBT); se guarda la forma de 10 dígitos.
+    - **Casos reales** sobre una copia del dataset (G: sin cambios, SHA-256 igual antes y después):
+      - 493929 «377119» → se une a 0000377119 con chofer y fecha completos;
+      - 493927 → falta corroborar chofer y fecha: **Javier debe revisar el original** y confirmar dos veces si corresponde;
+      - 492111 «37253» → rechazado como incompleto; no se asocia solo;
+      - 480728 → ver arriba; 480715 → válido como número, pero es una colada (P-032).
+    - **Regresión completa Motor:** 54 fallos, 9.204 aprobadas, 3 omitidas, 1 error de colección. Frente a la línea base, se corrige `test_b1_universal_r7` y aparece `test_trazabilidad_ocr::test_traza_no_cambia_campos_finales_extraidos`, intermitente y preexistente: compara la hora de ingesta y falló 5 de 10 veces en la base `5f88487` (P-031). **Desktop:** 1.749 pruebas, 9 fallos, iguales a la base.
+    - **Verificación independiente** de otra sesión de Claude Code en sólo lectura: conforme. Sus dos observaciones (prueba negativa del rescate y registro del error) se aplicaron.
+    - **Distribución.** El paquete `P028-20261217-9522512F` no incluye esta corrección y queda intacto. Instalarla requiere un paquete nuevo con la certificación de `3c10547` y autorización de Javier.
+- **Diario de recuperación abierto en Cloud (captura anterior).** Es el mismo `9145` (`.atlas_custodia/diarios/pc-b7804417-…/9145.json`) del 02/12, guía 488781. Está permanente en `diarios_en_revision` (`CONTENIDO_NO_CUSTODIADO`), el PULL lo omite y el último PULL terminó con código 0. **No es nuevo y no tiene efecto.** Se registra como P-033.
+- **Estado de P-028: no se cierra.** Por decisión de Javier, sigue abierto mientras haya categorías de Revisión cuya integridad no esté garantizada. Ver el P0 de P-031 (`CHOFER_DESCONOCIDO` con catálogo vacío) y la clase E restante. También falta instalar la equivalencia de transportes (certificada en `3c10547` / `16b3bf0`).
 
 ### P-029 · Fecha de emisión anómala en la guía 473425
 
@@ -785,6 +801,20 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
   - **P2:** la clase F, relojes de fixture envejecidos.
 - **Prioridad:** P0 sólo para el defecto de chofer desconocido; el resto, P1.
 
+### P-032 · Colada leída como transporte en la guía 480715
+
+- **Alta:** 17/12/2026, a pedido de Javier, separado de la corrección de transportes de P-028.
+- **Hecho comprobado (sólo lectura, copia del dataset).** La fila 480715 tiene el transporte `2617521105`. Es un número válido de 10 dígitos, por eso la nueva regla no lo marca, pero corresponde al número de colada de la guía, no al transporte.
+- **Sin diagnosticar:** qué campo del OCR lo tomó, cuál es el transporte real y si hay otras guías con el mismo error.
+- **Prioridad:** P2.
+
+### P-033 · Diario de custodia `9145` permanente (02/12, guía 488781)
+
+- **Alta:** 17/12/2026, a pedido de Javier, separado de P-028.
+- **Diagnóstico confirmado (sólo lectura).** `.atlas_custodia/diarios/pc-b7804417-…/9145.json`, del 02/12 (guía 488781), sigue en `diarios_en_revision` con `CONTENIDO_NO_CUSTODIADO`. El PULL lo omite y termina con código 0. Es el mismo diario de las capturas del 16/12 y del 17/12. No bloquea ni altera datos.
+- **Pendiente:** decidir con Javier si se retira y cómo, sin tocar la custodia hasta entonces. La instalación del paquete P-028 exige que siga siendo el único diario abierto.
+- **Prioridad:** P3.
+
 ## Validaciones positivas registradas
 
 | ID | Fecha | Hecho | Fuente | Alcance comprobado | Pendiente de confirmar |
@@ -829,3 +859,4 @@ Incluye los originales PDF, su apertura y descarga, la vigencia y los vencimient
 | 17/12/2026 | P-028 agregado (tarjetas de Revisión sin acción útil: diagnóstico de las 14 decisiones de ruta, 6 defectos generales y los 10 requisitos de Javier; desarrollo autorizado junto con P-026, en P0). P-029 agregado (fecha 2020 en la guía 473425). P-026 en curso: fase 1 publicada en `b2e90ac` | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | P-026 fase 2 y P-028 desarrollados y certificados en aislamiento. Motor en la rama `feat/p026-ocr-revision-recuperable-20261217` (`5f88487`), Desktop `da177e7`. Sin instalar ni activar. P-030 agregado (nombre de los archivos del informe; Javier lo pidió como «P-029», ya ocupado). P-031 agregado (53 + 9 fallos de pruebas preexistentes, clasificados) | Claude Code (CASA), a pedido de Javier |
 | 17/12/2026 | Distribución P-026 + P-028 publicada sin instalar: versión `P028-20261217-9522512F` en Drive `2026-12-17` y en GitHub, verificada por descarga independiente ([p028_distribucion_20261217.md](p028_distribucion_20261217.md)). P-028 sigue abierto por decisión de Javier: regla de otros campos aceptada, 493929 y transportes 6/10 en desarrollo aparte, diario `9145` sin novedad. P-031 reclasificado: un P0 latente (`CHOFER_DESCONOCIDO` con catálogo vacío, `280d325`). P-030 sigue sin iniciar | Claude Code (CASA), a pedido de Javier |
+| 17/12/2026 | P-028, transportes (493929): corrección certificada en aislamiento y publicada en GitHub (Motor `3c10547`, Desktop `16b3bf0`), sin instalar. Equivalencia sólo humana, integridad central en 7 caminos (contradicción bloquea; falta de chofer o fecha exige confirmación humana), tarjeta TRANSPORTE_INVALIDO para 480728, búsqueda de transportes heredados y presentación sin ceros. Regresión igual a la base salvo una prueba intermitente preexistente (P-031). P-032 (colada 480715) y P-033 (diario `9145`) agregados. 493927 queda para Javier con el original. P-028 sigue abierto | Claude Code (CASA), a pedido de Javier |
