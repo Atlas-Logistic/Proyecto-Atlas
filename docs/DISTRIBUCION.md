@@ -84,6 +84,22 @@ En CASA y OFICINA recuperar por separado el commit del kit correspondiente, el Z
 
 Si falla la validación, suspender el avance al otro equipo. Seguir la recuperación del kit y ensayar -Operacion Revertir antes de aplicar la reversión autorizada. Verificar de nuevo la pareja anterior, el puente, la custodia y el PULL. Registrar resultados independientes. No inferir éxito en OFICINA desde una validación de CASA ni viceversa.
 
+## Prueba obligatoria de arranque por el acceso directo oficial
+
+Regla vigente desde el 18/12/2026. Ese día, `P0-20261218-D0DEC55` quedó instalada en CASA, pero el acceso directo «Atlas Viajes» no abría Desktop. El acceso directo invoca el lanzador con `-Command "& 'iniciar_atlas.ps1'"`. En ese ámbito, `$LASTEXITCODE = -1` creaba una variable local que ocultaba el código real de Python.
+
+Las 50 + 50 comprobaciones del kit no lo detectaron. En ellas, `Atlas Viajes.exe` era un archivo de texto, el lanzador nunca se ejecutaba y el kit terminaba con «Desktop permanece cerrado». Las pruebas del lanzador lo invocaban con `-File`, una forma en la que el defecto no aparece.
+
+Desde entonces:
+
+- **Código de salida.** `distribucion.procedimientos` rechaza un kit sin `Probar-AccesoDirecto` en `actualizar.ps1` o sin el acceso directo en su LEEME. Solo quedan exentas las tres versiones certificadas antes: `SIN_PRUEBA_DE_ARRANQUE`.
+- **Prueba de arranque del kit.** Al terminar, el kit abre el acceso directo oficial (`.lnk`) con el Shell de Windows (`explorer.exe`), igual que un doble clic. Comprueba en el registro de inicio que corrió el Motor instalado y que la ventana de Desktop se abrió. Si no, recupera la base.
+- **Validación sintética.** `validar.ps1` repite la misma prueba con un `.lnk` del mismo formato y un ejecutable de prueba compilado. Comprueba que abre cuando corresponde. También comprueba que bloquea ante un kit a medias o con recuperación fallida, un diario ilegible del actualizador y un retroceso local de Motor o Desktop. Un descriptor Cloud anterior debe dar `NO_APLICADA` y abrir el par vigente.
+- **Pruebas del Motor.** `tests/test_infra_lanzador.py` incluye la invocación por `-Command`.
+- **Instalación por equipo.** No se da por cerrada hasta abrir Desktop desde el acceso directo oficial. Hay que registrar las versiones en ejecución: la línea `Actualización:` con el commit del Motor que corrió y el proceso de Desktop con su ejecutable. No basta con las huellas en disco.
+
+Otra vía conocida sigue abierta: ejecutar `Atlas Viajes.exe` directamente no pasa por el lanzador ni por sus protecciones. Está registrada como pendiente de seguridad y requiere evaluación previa.
+
 ## Evidencia del desarrollo aislado del 16 de diciembre
 
 Base de mantenimiento 2322d839a0c06584fa60f307810b4ca704049bc1. Integrar conjuntamente el publicador, atlas_core y la herramienta de mantenimiento después de la actualización de OFICINA. Revisar las copias de mantenimiento instaladas fuera del Motor antes de activar la nueva regla.

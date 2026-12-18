@@ -53,7 +53,8 @@ def remoto(monkeypatch, tmp_path):
             script += f"\n${variable}='{x['zip']['sha256']}'"
             for campo, valor in zip(("motor", "asar", "py"), [x["commit_motor"], *(y["sha256"] for y in x["contenido"])]):
                 script += f"\n${campo}{rol}='{valor}'"
-        return {"actualizar.ps1": script, "LEEME.md": "revertir"}
+        script += "\nfunction probar-accesodirecto"
+        return {"actualizar.ps1": script, "LEEME.md": "revertir; abrir por el acceso directo"}
 
     fijar()
     monkeypatch.setattr(d, "descargar", lambda ident, fecha, nombre: drive[ident])
@@ -202,6 +203,25 @@ def test_kit_dependiente_o_invertido(remoto, monkeypatch, error):
     monkeypatch.setattr(d, "recuperar_kit", lambda k: archivos)
     with pytest.raises(aa.ErrorActualizacion, match="referencia absoluta|kit incompatible"):
         remoto.verificar()
+
+
+@pytest.mark.parametrize("falta", ["script", "instrucciones"])
+def test_kit_sin_prueba_de_arranque_por_acceso_directo(remoto, monkeypatch, falta):
+    """18/12/2026: el acceso directo oficial no abría Desktop y las 100 comprobaciones del kit no lo vieron."""
+    original = d.recuperar_kit
+
+    def sin_prueba(k):
+        archivos = original(k)
+        if falta == "script":
+            archivos["actualizar.ps1"] = archivos["actualizar.ps1"].replace("probar-accesodirecto", "otra")
+        else:
+            archivos["LEEME.md"] = "revertir"
+        return archivos
+    monkeypatch.setattr(d, "recuperar_kit", sin_prueba)
+    with pytest.raises(aa.ErrorActualizacion, match="acceso directo"):
+        remoto.verificar()
+    monkeypatch.setattr(d, "SIN_PRUEBA_DE_ARRANQUE", frozenset({"v2"}))
+    remoto.verificar()
 
 
 def test_certificado_real():

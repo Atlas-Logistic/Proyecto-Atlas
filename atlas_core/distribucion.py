@@ -29,6 +29,10 @@ CERTIFICADOS = {
 }
 
 
+# Versiones certificadas antes de exigir la prueba de arranque por el acceso directo oficial.
+SIN_PRUEBA_DE_ARRANQUE = frozenset({"P0-20261216-A9A0342E", "P0-20261217-B813E0F", "P0-20261218-D0DEC55"})
+
+
 def exigir(ok, motivo):
     if not ok:
         raise aa.ErrorActualizacion("Distribución bloqueada: " + motivo)
@@ -173,6 +177,11 @@ def procedimientos(equipo, kit, destino):
     exigir(kit["actualizar"].endswith(".ps1") and kit["instrucciones"].endswith(".md")
            and all(x in script for x in (equipo.lower(), "actualizar", "revertir", "paqueterecuperacion"))
            and "revertir" in archivos[kit["instrucciones"]], equipo + ": procedimiento incompleto")
+    # Desde el 18/12/2026 (P0-20261218-D0DEC55 no abría por el acceso directo y sus 100 comprobaciones no
+    # lo detectaron): el kit prueba el arranque real por el acceso directo oficial antes de dar por instalada.
+    if destino.get("version") not in SIN_PRUEBA_DE_ARRANQUE:
+        exigir("probar-accesodirecto" in script and "acceso directo" in archivos[kit["instrucciones"]],
+               equipo + ": falta la prueba de arranque por el acceso directo oficial")
     for rol, ficha in (("nuevo", destino), ("viejo", kit["retorno"])):
         variable = "ziphash" if rol == "nuevo" else "ziprechash"
         patron_zip = rf"""(?m)^\s*\${variable}\s*=\s*['"]([0-9a-f]+)['"]"""
